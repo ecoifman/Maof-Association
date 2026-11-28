@@ -104,6 +104,8 @@ tr.off td{color:var(--muted)}
 .chk{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;cursor:pointer;user-select:none;background:#fff}
 .chk.on{background:var(--soft);border-color:#b6e4de;color:var(--brand);font-weight:600}
 .chk.lock{opacity:.6;cursor:default}
+tr.sel td{background:var(--soft)}
+textarea{font:inherit;border:1px solid var(--line);border-radius:10px;padding:9px 11px}
 /* drawer + modal */
 .dim{position:fixed;inset:0;background:rgba(15,31,46,.3);z-index:40;animation:fade .15s}
 .drawer{position:fixed;top:0;bottom:0;left:0;width:min(520px,100%);background:#fff;z-index:41;box-shadow:0 0 40px rgba(15,31,46,.2);display:flex;flex-direction:column;animation:slide .2s ease-out}
@@ -178,9 +180,11 @@ var TILES = [
   { key: 'reports', ic: '📝', c: '#fce7f3', name: 'דיווחי מדריכים', desc: 'מפגשים שדווחו מהשטח ואישורי חודש', soon: true },
   { key: 'materials', ic: '📁', c: '#ede9fe', name: 'חומרים', desc: 'מצגות, טפסים ומסמכים של העמותה' },
   { key: 'quotes', ic: '💰', c: '#ffedd5', name: 'הצעות מחיר', desc: 'הצעה בלחיצה מתוך המחירון, שליחה בוואטסאפ/מייל ופולו-אפ אוטומטי' },
+  { key: 'mailing', ic: '✉️', c: '#fae8ff', name: 'תפוצה', desc: 'מייל עם פלייר לרשימות תפוצה, תבניות ותצוגה מקדימה (שליחה כבויה בשלב זה)' },
+  { key: 'site', ic: '📈', c: '#e0e7ff', name: 'ביצועי האתר', desc: 'Google Analytics וביצועי החיפוש בגוגל, בלחיצה אחת', admin: true },
   { key: 'users', ic: '🔐', c: '#e0f2fe', name: 'משתמשים והרשאות', desc: 'מי נכנס למערכת ולאילו מודולים', admin: true }
 ];
-var MOD_NAMES = { leads: 'לידים', activities: 'יומן פעילות', hours: 'דיווחי שעות', reports: 'דיווחי מדריכים', materials: 'חומרים', quotes: 'הצעות מחיר' };
+var MOD_NAMES = { leads: 'לידים', activities: 'יומן פעילות', hours: 'דיווחי שעות', reports: 'דיווחי מדריכים', materials: 'חומרים', quotes: 'הצעות מחיר', mailing: 'תפוצה' };
 
 var LS = {
   get: function (k, d) { try { var v = localStorage.getItem('maofhub_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -316,7 +320,7 @@ function render() {
   document.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-go')); }; });
   $('ub').onclick = function (e) { e.stopPropagation(); S.menu = !S.menu; render(); };
   if (S.menu) { $('mpw').onclick = function () { S.menu = false; render(); pwModal(); }; $('mlo').onclick = function () { S.menu = false; logout(); }; }
-  ({ home: viewHome, hours: viewHours, users: viewUsers, materials: viewMaterials, quotes: viewQuotes }[S.view] || viewHome)();
+  ({ home: viewHome, hours: viewHours, users: viewUsers, materials: viewMaterials, quotes: viewQuotes, mailing: viewMailing, site: viewSite }[S.view] || viewHome)();
 }
 document.addEventListener('click', function () { if (S.menu) { S.menu = false; render(); } });
 function go(v) { S.view = v; S.menu = false; window.scrollTo(0, 0); render(); }
@@ -336,6 +340,25 @@ function viewHome() {
     }).join('') + '</div>' +
     (tiles.length ? '' : '<div class="empty">עוד לא הוגדרו לך מודולים. פנה/י למנהל המערכת.</div>');
   document.querySelectorAll('[data-tile]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-tile')); }; });
+}
+
+/* ---------- ביצועי האתר (Google Analytics + Search Console) ---------- */
+// הקישורים נפתחים עם חשבון הגוגל של העמותה (authuser). Analytics: נכס maof-edu.org (a412362182p559405975).
+var SITE_GOOGLE = 'maofassociation@gmail.com';
+var SITE_LINKS = [
+  { ic: '📊', t: 'Google Analytics', d: 'תנועה לפי מקור ולפי מאמר, לחיצות על וואטסאפ ופניות מהטפסים',
+    u: 'https://analytics.google.com/analytics/web/?authuser=' + encodeURIComponent(SITE_GOOGLE) + '#/a412362182p559405975/reports/intelligenthome' },
+  { ic: '🔎', t: 'ביצועי החיפוש בגוגל', d: 'חשיפות, קליקים ומיקומים בחיפוש Google (Search Console)',
+    u: 'https://search.google.com/search-console/performance/search-analysis?resource_id=' + encodeURIComponent('https://maof-edu.org/') + '&authuser=' + encodeURIComponent(SITE_GOOGLE) }
+];
+function viewSite() {
+  $('main').innerHTML =
+    '<div class="hello"><div><h1>ביצועי האתר</h1><p>מכל כפתור נפתח הדוח המתאים בחשבון הגוגל של העמותה (' + esc(SITE_GOOGLE) + ').</p></div>' +
+    '<button class="btn" id="siteBoth">פתיחת שניהם</button></div>' +
+    '<div class="tiles">' + SITE_LINKS.map(function (l) {
+      return '<a class="tile" href="' + l.u + '" target="_blank" rel="noopener"><span class="ti" style="--tc:#e0e7ff">' + l.ic + '</span><h3>' + esc(l.t) + '</h3><p>' + esc(l.d) + '</p><span class="ext">↗</span></a>';
+    }).join('') + '</div>';
+  $('siteBoth').onclick = function () { SITE_LINKS.forEach(function (l) { window.open(l.u, '_blank', 'noopener'); }); };
 }
 
 /* ---------- דיווחי שעות ---------- */
@@ -459,6 +482,92 @@ function refreshPerson(id) {
   var m = S.hours.month;
   api('attendance_month', { month: m }).then(function (r) { S.hours.data = r; if (S.view === 'hours' && S.hours.tab === 'month') { drawMonth(); openPerson(id); } }, function (e) { toast(errMsg(e), 1); });
 }
+/* ---------- תפוצה (מייל לרשימות תפוצה) — שלב א׳: ממשק בלבד, שליחה כבויה ---------- */
+var ML_ERRS = { sending_disabled: 'השליחה כבויה כרגע', no_source: 'גיליון "רשויות" עוד לא יובא למערכת', unknown_list: 'רשימה לא מוכרת' };
+function viewMailing() {
+  var M = S.mail = S.mail || { tab: 'send', ov: null, tpl: '', filter: { onlyNotSent: true, verifiedOnly: false, district: '', type: '' }, rec: null, sel: '' };
+  $('main').innerHTML =
+    '<div class="bar"><h2>תפוצה</h2>' +
+      '<div class="seg"><button data-mt="send" class="' + (M.tab === 'send' ? 'on' : '') + '">שליחה חדשה</button><button data-mt="tpl" class="' + (M.tab === 'tpl' ? 'on' : '') + '">תבניות</button></div>' +
+      '<span class="spacer"></span></div><div id="mlb"><div class="loading"><span class="spin"></span> טוען…</div></div>';
+  document.querySelectorAll('[data-mt]').forEach(function (b) { b.onclick = function () { M.tab = b.getAttribute('data-mt'); viewMailing(); }; });
+  api('mail_overview').then(function (r) {
+    if (S.view !== 'mailing') return;
+    M.ov = r; if (!M.tpl && r.templates.length) M.tpl = r.templates[0].id;
+    if (M.tab === 'tpl') drawMailTpl(); else drawMailSend();
+  }, function (e) { if ($('mlb')) $('mlb').innerHTML = '<div class="empty">' + esc(errMsg(e)) + '</div>'; });
+}
+function drawMailSend() {
+  var M = S.mail, ov = M.ov, L = ov.lists[0];
+  if (!L.ready) {
+    $('mlb').innerHTML = '<div class="card"><div class="empty">עוד אין רשימת נמענים במערכת.<br>יש לייבא את גיליון הרשויות כלשונית בשם <b>רשויות</b> בגיליון ה-CRM (קובץ → ייבוא), ואז לרענן.</div></div>';
+    return;
+  }
+  var f = M.filter;
+  $('mlb').innerHTML =
+    '<div class="card" style="padding:14px 16px;margin-bottom:12px"><b>השליחה כבויה.</b> כאן אפשר להכין תבנית, לסנן נמענים ולראות בדיוק מה ייצא לכל אחד. שליחה בפועל תופעל בשלב נפרד.</div>' +
+    '<div class="kpis"><div class="kpi"><small>רשויות ברשימה</small><b class="num">' + L.total + '</b></div><div class="kpi"><small>עם מייל תקין</small><b class="num">' + L.withEmail + '</b></div>' +
+    '<div class="kpi hl"><small>עוד לא נשלח אליהן</small><b class="num">' + L.notSent + '</b></div><div class="kpi"><small>הוסרו מהרשימה</small><b class="num">' + L.removed + '</b></div></div>' +
+    '<div class="card" style="padding:16px"><div class="grid2">' +
+      '<div class="f"><label>תבנית</label><select id="mt">' + ov.templates.map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === M.tpl ? ' selected' : '') + '>' + esc(t.name) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="f"><label>מחוז</label><select id="md1"><option value="">הכל</option>' + L.districts.map(function (d) { return '<option' + (d === f.district ? ' selected' : '') + '>' + esc(d) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="f"><label>סוג רשות</label><select id="mty"><option value="">הכל</option>' + L.types.map(function (d) { return '<option' + (d === f.type ? ' selected' : '') + '>' + esc(d) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="f"><label>סינון</label><label class="chk"><input type="checkbox" id="mns"' + (f.onlyNotSent ? ' checked' : '') + '> רק מי שעוד לא נשלח אליה</label><label class="chk"><input type="checkbox" id="mvo"' + (f.verifiedOnly ? ' checked' : '') + '> רק פרטים מאומתים</label></div>' +
+    '</div></div><div id="mrec" style="margin-top:12px"><div class="loading"><span class="spin"></span> טוען נמענים…</div></div>';
+  var re = function () { M.tpl = $('mt').value; f.district = $('md1').value; f.type = $('mty').value; f.onlyNotSent = $('mns').checked; f.verifiedOnly = $('mvo').checked; M.sel = ''; loadMailRec(); };
+  ['mt', 'md1', 'mty', 'mns', 'mvo'].forEach(function (id) { $(id).onchange = re; });
+  loadMailRec();
+}
+function loadMailRec() {
+  var M = S.mail;
+  api('mail_recipients', { list: 'authorities', filter: M.filter }).then(function (r) {
+    if (S.view !== 'mailing' || !$('mrec')) return;
+    M.rec = r; if (!M.sel && r.recipients.length) M.sel = r.recipients[0].id;
+    var sk = r.skipped, tpl = M.ov.templates.filter(function (t) { return t.id === M.tpl; })[0];
+    $('mrec').innerHTML =
+      '<div class="card" style="padding:0"><div style="padding:12px 16px"><b class="num">' + r.recipients.length + '</b> נמענים ייבחרו' +
+        '<span class="sub"> · לא נכללו: ' + sk.noEmail + ' בלי מייל תקין, ' + sk.removed + ' שהוסרו, ' + sk.alreadySent + ' שכבר נשלח אליהן, ' + sk.filtered + ' לפי הסינון</span></div>' +
+      (r.recipients.length ? '<div style="max-height:300px;overflow:auto"><table><thead><tr><th>רשות</th><th>איש/ת קשר</th><th>מייל</th></tr></thead><tbody>' +
+        r.recipients.map(function (x) { return '<tr class="r' + (x.id === M.sel ? ' sel' : '') + '" data-r="' + esc(x.id) + '"><td>' + esc(x.org) + '</td><td class="sub">' + esc(x.name) + '</td><td class="ltr">' + esc(x.email) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="empty">אין נמענים לפי הסינון הזה</div>') + '</div>' +
+      '<div class="card" style="padding:16px;margin-top:12px"><b>תצוגה מקדימה</b> <span class="sub">(לחיצה על נמען ברשימה מחליפה את הדוגמה)</span><div id="mpv" style="margin-top:10px"></div>' +
+        '<div style="margin-top:12px"><button class="btn" id="msend" disabled title="השליחה כבויה בשלב זה">שליחה לכולם (כבויה)</button></div></div>';
+    document.querySelectorAll('[data-r]').forEach(function (tr) { tr.onclick = function () { M.sel = tr.getAttribute('data-r'); loadMailRec(); }; });
+    if (tpl) api('mail_preview', { subject: tpl.subject, body: tpl.body, recipientId: M.sel }).then(function (p) {
+      if (!$('mpv')) return;
+      $('mpv').innerHTML = '<div class="sub">אל: <span class="ltr">' + esc(p.to || '—') + '</span></div><div style="font-weight:700;margin:6px 0">' + esc(p.subject) + '</div>' +
+        '<div style="white-space:pre-wrap;background:#fafafa;border:1px solid var(--line);border-radius:10px;padding:12px">' + esc(p.body) + '</div>' +
+        (tpl.flyer ? '<div style="margin-top:8px"><a class="btn ghost sm" href="' + esc(tpl.flyer) + '" target="_blank" rel="noopener">פתיחת הפלייר המצורף ↗</a></div>' : '<div class="sub" style="margin-top:8px">לא נבחר פלייר לתבנית הזו</div>');
+    }, function (e) { toast(errMsg(e), 1); });
+  }, function (e) { if ($('mrec')) $('mrec').innerHTML = '<div class="empty">' + esc(ML_ERRS[e && e.message] || errMsg(e)) + '</div>'; });
+}
+function drawMailTpl() {
+  var M = S.mail, ov = M.ov;
+  $('mlb').innerHTML = '<div style="margin-bottom:10px"><button class="btn" id="mtnew">+ תבנית חדשה</button></div>' +
+    (ov.templates.length ? '<div class="card"><table><thead><tr><th>שם</th><th>נושא</th><th>פלייר</th><th></th></tr></thead><tbody>' +
+      ov.templates.map(function (t) { return '<tr class="r" data-t="' + esc(t.id) + '"><td class="name">' + esc(t.name) + '</td><td class="sub">' + esc(t.subject) + '</td><td>' + (t.flyer ? '✓' : '—') + '</td><td><div class="acts"><button class="btn ghost sm" data-td="' + esc(t.id) + '">מחיקה</button></div></td></tr>'; }).join('') + '</tbody></table></div>'
+    : '<div class="card"><div class="empty">עוד אין תבניות. לחצו "+ תבנית חדשה".</div></div>');
+  $('mtnew').onclick = function () { mailTplModal(null); };
+  document.querySelectorAll('[data-t]').forEach(function (tr) { tr.onclick = function () { mailTplModal(tr.getAttribute('data-t')); }; });
+  document.querySelectorAll('[data-td]').forEach(function (b) { b.onclick = function (e) {
+    e.stopPropagation(); if (!isAdmin()) return toast('מחיקה למנהל בלבד', 1);
+    if (!confirm('למחוק את התבנית?')) return;
+    api('mail_template_delete', { id: b.getAttribute('data-td') }).then(function () { toast('נמחקה'); viewMailing(); }, function (er) { toast(errMsg(er), 1); });
+  }; });
+}
+function mailTplModal(id) {
+  var t = id ? S.mail.ov.templates.filter(function (x) { return x.id === id; })[0] : { name: '', subject: '', body: '', flyer: '' };
+  modal(id ? 'עריכת תבנית' : 'תבנית חדשה',
+    '<div class="f"><label>שם התבנית</label><input id="tn" value="' + esc(t.name) + '" placeholder="למשל: חדרי מייקרים לגנים"></div>' +
+    '<div class="f"><label>נושא המייל</label><input id="ts" value="' + esc(t.subject) + '"></div>' +
+    '<div class="f"><label>גוף המייל</label><textarea id="tb" rows="10" style="width:100%">' + esc(t.body) + '</textarea>' +
+      '<div class="sub">משתנים: ' + S.mail.ov.placeholders.join(' · ') + ' (יוחלפו בשם הרשות ובשם איש/ת הקשר)</div></div>' +
+    '<div class="f"><label>קישור לפלייר (Drive)</label><input id="tf" dir="ltr" value="' + esc(t.flyer) + '" placeholder="https://drive.google.com/…"></div>',
+    '<button class="btn" id="tsv">שמירה</button>');
+  $('tsv').onclick = function () {
+    busy(this, api('mail_template_save', { template: { id: id || '', name: $('tn').value, subject: $('ts').value, body: $('tb').value, flyer: $('tf').value } }), 'נשמר', function () { closeModal(); viewMailing(); });
+  };
+}
+
 function closeDrawer() { var w = $('dr'); if (w) w.remove(); }
 function isoToday() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
 function busy(btn, promise, okMsg, after) {
