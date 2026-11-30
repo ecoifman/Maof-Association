@@ -172,6 +172,12 @@ textarea{font:inherit;border:1px solid var(--line);border-radius:10px;padding:9p
 // אם הדף פתוח מחוץ ל-Apps Script (בדיקות / הטמעה) — אפשר להעביר ?api=<כתובת ה-Web App>
 var API_URL = 'https://script.google.com/macros/s/AKfycbwTm9c5HPEDwkrHTjZs1ge1SSTdgYDT_7JwNFS361rQENnLscxjyaT5Z6YMe3scof_MFA/exec';   // כשהדף מוגש מאתר חיצוני (GitHub Pages) — קריאות XHR לשרת
 var CRM_URL = 'https://maof-edu.org/%D7%A0%D7%99%D7%94%D7%95%D7%9C-%D7%9C%D7%99%D7%93%D7%99%D7%9D-2/';
+// כניסה אחת: מסך הלידים שנפתח מכאן מבקש את ההתחברות; עונים רק לחלון שפתחנו ורק לאתר maof-edu.org
+var CRM_ORIGIN = 'https://maof-edu.org', ssoWin = null;
+window.addEventListener('message', function (e) {
+  if (e.origin !== CRM_ORIGIN || !ssoWin || e.source !== ssoWin || !e.data || !e.data.maofSsoReady) return;
+  if (S.token && S.user) ssoWin.postMessage({ maofSso: { t: S.token, u: S.user } }, CRM_ORIGIN);
+});
 
 var TILES = [
   { key: 'leads', ic: '📇', c: '#dbeafe', name: 'לידים', desc: 'פניות, סטטוסים, תזכורות ופגישות', ext: true },
@@ -335,11 +341,12 @@ function viewHome() {
     '<div class="tiles">' + tiles.map(function (t) {
       var inner = '<span class="ti" style="--tc:' + t.c + '">' + t.ic + '</span><h3>' + esc(t.name) + '</h3><p>' + esc(t.desc) + '</p>' +
         (t.soon ? '<span class="tag">בקרוב</span>' : t.ext ? '<span class="ext">↗</span>' : '');
-      if (t.ext) return '<a class="tile" href="' + CRM_URL + '" target="_blank" rel="noopener">' + inner + '</a>';
+      if (t.ext) return '<a class="tile" data-sso="1" href="' + CRM_URL + '" target="_blank" rel="noopener">' + inner + '</a>';
       return '<button class="tile' + (t.soon ? ' soon' : '') + '" data-tile="' + t.key + '"' + (t.soon ? ' disabled' : '') + '>' + inner + '</button>';
     }).join('') + '</div>' +
     (tiles.length ? '' : '<div class="empty">עוד לא הוגדרו לך מודולים. פנה/י למנהל המערכת.</div>');
   document.querySelectorAll('[data-tile]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-tile')); }; });
+  document.querySelectorAll('[data-sso]').forEach(function (a) { a.onclick = function (ev) { var w = window.open(CRM_URL + '#sso', '_blank'); if (w) { ssoWin = w; ev.preventDefault(); } }; });
 }
 
 /* ---------- ביצועי האתר (Google Analytics + Search Console) ---------- */
