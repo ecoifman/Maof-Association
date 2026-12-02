@@ -452,7 +452,8 @@ function openPerson(id) {
   closeDrawer();
   var wrap = document.createElement('div'); wrap.id = 'dr';
   wrap.innerHTML = '<div class="dim" id="dd"></div><aside class="drawer" role="dialog" aria-label="' + esc(p.name) + '">' +
-    '<div class="dh"><div style="flex:1"><h2>' + esc(p.name) + '</h2><div class="sub">' + monthName(d.month) + ' · ' + p.days + ' ימים · <b>' + dec(p.minutes) + '</b> שעות</div></div><button class="icon" id="dx" aria-label="סגירה">✕</button></div>' +
+    '<div class="dh"><div style="flex:1"><h2>' + esc(p.name) + '</h2><div class="sub">' + monthName(d.month) + ' · ' + p.days + ' ימים · <b>' + dec(p.minutes) + '</b> שעות</div>' +
+      '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn sm" id="pexp">ייצוא לגיליון</button><button class="btn ghost sm" id="pcsv">הורדת CSV</button></div></div><button class="icon" id="dx" aria-label="סגירה">✕</button></div>' +
     '<div class="db">' +
       (rows.length ? rows.map(function (r) {
         return '<div class="shift" data-id="' + esc(r.id) + '"><div><b>' + dow(r.date) + ' ' + dmy(r.date) + '</b></div>' +
@@ -469,6 +470,16 @@ function openPerson(id) {
     '</div></aside>';
   document.body.appendChild(wrap);
   $('dd').onclick = closeDrawer; $('dx').onclick = closeDrawer;
+  // ייצוא של העובד הזה בלבד לחודש המוצג (02/12/2026)
+  $('pexp').onclick = function () {
+    var b = $('pexp'); b.disabled = true; b.innerHTML = '<span class="spin"></span> מייצא…';
+    api('attendance_export', { month: d.month, staffId: id }).then(function (r) {
+      b.disabled = false; b.textContent = 'ייצוא לגיליון';
+      modal('הגיליון מוכן', '<p>נוצר גיליון <b>' + esc(r.name) + '</b> עם פירוט המשמרות וסה״כ החודש.</p>',
+        '<a class="btn" href="' + esc(r.url) + '" target="_blank" rel="noopener">פתיחת הגיליון</a>');
+    }, function (e) { b.disabled = false; b.textContent = 'ייצוא לגיליון'; toast(errMsg(e), 1); });
+  };
+  $('pcsv').onclick = function () { downloadPersonCsv(p, rows, d.month); };
   wrap.querySelectorAll('.shift').forEach(function (row) {
     var sid = row.getAttribute('data-id');
     row.querySelector('[data-save]').onclick = function () {
@@ -581,6 +592,15 @@ function busy(btn, promise, okMsg, after) {
   var label = btn.textContent; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
   promise.then(function () { btn.disabled = false; btn.textContent = label; if (okMsg) toast(okMsg); if (after) after(); },
     function (e) { btn.disabled = false; btn.textContent = label; toast(errMsg(e), 1); });
+}
+function downloadPersonCsv(p, rows, month) {
+  var q = function (v) { v = String(v == null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  var lines = [['שם', 'תאריך', 'יום', 'כניסה', 'יציאה', 'שעות (עשרוני)', 'שעות', 'מקור', 'הערה'].join(',')];
+  rows.forEach(function (e) { lines.push([p.name, String(e.date).split('-').reverse().join('/'), dow(e.date), e.in, e.out || 'פתוח', dec(e.minutes), hm(e.minutes), e.source, e.note].map(q).join(',')); });
+  lines.push('', ['סה״כ', p.days + ' ימים', '', '', '', dec(p.minutes), hm(p.minutes), '', ''].map(q).join(','));
+  var blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+  var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'שעות-' + month + '-' + p.name + '.csv';
+  document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 function downloadCsv() {
   var d = S.hours.data; if (!d) return;
