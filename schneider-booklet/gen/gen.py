@@ -243,7 +243,7 @@ def page2():
 </div></div>
 <div style="padding:16px 56px 0;flex:1;min-height:0;display:flex;flex-direction:column;gap:8px">
 <div style="font-size:15px;font-weight:800;color:#123e7c;flex:none">מבט מקרוב: שולחן העבודה וקיר הכלים</div>
-<div style="flex:1;min-height:0;background:#e3eefc;border-radius:10px;overflow:hidden">'''+room_svg("290 95 360 210","הדמיה מקרוב של שולחן העבודה וקיר הכלים")+'''</div></div>
+<div style="flex:1;min-height:0;background:#e3eefc;border-radius:10px;overflow:hidden">'''+room_svg("290 95 360 270","הדמיה מקרוב של שולחן העבודה וקיר הכלים")+'''</div></div>
 <div style="height:16px;flex:none"></div>'''+FOOT+'</div>\n'+TAIL
     return h
 
