@@ -218,7 +218,7 @@ def page1():
     h+='''<div style="padding:30px 56px 0;flex:none"><div style="font-size:15px;font-weight:700;color:#c2107a;letter-spacing:.5px">חוברת מידע · בחסות מעוף לחינוך</div>
 <h1 style="margin:8px 0 6px;font-size:54px;line-height:1.08;font-weight:800;color:#123e7c;text-wrap:balance">חדר מייקרים בבית החולים שניידר לילדים</h1>
 <div style="font-size:20px;line-height:1.4;color:#0b1a33;font-weight:500">דוגמה לחדר מייקרים שאנחנו מקימים: מרחב שבו ילד מאושפז בונה, ממציא ויוצר</div></div>
-<div style="flex:1;min-height:0;margin:20px 0 0;background:#e3eefc;padding:6px 0">'''+room_svg(label="הדמיית חדר המייקרים בשניידר")+'''</div>
+<div style="flex:1;min-height:0;margin:20px 0 0;background:#e3eefc"><img src="/_blob/3ce1eacb43e0fa6d6312d6574eba781c" alt="הדמיה של חדר המייקרים בשניידר" style="width:100%;height:100%;object-fit:cover;object-position:center;display:block"></div>
 <div style="flex:none;padding:22px 56px 0;display:flex;flex-direction:column;gap:18px">
 <p style="margin:0;font-size:17px;line-height:1.6;text-wrap:pretty;max-width:640px">בין טיפול לטיפול יש שעות ארוכות. בחדר המייקרים הן הופכות לזמן של יצירה: ילדים עובדים בעץ וביד, מרכיבים ובונים, וחוזרים להיות מי שהם באמת – ילדים שיוצרים. החדר בדוגמה כולל שני שולחנות עבודה, שני שולחנות קבוצתיים עגולים, כוורת אחסון, מדפסת תלת-ממד וקירות עמוסים בכלים. הרהיטים בגובה ילדים ועל גלגלים, והצוות הרפואי והטיפולי יכול להפעיל בחדר קבוצות ופעילות אישית.</p>
 <div style="font-size:15px;font-weight:700;color:#123e7c;padding-bottom:20px">הצעה לשותפות: דור כימיקלים</div>
@@ -243,7 +243,7 @@ def page2():
 </div></div>
 <div style="padding:16px 56px 0;flex:1;min-height:0;display:flex;flex-direction:column;gap:8px">
 <div style="font-size:15px;font-weight:800;color:#123e7c;flex:none">מבט מקרוב: שולחן העבודה וקיר הכלים</div>
-<div style="flex:1;min-height:0;background:#e3eefc;border-radius:10px;overflow:hidden">'''+room_svg("290 95 360 270","הדמיה מקרוב של שולחן העבודה וקיר הכלים")+'''</div></div>
+<div style="flex:1;min-height:0;background:#e3eefc;border-radius:10px;overflow:hidden"><img src="/_blob/3c132431ba16ef19947e138a1b03f4b0" alt="הדמיה מקרוב של שולחן העבודה וקיר הכלים" style="width:100%;height:100%;object-fit:cover;object-position:center;display:block"></div></div>
 <div style="height:16px;flex:none"></div>'''+FOOT+'</div>\n'+TAIL
     return h
 
@@ -256,7 +256,8 @@ def page3():
 <div style="flex:1"><div style="height:150px;border-radius:10px;overflow:hidden"><img src="/_blob/fec17d91f8be2f7a22c5fe65386c0cc5" alt="ידיים של ילדים סביב רובוט ובלוקים בפעילות של מעוף" style="width:100%;height:100%;object-fit:cover;display:block"></div><div style="font-size:19px;font-weight:800;color:#123e7c;margin-top:8px">ממציאים</div><div style="font-size:14.5px;line-height:1.45;color:#3e5578">רובוטים ובלוקים. תמונה אמיתית מפעילות של מעוף בשטח.</div></div>
 <div style="flex:1"><div style="height:150px;border-radius:10px;overflow:hidden">'''+vig_cart()+'''</div><div style="font-size:19px;font-weight:800;color:#123e7c;margin-top:8px">עד המיטה</div><div style="font-size:14.5px;line-height:1.45;color:#3e5578">עגלת מייקרים לחדרי האשפוז, לילדים שלא יכולים לצאת מהמחלקה.</div></div>
 </div>
-<div style="margin:28px 56px 0;padding:24px 26px;background:#e3eefc;border-radius:12px;flex:none">
+<div style="margin:24px 56px 0;height:190px;border-radius:12px;overflow:hidden;flex:none"><img src="/_blob/c1b058a6fe9da6c4829fb20dd2ef2dd1" alt="הדמיה של פינת מדפסת התלת-ממד והשולחן העגול" style="width:100%;height:100%;object-fit:cover;object-position:center 40%;display:block"></div>
+<div style="margin:22px 56px 0;padding:24px 26px;background:#e3eefc;border-radius:12px;flex:none">
 <div style="font-size:23px;font-weight:800;color:#123e7c;margin-bottom:8px">מי עומד מאחורי החדר</div>
 <p style="margin:0;font-size:16px;line-height:1.65;text-wrap:pretty">מעוף לחינוך היא עמותה רשומה שהוקמה ב-2024. היא פועלת בחיפה, בנשר, בחוף הכרמל, בקריות ובטירת הכרמל, ביקרה בכ-200 בתי ספר והפעילה כ-50 ירידי חדשנות עבור כ-7,500 תלמידים. מעוף מביאה לחדר גם את התוכן והמדריכים: חומרי פעילות, הדרכת צוותים והפעלה מקצועית.</p></div>
 <div style="margin:22px 56px 0;padding:24px 26px;background:#fde3f2;border-radius:12px;flex:none">
