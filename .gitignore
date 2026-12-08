@@ -1,0 +1,5 @@
+.superpowers/
+dist/
+platform-tools/
+config.json
+*.log
