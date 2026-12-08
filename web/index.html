@@ -55,6 +55,15 @@
   .empty { color: var(--muted); padding: 22px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; }
   .add { display: flex; gap: 10px; margin-top: 14px; align-items: end; }
   .add > div { flex: 1; }
+  .list { display: grid; gap: 8px; margin-top: 12px; }
+  .item { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 8px;
+    border: 1px solid var(--line); background: #0c111c; cursor: pointer; text-align: right; width: 100%; }
+  .item .mark { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--muted); flex: none; }
+  .item.sel { border-color: var(--go); background: #10261c; }
+  .item.sel .mark { border-color: var(--go); background: var(--go); }
+  .item .title { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .rmv { padding: 2px 8px; font-size: 13px; background: transparent; color: var(--muted); }
+  .view.finished { color: var(--accent); }
   .hint { color: var(--muted); font-size: 13px; margin-top: 8px; }
 </style>
 </head>
@@ -63,20 +72,33 @@
   <h1>שליטה במשקפות VR</h1>
 
   <section class="panel">
-    <label for="url">קישור לסרטון YouTube</label>
-    <input id="url" type="text" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false">
+    <h2>רשימת סרטונים</h2>
+    <div id="list" class="list"></div>
     <div class="actions">
       <button id="play" class="big">הפעל בכל המשקפות</button>
       <button id="restart" class="big">התחל מהתחלה</button>
       <button id="stop" class="big">עצור</button>
     </div>
     <div id="msg" role="status" aria-live="polite"></div>
+    <div class="add">
+      <div style="flex:2">
+        <label for="url">קישור לסרטון YouTube</label>
+        <input id="url" type="text" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false">
+      </div>
+      <div>
+        <label for="vname">שם (לא חובה)</label>
+        <input id="vname" type="text" maxlength="80" placeholder="יילקח מיוטיוב">
+      </div>
+      <button id="addvideo">הוסף לרשימה</button>
+    </div>
+    <div class="hint">"עצור" סוגר את הסרטון ומחשיך את המסכים. כשסרטון נגמר המסך מחשיך לבד.</div>
   </section>
 
   <div class="head">
     <h2 id="count">משקפות</h2>
     <div class="tools">
       <label class="toggle"><input id="shots" type="checkbox" checked> הצג מה רואים במשקפות</label>
+      <button id="release" title="מדליק את המסכים ומחזיר את המשקפות לשימוש רגיל">מצב רגיל</button>
       <button id="refresh">רענן</button>
     </div>
   </div>
@@ -100,10 +122,10 @@ const results = {};   // name -> {ok, message}
 let busy = false;
 
 function setMsg(text, kind) { $('msg').textContent = text; $('msg').className = kind || ''; }
-function setBusy(b) { busy = b; for (const id of ['play', 'restart', 'stop', 'add']) $(id).disabled = b; }
+function setBusy(b) { busy = b; for (const id of ['play', 'restart', 'stop', 'add', 'addvideo', 'release']) $(id).disabled = b; }
 
 const VIEW = { playing: 'מנגן', paused: 'מושהה', buffering: 'טוען', stopped: 'הסרטון נעצר',
-               open: 'YouTube פתוח', closed: 'לא בצפייה' };
+               open: 'YouTube פתוח', closed: 'לא בצפייה', finished: 'סיים לצפות' };
 function clock(sec) {
   const m = Math.floor(sec / 60), s = sec % 60;
   return m + ':' + String(s).padStart(2, '0');
@@ -227,19 +249,72 @@ async function act(path, body, doing, done) {
   refresh();
 }
 
+let videos = [];
+let selected = localStorage.getItem('vr-selected') || '';
+function renderList() {
+  const box = $('list');
+  box.replaceChildren();
+  if (!videos.length) {
+    box.appendChild(el('div', 'empty', 'הרשימה ריקה. הדבק קישור לסרטון למטה ולחץ "הוסף לרשימה".'));
+    return;
+  }
+  if (!videos.some(v => v.id === selected)) selected = videos[0].id;
+  for (const v of videos) {
+    const row = el('div', 'item' + (v.id === selected ? ' sel' : ''));
+    row.setAttribute('role', 'radio');
+    row.setAttribute('aria-checked', v.id === selected);
+    row.tabIndex = 0;
+    const pick = () => { selected = v.id; localStorage.setItem('vr-selected', selected); renderList(); };
+    row.onclick = pick;
+    row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+    const rm = el('button', 'rmv', '✕');
+    rm.title = 'הסר מהרשימה';
+    rm.setAttribute('aria-label', 'הסר את ' + v.name);
+    rm.onclick = async e => {
+      e.stopPropagation();
+      if (!confirm('להסיר את "' + v.name + '" מהרשימה?')) return;
+      try { await api('DELETE', '/api/playlist/' + encodeURIComponent(v.id)); loadList(); }
+      catch (err) { setMsg(err.message, 'err'); }
+    };
+    row.append(el('span', 'mark'), el('span', 'title', v.name), rm);
+    box.appendChild(row);
+  }
+}
+async function loadList() {
+  try { videos = await api('GET', '/api/playlist'); renderList(); }
+  catch (e) { setMsg(e.message, 'err'); }
+}
+function chosen() {
+  const v = videos.find(v => v.id === selected);
+  if (!v) setMsg('הוסף סרטון לרשימה ובחר אותו', 'err');
+  return v;
+}
 $('play').onclick = () => {
-  localStorage.setItem('vr-url', $('url').value);
-  act('/api/play', { url: $('url').value }, 'שולח את הסרטון למשקפות…', 'הסרטון הופעל');
+  const v = chosen();
+  if (v) act('/api/play', { url: v.id }, 'שולח את "' + v.name + '" למשקפות…', 'הסרטון הופעל');
 };
 $('restart').onclick = () => {
-  localStorage.setItem('vr-url', $('url').value);
-  act('/api/restart', { url: $('url').value }, 'מפעיל מחדש מההתחלה…', 'הסרטון הופעל מההתחלה');
+  const v = chosen();
+  if (v) act('/api/restart', { url: v.id }, 'מפעיל מחדש מההתחלה…', 'הסרטון הופעל מההתחלה');
 };
+$('addvideo').onclick = async () => {
+  if (busy) return;
+  setBusy(true); setMsg('מוסיף לרשימה…');
+  try {
+    const v = await api('POST', '/api/playlist', { url: $('url').value, name: $('vname').value });
+    $('url').value = ''; $('vname').value = '';
+    selected = v.id; localStorage.setItem('vr-selected', selected);
+    setMsg('"' + v.name + '" נוסף לרשימה', 'ok');
+  } catch (e) { setMsg(e.message, 'err'); }
+  setBusy(false);
+  loadList();
+};
+$('release').onclick = () => act('/api/release', {}, 'מחזיר למצב רגיל…', 'חזרה למצב רגיל');
 $('shots').checked = localStorage.getItem('vr-shots') !== '0';
 $('shots').onchange = () => localStorage.setItem('vr-shots', $('shots').checked ? '1' : '0');
 $('stop').onclick = () => act('/api/stop', {}, 'עוצר…', 'נעצר');
 $('refresh').onclick = refresh;
-$('url').addEventListener('keydown', e => { if (e.key === 'Enter') $('play').click(); });
+for (const id of ['url', 'vname']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('addvideo').click(); });
 $('add').onclick = async () => {
   if (busy) return;
   setBusy(true); setMsg('מחבר את המשקפת… אל תנתק את הכבל');
@@ -252,7 +327,7 @@ $('add').onclick = async () => {
   refresh();
 };
 
-$('url').value = localStorage.getItem('vr-url') || '';
+loadList();
 refresh();
 setInterval(() => { if (!busy && !document.hidden) refresh(); }, 5000);
 </script>

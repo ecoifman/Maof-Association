@@ -169,6 +169,7 @@ func (f *Fleet) Screenshot(ctx context.Context, serial string) ([]byte, error) {
 // leaving the boundary off and the screens awake.
 func (f *Fleet) Restart(ctx context.Context, videoID string) []Result {
 	c := f.snapshot()
+	f.forget()
 	cmds := append([]string{"am force-stop {{PKG}}"}, c.PlayCommands...)
 	return f.each(ctx, cmds, f.playVars(c, videoID), "הסרטון הופעל מההתחלה")
 }

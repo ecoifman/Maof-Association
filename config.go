@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"slices"
 )
 
 // Headset is one Quest registered with the program.
@@ -19,12 +20,21 @@ type Headset struct {
 // Config is stored as config.json next to the executable. The command lists
 // are shell lines run on each headset; {{URL}}, {{ID}} and {{PKG}} are filled in.
 type Config struct {
-	Port         int       `json:"port"`
-	TimeoutSec   int       `json:"timeout_sec"`
-	Package      string    `json:"package"`
-	PlayCommands []string  `json:"play_commands"`
-	StopCommands []string  `json:"stop_commands"`
-	Headsets     []Headset `json:"headsets"`
+	Port         int      `json:"port"`
+	TimeoutSec   int      `json:"timeout_sec"`
+	Package      string   `json:"package"`
+	PlayCommands []string `json:"play_commands"`
+	StopCommands []string `json:"stop_commands"`
+	// ReleaseCommands hand a headset back for ordinary use.
+	ReleaseCommands []string  `json:"release_commands"`
+	Headsets        []Headset `json:"headsets"`
+	Playlist        []Video   `json:"playlist"`
+}
+
+// Video is one entry of the operator's saved list.
+type Video struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // launchLine names the activity explicitly: YouTube VR has two activities that
@@ -34,6 +44,14 @@ const launchLine = "am start -n {{PKG}}/com.google.android.apps.youtube.vr.activ
 
 // firstBuildLaunchLine is what the first build wrote into config.json.
 const firstBuildLaunchLine = "am start -a android.intent.action.VIEW -d '{{URL}}' {{PKG}}"
+
+// screenOnStopCommands is what earlier builds wrote: Stop left the viewer
+// looking at the headset's home screen.
+var screenOnStopCommands = []string{
+	"am force-stop {{PKG}}",
+	"am broadcast -a com.oculus.vrpowermanager.automation_disable",
+	"setprop debug.oculus.guardian_pause 0",
+}
 
 func DefaultConfig() Config {
 	return Config{
@@ -46,12 +64,18 @@ func DefaultConfig() Config {
 			"am broadcast -a com.oculus.vrpowermanager.prox_close",
 			launchLine,
 		},
+		// Stop turns the screen off so the viewer never sees the home screen.
 		StopCommands: []string{
 			"am force-stop {{PKG}}",
-			"am broadcast -a com.oculus.vrpowermanager.automation_disable",
+			"input keyevent KEYCODE_SLEEP",
 			"setprop debug.oculus.guardian_pause 0",
 		},
+		ReleaseCommands: []string{
+			"am broadcast -a com.oculus.vrpowermanager.automation_disable",
+			"input keyevent KEYCODE_WAKEUP",
+		},
 		Headsets: []Headset{},
+		Playlist: []Video{},
 	}
 }
 
@@ -89,8 +113,14 @@ func LoadConfig(path string) (Config, error) {
 			}
 		}
 	}
-	if len(onDisk.StopCommands) > 0 {
+	if len(onDisk.StopCommands) > 0 && !slices.Equal(onDisk.StopCommands, screenOnStopCommands) {
 		c.StopCommands = onDisk.StopCommands
+	}
+	if len(onDisk.ReleaseCommands) > 0 {
+		c.ReleaseCommands = onDisk.ReleaseCommands
+	}
+	if onDisk.Playlist != nil {
+		c.Playlist = onDisk.Playlist
 	}
 	if onDisk.Headsets != nil {
 		c.Headsets = onDisk.Headsets

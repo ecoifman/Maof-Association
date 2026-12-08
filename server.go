@@ -6,9 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
 	"net/http"
+	"net/url"
+	"strings"
 	"sync"
+	"time"
 )
 
 //go:embed web/index.html
@@ -32,6 +36,10 @@ func NewServer(f *Fleet, port int) http.Handler {
 	mux.HandleFunc("POST /api/play", s.play)
 	mux.HandleFunc("POST /api/restart", s.restart)
 	mux.HandleFunc("POST /api/stop", s.stop)
+	mux.HandleFunc("POST /api/release", s.release)
+	mux.HandleFunc("GET /api/playlist", s.playlist)
+	mux.HandleFunc("POST /api/playlist", s.addVideo)
+	mux.HandleFunc("DELETE /api/playlist/{id}", s.removeVideo)
 	mux.HandleFunc("GET /api/screen/{serial}", s.screen)
 	mux.HandleFunc("POST /api/headsets", s.add)
 	mux.HandleFunc("DELETE /api/headsets/{serial}", s.remove)
@@ -160,4 +168,83 @@ func (s *server) remove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *server) release(w http.ResponseWriter, r *http.Request) {
+	s.op.Lock()
+	defer s.op.Unlock()
+	writeJSON(w, http.StatusOK, s.f.Release(r.Context()))
+}
+
+func (s *server) playlist(w http.ResponseWriter, r *http.Request) {
+	list := s.f.Playlist()
+	if list == nil {
+		list = []Video{}
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *server) addVideo(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		URL  string `json:"url"`
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "בקשה לא תקינה")
+		return
+	}
+	id, err := ExtractVideoID(body.URL)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+	if name == "" {
+		name = titleLookup(r.Context(), id)
+	}
+	if r := []rune(name); len(r) > 80 {
+		name = string(r[:80])
+	}
+	v, err := s.f.AddVideo(id, name)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, v)
+}
+
+func (s *server) removeVideo(w http.ResponseWriter, r *http.Request) {
+	if err := s.f.RemoveVideo(r.PathValue("id")); err != nil {
+		writeErr(w, http.StatusNotFound, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// titleLookup asks YouTube for a video's title; empty when it cannot.
+var titleLookup = fetchTitle
+
+func fetchTitle(ctx context.Context, id string) string {
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	u := "https://www.youtube.com/oembed?format=json&url=" + url.QueryEscape("https://www.youtube.com/watch?v="+id)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return ""
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return ""
+	}
+	var meta struct {
+		Title string `json:"title"`
+	}
+	if json.NewDecoder(io.LimitReader(res.Body, 1<<16)).Decode(&meta) != nil {
+		return ""
+	}
+	return strings.TrimSpace(meta.Title)
 }

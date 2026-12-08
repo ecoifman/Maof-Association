@@ -25,7 +25,8 @@ type Status struct {
 	IP        string `json:"ip"`
 	Connected bool   `json:"connected"`
 	Battery   int    `json:"battery"` // -1 when unknown
-	// Viewing is playing, paused, buffering, stopped, open or closed; empty
+	// Viewing is playing, paused, buffering, stopped, open, closed or finished
+	// (the video ran to its end and the screen was turned off); empty
 	// when the headset is not connected. PositionSec is -1 when unknown.
 	Viewing     string `json:"viewing"`
 	PositionSec int    `json:"position_sec"`
@@ -38,10 +39,14 @@ type Fleet struct {
 	cfg     Config
 	r       Runner
 	settle  time.Duration // wait after `adb tcpip` while adbd restarts
+	// Per headset serial, since the last Play or Stop.
+	played   map[string]bool // seen playing
+	finished map[string]bool // ran to the end; screen turned off
 }
 
 func NewFleet(cfgPath string, cfg Config, r Runner) *Fleet {
-	return &Fleet{cfgPath: cfgPath, cfg: cfg, r: r, settle: 2 * time.Second}
+	return &Fleet{cfgPath: cfgPath, cfg: cfg, r: r, settle: 2 * time.Second,
+		played: map[string]bool{}, finished: map[string]bool{}}
 }
 
 func target(h Headset) string { return h.IP + ":" + adbPort }
@@ -51,6 +56,7 @@ func (f *Fleet) snapshot() Config {
 	defer f.mu.Unlock()
 	c := f.cfg
 	c.Headsets = append([]Headset(nil), f.cfg.Headsets...)
+	c.Playlist = append([]Video(nil), f.cfg.Playlist...)
 	return c
 }
 
@@ -118,43 +124,52 @@ func (f *Fleet) each(ctx context.Context, commands []string, vars *strings.Repla
 		wg.Add(1)
 		go func(i int, h Headset) {
 			defer wg.Done()
-			res[i] = Result{Name: h.Name, OK: true, Message: okMsg}
-			if h.IP == "" {
-				res[i] = Result{Name: h.Name, Message: msgStale}
-				return
-			}
-			if out, err := f.run(ctx, c.TimeoutSec, "connect", target(h)); err != nil {
-				res[i] = Result{Name: h.Name, Message: failure(out, err)}
-				return
-			} else if connectFailed(out) {
-				res[i] = Result{Name: h.Name, Message: msgNoAnswer}
-				return
-			}
-			for _, cmd := range commands {
-				line := vars.Replace(cmd)
-				out, err := f.run(ctx, c.TimeoutSec, "-s", target(h), "shell", line)
-				if err != nil {
-					msg := failure(out, err)
-					if msg != msgNoAnswer {
-						msg += " (בפקודה: " + line + ")"
-					}
-					res[i] = Result{Name: h.Name, Message: msg}
-					return
-				}
-				if e := deviceError(out); e != "" {
-					res[i] = Result{Name: h.Name, Message: "המשקפת החזירה שגיאה: " + e + " (בפקודה: " + line + ")"}
-					return
-				}
-			}
+			res[i] = f.runOn(ctx, c, h, commands, vars, okMsg)
 		}(i, h)
 	}
 	wg.Wait()
 	return res
 }
 
+// runOn runs the command list on one headset, stopping at the first failure.
+func (f *Fleet) runOn(ctx context.Context, c Config, h Headset, commands []string, vars *strings.Replacer, okMsg string) Result {
+	if h.IP == "" {
+		return Result{Name: h.Name, Message: msgStale}
+	}
+	if out, err := f.run(ctx, c.TimeoutSec, "connect", target(h)); err != nil {
+		return Result{Name: h.Name, Message: failure(out, err)}
+	} else if connectFailed(out) {
+		return Result{Name: h.Name, Message: msgNoAnswer}
+	}
+	for _, cmd := range commands {
+		line := vars.Replace(cmd)
+		out, err := f.run(ctx, c.TimeoutSec, "-s", target(h), "shell", line)
+		if err != nil {
+			msg := failure(out, err)
+			if msg != msgNoAnswer {
+				msg += " (בפקודה: " + line + ")"
+			}
+			return Result{Name: h.Name, Message: msg}
+		}
+		if e := deviceError(out); e != "" {
+			return Result{Name: h.Name, Message: "המשקפת החזירה שגיאה: " + e + " (בפקודה: " + line + ")"}
+		}
+	}
+	return Result{Name: h.Name, OK: true, Message: okMsg}
+}
+
+// forget clears what was learned about viewing since the last Play or Stop.
+func (f *Fleet) forget() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	clear(f.played)
+	clear(f.finished)
+}
+
 // Play opens the video on every headset. videoID must already be validated.
 func (f *Fleet) Play(ctx context.Context, videoID string) []Result {
 	c := f.snapshot()
+	f.forget()
 	return f.each(ctx, c.PlayCommands, f.playVars(c, videoID), "הסרטון נשלח")
 }
 
@@ -166,10 +181,81 @@ func (f *Fleet) playVars(c Config, videoID string) *strings.Replacer {
 	)
 }
 
-// Stop closes the player on every headset.
+// Stop closes the player and turns the screen off on every headset.
 func (f *Fleet) Stop(ctx context.Context) []Result {
 	c := f.snapshot()
+	f.forget()
 	return f.each(ctx, c.StopCommands, strings.NewReplacer("{{PKG}}", c.Package), "נעצר")
+}
+
+// Release hands the headsets back for ordinary use: screen on, and sleeping
+// by itself again when taken off.
+func (f *Fleet) Release(ctx context.Context) []Result {
+	c := f.snapshot()
+	f.forget()
+	return f.each(ctx, c.ReleaseCommands, strings.NewReplacer("{{PKG}}", c.Package), "חזרה למצב רגיל")
+}
+
+// watchEnd turns a headset's screen off once the video it was playing has
+// ended, so the viewer does not see what YouTube offers next.
+func (f *Fleet) watchEnd(ctx context.Context, c Config, h Headset, s *Status) {
+	f.mu.Lock()
+	if s.Viewing == "playing" {
+		f.played[h.Serial] = true
+	}
+	ended := s.Viewing == "stopped" && f.played[h.Serial]
+	if ended {
+		f.played[h.Serial] = false
+		f.finished[h.Serial] = true
+	}
+	done := f.finished[h.Serial] && (ended || s.Viewing == "closed")
+	f.mu.Unlock()
+	if ended {
+		f.runOn(ctx, c, h, c.StopCommands, strings.NewReplacer("{{PKG}}", c.Package), "")
+	}
+	if done {
+		s.Viewing = "finished"
+	}
+}
+
+// Playlist is the operator's saved list of videos.
+func (f *Fleet) Playlist() []Video {
+	return f.snapshot().Playlist
+}
+
+// AddVideo saves a video to the list. id must already be validated.
+func (f *Fleet) AddVideo(id, name string) (Video, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	used := map[string]bool{}
+	for _, v := range f.cfg.Playlist {
+		if v.ID == id {
+			return Video{}, fmt.Errorf("הסרטון כבר ברשימה בשם \"%s\"", v.Name)
+		}
+		used[v.Name] = true
+	}
+	name = strings.TrimSpace(name)
+	for n := 1; name == ""; n++ {
+		if cand := fmt.Sprintf("סרטון %d", n); !used[cand] {
+			name = cand
+		}
+	}
+	v := Video{ID: id, Name: name}
+	f.cfg.Playlist = append(f.cfg.Playlist, v)
+	return v, f.cfg.Save(f.cfgPath)
+}
+
+// RemoveVideo deletes a video from the list.
+func (f *Fleet) RemoveVideo(id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i, v := range f.cfg.Playlist {
+		if v.ID == id {
+			f.cfg.Playlist = append(f.cfg.Playlist[:i:i], f.cfg.Playlist[i+1:]...)
+			return f.cfg.Save(f.cfgPath)
+		}
+	}
+	return errors.New("הסרטון לא נמצא ברשימה")
 }
 
 // Status reports connection and battery for every headset, trying to
@@ -205,6 +291,7 @@ func (f *Fleet) Status(ctx context.Context) []Status {
 					s.Connected = false
 				} else {
 					parseStatus(out, c.Package, &s)
+					f.watchEnd(ctx, c, h, &s)
 				}
 			}
 			st[i] = s
