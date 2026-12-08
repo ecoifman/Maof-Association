@@ -25,6 +25,10 @@ type Status struct {
 	IP        string `json:"ip"`
 	Connected bool   `json:"connected"`
 	Battery   int    `json:"battery"` // -1 when unknown
+	// Viewing is playing, paused, buffering, stopped, open or closed; empty
+	// when the headset is not connected. PositionSec is -1 when unknown.
+	Viewing     string `json:"viewing"`
+	PositionSec int    `json:"position_sec"`
 }
 
 // Fleet runs commands on every registered headset in parallel.
@@ -151,12 +155,15 @@ func (f *Fleet) each(ctx context.Context, commands []string, vars *strings.Repla
 // Play opens the video on every headset. videoID must already be validated.
 func (f *Fleet) Play(ctx context.Context, videoID string) []Result {
 	c := f.snapshot()
-	vars := strings.NewReplacer(
+	return f.each(ctx, c.PlayCommands, f.playVars(c, videoID), "הסרטון נשלח")
+}
+
+func (f *Fleet) playVars(c Config, videoID string) *strings.Replacer {
+	return strings.NewReplacer(
 		"{{URL}}", "https://www.youtube.com/watch?v="+videoID,
 		"{{ID}}", videoID,
 		"{{PKG}}", c.Package,
 	)
-	return f.each(ctx, c.PlayCommands, vars, "הסרטון נשלח")
 }
 
 // Stop closes the player on every headset.
@@ -181,7 +188,7 @@ func (f *Fleet) Status(ctx context.Context) []Status {
 		wg.Add(1)
 		go func(i int, h Headset) {
 			defer wg.Done()
-			s := Status{Name: h.Name, Serial: h.Serial, IP: h.IP, Battery: -1}
+			s := Status{Name: h.Name, Serial: h.Serial, IP: h.IP, Battery: -1, PositionSec: -1}
 			if h.IP == "" {
 				st[i] = s
 				return
@@ -193,11 +200,11 @@ func (f *Fleet) Status(ctx context.Context) []Status {
 				s.Connected = err == nil && strings.Contains(out, "connected to") && !strings.Contains(out, "failed")
 			}
 			if s.Connected {
-				out, err := f.run(ctx, c.TimeoutSec, "-s", target(h), "shell", "dumpsys battery")
+				out, err := f.run(ctx, c.TimeoutSec, "-s", target(h), "shell", statusCommand)
 				if err != nil {
 					s.Connected = false
-				} else if n, perr := ParseBattery(out); perr == nil {
-					s.Battery = n
+				} else {
+					parseStatus(out, c.Package, &s)
 				}
 			}
 			st[i] = s

@@ -9,11 +9,20 @@ case "$1" in
     echo "connected to $2" ;;
   -s)
     case "$3" in
+      exec-out) cat "$(dirname "$0")/eyes.png" ;;
       tcpip) echo "restarting in TCP mode port: 5555" ;;
       shell)
         case "$4" in
           *"addr show wlan0"*) echo "    inet 10.9.9.2/24 brd 10.9.9.255 scope global wlan0" ;;
-          *"dumpsys battery"*) echo "  level: 73" ;;
+          *"dumpsys battery"*)
+            echo "  level: 73"; echo "@@"; echo "530.00 9.9"; echo "@@"
+            if [ "$2" = "10.9.9.2:5555" ]; then
+              echo "  ResumedActivity: ActivityRecord{2 u0 com.oculus.vrshell/.HomeActivity t1}"; echo "@@"; echo "0 sessions listed."
+            else
+              echo "  ResumedActivity: ActivityRecord{1 u0 com.google.android.apps.youtube.vr.oculus/com.google.android.apps.youtube.vr.activities.YouTubeVrActivity t9}"; echo "@@"
+              echo "      package=com.google.android.apps.youtube.vr.oculus"
+              echo "      state=PlaybackState {state=3, position=60000, buffered position=0, speed=1.0, updated=455000, actions=1}"
+            fi ;;
           *"am start"*) echo "Starting: Intent { act=android.intent.action.VIEW }" ;;
         esac ;;
     esac ;;

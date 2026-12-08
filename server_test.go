@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"image/color"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -142,5 +144,35 @@ func TestServesPage(t *testing.T) {
 	w := do(h, "GET", "/", "", okHost, "")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `dir="rtl"`) || !strings.Contains(w.Body.String(), "הפעל") {
 		t.Errorf("code %d", w.Code)
+	}
+}
+
+func TestRestartEndpoint(t *testing.T) {
+	r := &fakeRunner{}
+	h := newTestServer(t, r, hA)
+	w := do(h, "POST", "/api/restart", `{"url":"https://youtu.be/dwHBpykTloY"}`, okHost, "application/json")
+	if w.Code != 200 || !r.has("am force-stop") || !r.has("watch?v=dwHBpykTloY") {
+		t.Errorf("code %d body %s calls %v", w.Code, w.Body, r.calls)
+	}
+	if w := do(h, "POST", "/api/restart", `{"url":"nope"}`, okHost, "application/json"); w.Code != 400 {
+		t.Errorf("bad link: code %d", w.Code)
+	}
+}
+
+func TestScreenEndpoint(t *testing.T) {
+	src := testPNG(64, 48, func(x, y int) color.Color { return color.RGBA{9, 9, 9, 255} })
+	r := &fakeRunner{handler: func(ctx context.Context, j string) (string, error) {
+		if strings.Contains(j, "screencap") {
+			return src, nil
+		}
+		return "", nil
+	}}
+	h := newTestServer(t, r, hA)
+	w := do(h, "GET", "/api/screen/SA", "", okHost, "")
+	if w.Code != 200 || w.Header().Get("Content-Type") != "image/jpeg" || w.Body.Len() == 0 {
+		t.Errorf("code %d type %q len %d", w.Code, w.Header().Get("Content-Type"), w.Body.Len())
+	}
+	if w := do(h, "GET", "/api/screen/unknown", "", okHost, ""); w.Code != 404 {
+		t.Errorf("unknown serial: code %d", w.Code)
 	}
 }

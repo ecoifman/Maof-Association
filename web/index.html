@@ -30,10 +30,19 @@
   .big { font-size: 20px; font-weight: 700; padding: 16px 0; flex: 1; }
   #play { background: var(--go); color: var(--go-ink); flex: 2; }
   #stop { background: var(--stop); color: #fff; }
+  #restart { background: #3b4a70; color: #fff; }
+  .shot { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px;
+    background: #0c111c; margin-top: 10px; }
+  .shot.none { visibility: hidden; height: 0; aspect-ratio: auto; margin: 0; }
+  .view { font-size: 14px; margin-top: 8px; font-weight: 600; }
+  .view.playing { color: #7fe0a8; } .view.paused, .view.buffering, .view.open { color: var(--warn); }
+  .view.stopped, .view.closed { color: var(--muted); }
+  .toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin: 0; cursor: pointer; }
+  .tools { display: flex; align-items: center; gap: 14px; }
   #msg { min-height: 24px; margin-top: 12px; font-size: 14px; }
   #msg.err { color: #ff9a94; } #msg.ok { color: #7fe0a8; }
   .head { display: flex; align-items: center; justify-content: space-between; margin: 28px 0 12px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; position: relative; }
   .card .name { font-weight: 600; display: flex; align-items: center; gap: 8px; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: #5b6785; flex: none; }
@@ -58,6 +67,7 @@
     <input id="url" type="text" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false">
     <div class="actions">
       <button id="play" class="big">הפעל בכל המשקפות</button>
+      <button id="restart" class="big">התחל מהתחלה</button>
       <button id="stop" class="big">עצור</button>
     </div>
     <div id="msg" role="status" aria-live="polite"></div>
@@ -65,7 +75,10 @@
 
   <div class="head">
     <h2 id="count">משקפות</h2>
-    <button id="refresh">רענן</button>
+    <div class="tools">
+      <label class="toggle"><input id="shots" type="checkbox" checked> הצג מה רואים במשקפות</label>
+      <button id="refresh">רענן</button>
+    </div>
   </div>
   <div id="grid" class="grid"></div>
 
@@ -87,7 +100,54 @@ const results = {};   // name -> {ok, message}
 let busy = false;
 
 function setMsg(text, kind) { $('msg').textContent = text; $('msg').className = kind || ''; }
-function setBusy(b) { busy = b; for (const id of ['play', 'stop', 'add']) $(id).disabled = b; }
+function setBusy(b) { busy = b; for (const id of ['play', 'restart', 'stop', 'add']) $(id).disabled = b; }
+
+const VIEW = { playing: 'מנגן', paused: 'מושהה', buffering: 'טוען', stopped: 'הסרטון נעצר',
+               open: 'YouTube פתוח', closed: 'לא בצפייה' };
+function clock(sec) {
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return m + ':' + String(s).padStart(2, '0');
+}
+function viewText(h) {
+  let t = VIEW[h.viewing] || '';
+  if (h.position_sec >= 0 && ['playing', 'paused', 'stopped'].includes(h.viewing)) t += ' · ' + clock(h.position_sec);
+  return t;
+}
+
+// One persistent <img> per headset, refreshed in its own loop, so the
+// picture does not blink when the cards are redrawn.
+const shots = {};      // serial -> { img, live, running }
+function shotFor(h) {
+  let s = shots[h.serial];
+  if (!s) {
+    const img = document.createElement('img');
+    img.className = 'shot none';
+    img.alt = 'מה שרואים ב-' + h.name;
+    s = shots[h.serial] = { img, live: false, running: false };
+  }
+  s.live = h.connected;
+  if (!s.running) shotLoop(h.serial, s);
+  return s.img;
+}
+async function shotLoop(serial, s) {
+  s.running = true;
+  while (shots[serial] === s) {
+    if (s.live && $('shots').checked && !document.hidden) {
+      try {
+        const res = await fetch('/api/screen/' + encodeURIComponent(serial));
+        if (!res.ok) throw 0;
+        const url = URL.createObjectURL(await res.blob());
+        const old = s.img.src;
+        s.img.src = url;
+        s.img.className = 'shot';
+        if (old.startsWith('blob:')) URL.revokeObjectURL(old);
+      } catch { s.img.className = 'shot none'; }
+    } else {
+      s.img.className = 'shot none';
+    }
+    await new Promise(r => setTimeout(r, 3000));
+  }
+}
 
 async function api(method, path, body) {
   const opt = { method, headers: {} };
@@ -136,9 +196,11 @@ function render(list) {
       try { await api('DELETE', '/api/headsets/' + encodeURIComponent(h.serial)); refresh(); }
       catch (e) { setMsg(e.message, 'err'); }
     };
-    card.append(rm, name, meta, res);
+    const view = el('div', 'view ' + (h.viewing || ''), h.connected ? viewText(h) : '');
+    card.append(rm, name, meta, view, shotFor(h), res);
     grid.appendChild(card);
   }
+  for (const serial in shots) if (!list.some(h => h.serial === serial)) delete shots[serial];
 }
 
 let refreshing = false;
@@ -169,6 +231,12 @@ $('play').onclick = () => {
   localStorage.setItem('vr-url', $('url').value);
   act('/api/play', { url: $('url').value }, 'שולח את הסרטון למשקפות…', 'הסרטון הופעל');
 };
+$('restart').onclick = () => {
+  localStorage.setItem('vr-url', $('url').value);
+  act('/api/restart', { url: $('url').value }, 'מפעיל מחדש מההתחלה…', 'הסרטון הופעל מההתחלה');
+};
+$('shots').checked = localStorage.getItem('vr-shots') !== '0';
+$('shots').onchange = () => localStorage.setItem('vr-shots', $('shots').checked ? '1' : '0');
 $('stop').onclick = () => act('/api/stop', {}, 'עוצר…', 'נעצר');
 $('refresh').onclick = refresh;
 $('url').addEventListener('keydown', e => { if (e.key === 'Enter') $('play').click(); });

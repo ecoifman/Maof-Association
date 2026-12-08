@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"mime"
 	"net/http"
@@ -28,7 +30,9 @@ func NewServer(f *Fleet, port int) http.Handler {
 	mux.HandleFunc("GET /{$}", s.page)
 	mux.HandleFunc("GET /api/status", s.status)
 	mux.HandleFunc("POST /api/play", s.play)
+	mux.HandleFunc("POST /api/restart", s.restart)
 	mux.HandleFunc("POST /api/stop", s.stop)
+	mux.HandleFunc("GET /api/screen/{serial}", s.screen)
 	mux.HandleFunc("POST /api/headsets", s.add)
 	mux.HandleFunc("DELETE /api/headsets/{serial}", s.remove)
 	return s.guard(mux)
@@ -81,6 +85,29 @@ func (s *server) status(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) play(w http.ResponseWriter, r *http.Request) {
+	s.start(w, r, s.f.Play)
+}
+
+func (s *server) restart(w http.ResponseWriter, r *http.Request) {
+	s.start(w, r, s.f.Restart)
+}
+
+func (s *server) screen(w http.ResponseWriter, r *http.Request) {
+	img, err := s.f.Screenshot(r.Context(), r.PathValue("serial"))
+	if errors.Is(err, errUnknownHeadset) {
+		writeErr(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(img)
+}
+
+func (s *server) start(w http.ResponseWriter, r *http.Request, action func(context.Context, string) []Result) {
 	var body struct {
 		URL string `json:"url"`
 	}
@@ -99,7 +126,7 @@ func (s *server) play(w http.ResponseWriter, r *http.Request) {
 	}
 	s.op.Lock()
 	defer s.op.Unlock()
-	writeJSON(w, http.StatusOK, s.f.Play(r.Context(), id))
+	writeJSON(w, http.StatusOK, action(r.Context(), id))
 }
 
 func (s *server) stop(w http.ResponseWriter, r *http.Request) {
