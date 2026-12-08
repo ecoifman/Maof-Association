@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>שליטה במשקפות VR</title>
+<style>
+  :root {
+    --bg: #0f1420; --panel: #182033; --line: #2a3550; --text: #e8ecf5; --muted: #93a0bd;
+    --go: #2fbf71; --go-ink: #04200f; --stop: #e5534b; --warn: #f0b849; --accent: #6ea8fe;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.5 "Segoe UI", "Arial Hebrew", Arial, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 20px 60px; }
+  h1 { font-size: 22px; margin: 0 0 20px; font-weight: 600; }
+  h2 { font-size: 15px; margin: 0; font-weight: 600; color: var(--muted); }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  input[type=text] { width: 100%; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--line);
+    background: #0c111c; color: var(--text); font: inherit; }
+  input[type=text]:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #url { direction: ltr; text-align: left; }
+  .actions { display: flex; gap: 12px; margin-top: 14px; }
+  button { font: inherit; border: 0; border-radius: 8px; cursor: pointer; padding: 10px 16px;
+    background: #26314b; color: var(--text); }
+  button:hover:not(:disabled) { filter: brightness(1.12); }
+  button:disabled { opacity: .5; cursor: default; }
+  .big { font-size: 20px; font-weight: 700; padding: 16px 0; flex: 1; }
+  #play { background: var(--go); color: var(--go-ink); flex: 2; }
+  #stop { background: var(--stop); color: #fff; }
+  #msg { min-height: 24px; margin-top: 12px; font-size: 14px; }
+  #msg.err { color: #ff9a94; } #msg.ok { color: #7fe0a8; }
+  .head { display: flex; align-items: center; justify-content: space-between; margin: 28px 0 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; position: relative; }
+  .card .name { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #5b6785; flex: none; }
+  .card.on .dot { background: var(--go); }
+  .card .meta { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .card .ip { direction: ltr; unicode-bidi: embed; }
+  .card .res { font-size: 13px; margin-top: 8px; min-height: 20px; }
+  .card .res.err { color: #ff9a94; } .card .res.ok { color: #7fe0a8; }
+  .card .rm { position: absolute; top: 8px; left: 8px; padding: 2px 8px; font-size: 13px; background: transparent; color: var(--muted); }
+  .empty { color: var(--muted); padding: 22px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; }
+  .add { display: flex; gap: 10px; margin-top: 14px; align-items: end; }
+  .add > div { flex: 1; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>שליטה במשקפות VR</h1>
+
+  <section class="panel">
+    <label for="url">קישור לסרטון YouTube</label>
+    <input id="url" type="text" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false">
+    <div class="actions">
+      <button id="play" class="big">הפעל בכל המשקפות</button>
+      <button id="stop" class="big">עצור</button>
+    </div>
+    <div id="msg" role="status" aria-live="polite"></div>
+  </section>
+
+  <div class="head">
+    <h2 id="count">משקפות</h2>
+    <button id="refresh">רענן</button>
+  </div>
+  <div id="grid" class="grid"></div>
+
+  <section class="panel" style="margin-top:28px">
+    <h2>הוספת משקפת</h2>
+    <div class="add">
+      <div>
+        <label for="name">שם (לא חובה)</label>
+        <input id="name" type="text" maxlength="40" placeholder="למשל: משקפת 1">
+      </div>
+      <button id="add">הוסף משקפת מחוברת בכבל</button>
+    </div>
+    <div class="hint">חבר משקפת אחת בכבל USB, לחץ על הכפתור, וחכה לאישור לפני שתנתק. אם משקפת כובתה לגמרי, חבר אותה שוב ולחץ כאן שוב.</div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const results = {};   // name -> {ok, message}
+let busy = false;
+
+function setMsg(text, kind) { $('msg').textContent = text; $('msg').className = kind || ''; }
+function setBusy(b) { busy = b; for (const id of ['play', 'stop', 'add']) $(id).disabled = b; }
+
+async function api(method, path, body) {
+  const opt = { method, headers: {} };
+  if (method !== 'GET') { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body || {}); }
+  let res;
+  try { res = await fetch(path, opt); }
+  catch { throw new Error('אין תקשורת עם התוכנה. ודא שהחלון של vr-control פתוח'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'שגיאה');
+  return data;
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function render(list) {
+  const grid = $('grid');
+  grid.replaceChildren();
+  const on = list.filter(h => h.connected).length;
+  $('count').textContent = list.length ? `משקפות — ${on} מתוך ${list.length} מחוברות` : 'משקפות';
+  if (!list.length) {
+    grid.appendChild(el('div', 'empty', 'עדיין אין משקפות. חבר משקפת בכבל USB ולחץ "הוסף משקפת" למטה.'));
+    grid.style.display = 'block';
+    return;
+  }
+  grid.style.display = '';
+  for (const h of list) {
+    const card = el('div', 'card' + (h.connected ? ' on' : ''));
+    const name = el('div', 'name');
+    name.append(el('span', 'dot'), el('span', '', h.name));
+    const meta = el('div', 'meta');
+    meta.append(el('span', '', h.connected ? 'מחוברת' : 'לא מחוברת'));
+    if (h.connected && h.battery >= 0) meta.append(' · סוללה ' + h.battery + '%');
+    meta.append(' · ', el('span', 'ip', h.ip));
+    const r = results[h.name];
+    const res = el('div', 'res' + (r ? (r.ok ? ' ok' : ' err') : ''), r ? r.message : '');
+    const rm = el('button', 'rm', '✕');
+    rm.title = 'הסר משקפת';
+    rm.setAttribute('aria-label', 'הסר את ' + h.name);
+    rm.onclick = async () => {
+      if (!confirm('להסיר את "' + h.name + '" מהרשימה?')) return;
+      try { await api('DELETE', '/api/headsets/' + encodeURIComponent(h.serial)); refresh(); }
+      catch (e) { setMsg(e.message, 'err'); }
+    };
+    card.append(rm, name, meta, res);
+    grid.appendChild(card);
+  }
+}
+
+async function refresh() {
+  try { render(await api('GET', '/api/status')); }
+  catch (e) { setMsg(e.message, 'err'); }
+}
+
+async function act(path, body, doing, done) {
+  if (busy) return;
+  setBusy(true); setMsg(doing);
+  try {
+    const list = await api('POST', path, body);
+    for (const k in results) delete results[k];
+    for (const r of list) results[r.name] = r;
+    const ok = list.filter(r => r.ok).length;
+    setMsg(ok === list.length ? `${done} ב-${ok} משקפות` : `${done} ב-${ok} מתוך ${list.length} משקפות — בדוק את המסומנות באדום`,
+           ok === list.length ? 'ok' : 'err');
+  } catch (e) { setMsg(e.message, 'err'); }
+  setBusy(false);
+  refresh();
+}
+
+$('play').onclick = () => {
+  localStorage.setItem('vr-url', $('url').value);
+  act('/api/play', { url: $('url').value }, 'שולח את הסרטון למשקפות…', 'הסרטון הופעל');
+};
+$('stop').onclick = () => act('/api/stop', {}, 'עוצר…', 'נעצר');
+$('refresh').onclick = refresh;
+$('url').addEventListener('keydown', e => { if (e.key === 'Enter') $('play').click(); });
+$('add').onclick = async () => {
+  if (busy) return;
+  setBusy(true); setMsg('מחבר את המשקפת… אל תנתק את הכבל');
+  try {
+    const h = await api('POST', '/api/headsets', { name: $('name').value });
+    $('name').value = '';
+    setMsg('"' + h.name + '" נוספה. אפשר לנתק את הכבל.', 'ok');
+  } catch (e) { setMsg(e.message, 'err'); }
+  setBusy(false);
+  refresh();
+};
+
+$('url').value = localStorage.getItem('vr-url') || '';
+refresh();
+setInterval(() => { if (!busy && !document.hidden) refresh(); }, 5000);
+</script>
+</body>
+</html>

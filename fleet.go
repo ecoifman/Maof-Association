@@ -266,3 +266,10 @@ func (f *Fleet) Remove(serial string) error {
 	}
 	return errors.New("המשקפת לא נמצאה ברשימה")
 }
+
+// Count is the number of registered headsets.
+func (f *Fleet) Count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.cfg.Headsets)
+}
