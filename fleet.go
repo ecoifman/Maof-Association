@@ -1,0 +1,268 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+)
+
+const adbPort = "5555"
+
+// Result is the outcome of Play or Stop on one headset.
+type Result struct {
+	Name    string `json:"name"`
+	OK      bool   `json:"ok"`
+	Message string `json:"message"`
+}
+
+// Status is the live state of one headset.
+type Status struct {
+	Name      string `json:"name"`
+	Serial    string `json:"serial"`
+	IP        string `json:"ip"`
+	Connected bool   `json:"connected"`
+	Battery   int    `json:"battery"` // -1 when unknown
+}
+
+// Fleet runs commands on every registered headset in parallel.
+type Fleet struct {
+	mu      sync.Mutex
+	cfgPath string
+	cfg     Config
+	r       Runner
+	settle  time.Duration // wait after `adb tcpip` while adbd restarts
+}
+
+func NewFleet(cfgPath string, cfg Config, r Runner) *Fleet {
+	return &Fleet{cfgPath: cfgPath, cfg: cfg, r: r, settle: 2 * time.Second}
+}
+
+func target(h Headset) string { return h.IP + ":" + adbPort }
+
+func (f *Fleet) snapshot() Config {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c := f.cfg
+	c.Headsets = append([]Headset(nil), f.cfg.Headsets...)
+	return c
+}
+
+// run executes one adb invocation under the configured timeout.
+func (f *Fleet) run(ctx context.Context, timeoutSec int, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeoutSec)*time.Second)
+	defer cancel()
+	return f.r.Run(ctx, args...)
+}
+
+func firstLine(s string) string {
+	s = strings.TrimSpace(s)
+	if i := strings.IndexAny(s, "\r\n"); i >= 0 {
+		s = s[:i]
+	}
+	return s
+}
+
+func deviceError(out string) string {
+	for _, line := range strings.Split(out, "\n") {
+		l := strings.TrimSpace(line)
+		if strings.HasPrefix(l, "Error:") || strings.HasPrefix(l, "Error type") || strings.HasPrefix(l, "error:") {
+			return l
+		}
+	}
+	return ""
+}
+
+const msgNoAnswer = "המשקפת לא עונה (כבויה, לא ברשת, או שצריך לחבר אותה שוב בכבל)"
+
+func failure(out string, err error) string {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return msgNoAnswer
+	}
+	if l := firstLine(out); l != "" {
+		if strings.Contains(l, "not found") || strings.Contains(l, "offline") || strings.Contains(l, "closed") {
+			return msgNoAnswer + " — " + l
+		}
+		return "שגיאה: " + l
+	}
+	return "שגיאה: " + err.Error()
+}
+
+// each runs the command list on every headset in parallel. A headset stops at
+// its first failing command; other headsets are unaffected.
+func (f *Fleet) each(ctx context.Context, commands []string, vars *strings.Replacer, okMsg string) []Result {
+	c := f.snapshot()
+	res := make([]Result, len(c.Headsets))
+	var wg sync.WaitGroup
+	for i, h := range c.Headsets {
+		wg.Add(1)
+		go func(i int, h Headset) {
+			defer wg.Done()
+			res[i] = Result{Name: h.Name, OK: true, Message: okMsg}
+			if out, err := f.run(ctx, c.TimeoutSec, "connect", target(h)); err != nil {
+				res[i] = Result{Name: h.Name, Message: failure(out, err)}
+				return
+			}
+			for _, cmd := range commands {
+				out, err := f.run(ctx, c.TimeoutSec, "-s", target(h), "shell", vars.Replace(cmd))
+				if err != nil {
+					res[i] = Result{Name: h.Name, Message: failure(out, err)}
+					return
+				}
+				if e := deviceError(out); e != "" {
+					res[i] = Result{Name: h.Name, Message: "המשקפת החזירה שגיאה: " + e}
+					return
+				}
+			}
+		}(i, h)
+	}
+	wg.Wait()
+	return res
+}
+
+// Play opens the video on every headset. videoID must already be validated.
+func (f *Fleet) Play(ctx context.Context, videoID string) []Result {
+	c := f.snapshot()
+	vars := strings.NewReplacer(
+		"{{URL}}", "https://www.youtube.com/watch?v="+videoID,
+		"{{ID}}", videoID,
+		"{{PKG}}", c.Package,
+	)
+	return f.each(ctx, c.PlayCommands, vars, "הסרטון נשלח")
+}
+
+// Stop closes the player on every headset.
+func (f *Fleet) Stop(ctx context.Context) []Result {
+	c := f.snapshot()
+	return f.each(ctx, c.StopCommands, strings.NewReplacer("{{PKG}}", c.Package), "נעצר")
+}
+
+// Status reports connection and battery for every headset, trying to
+// reconnect those that adb does not currently list as connected.
+func (f *Fleet) Status(ctx context.Context) []Status {
+	c := f.snapshot()
+	online := map[string]bool{}
+	if out, err := f.run(ctx, c.TimeoutSec, "devices"); err == nil {
+		for _, d := range ParseDevices(out) {
+			online[d.Serial] = d.State == "device"
+		}
+	}
+	st := make([]Status, len(c.Headsets))
+	var wg sync.WaitGroup
+	for i, h := range c.Headsets {
+		wg.Add(1)
+		go func(i int, h Headset) {
+			defer wg.Done()
+			s := Status{Name: h.Name, Serial: h.Serial, IP: h.IP, Battery: -1}
+			s.Connected = online[target(h)]
+			if !s.Connected {
+				out, err := f.run(ctx, c.TimeoutSec, "connect", target(h))
+				s.Connected = err == nil && strings.Contains(out, "connected to") && !strings.Contains(out, "failed")
+			}
+			if s.Connected {
+				out, err := f.run(ctx, c.TimeoutSec, "-s", target(h), "shell", "dumpsys battery")
+				if err != nil {
+					s.Connected = false
+				} else if n, perr := ParseBattery(out); perr == nil {
+					s.Battery = n
+				}
+			}
+			st[i] = s
+		}(i, h)
+	}
+	wg.Wait()
+	return st
+}
+
+// AddUSB registers the single headset currently plugged in by cable: reads
+// its WiFi address, switches it to network debugging and connects to it.
+// A headset whose serial is already known is updated in place.
+func (f *Fleet) AddUSB(ctx context.Context, name string) (Headset, error) {
+	c := f.snapshot()
+	out, err := f.run(ctx, c.TimeoutSec, "devices")
+	if err != nil {
+		return Headset{}, fmt.Errorf("לא ניתן להפעיל את adb: %s", failure(out, err))
+	}
+	var ready, unauthorized []AdbDevice
+	for _, d := range ParseDevices(out) {
+		if !d.USB {
+			continue
+		}
+		switch d.State {
+		case "device":
+			ready = append(ready, d)
+		case "unauthorized":
+			unauthorized = append(unauthorized, d)
+		}
+	}
+	switch {
+	case len(ready) == 0 && len(unauthorized) > 0:
+		return Headset{}, errors.New("המשקפת מחוברת אבל לא אישרה את המחשב. חבוש אותה, סמן \"Always allow from this computer\" ואשר את החלון \"Allow USB debugging\", ואז נסה שוב")
+	case len(ready) == 0:
+		return Headset{}, errors.New("לא נמצאה משקפת מחוברת בכבל USB. ודא שהמשקפת דולקת, במצב מפתח, ומחוברת בכבל שמעביר נתונים")
+	case len(ready) > 1:
+		return Headset{}, errors.New("מחוברות כמה משקפות בכבל. השאר רק אחת מחוברת ונסה שוב")
+	}
+	serial := ready[0].Serial
+
+	out, err = f.run(ctx, c.TimeoutSec, "-s", serial, "shell", "ip -f inet addr show wlan0")
+	if err != nil {
+		return Headset{}, errors.New(failure(out, err))
+	}
+	ip, err := ParseWlanIP(out)
+	if err != nil {
+		return Headset{}, errors.New("המשקפת לא מחוברת ל-WiFi. חבר אותה לאותה רשת של המחשב ונסה שוב")
+	}
+	if out, err = f.run(ctx, c.TimeoutSec, "-s", serial, "tcpip", adbPort); err != nil {
+		return Headset{}, errors.New(failure(out, err))
+	}
+
+	h := Headset{Serial: serial, IP: ip}
+	connected := false
+	for attempt := 0; attempt < 3 && !connected; attempt++ {
+		select {
+		case <-time.After(f.settle):
+		case <-ctx.Done():
+			return Headset{}, ctx.Err()
+		}
+		out, err = f.run(ctx, c.TimeoutSec, "connect", target(h))
+		connected = err == nil && strings.Contains(out, "connected to") && !strings.Contains(out, "failed")
+	}
+	if !connected {
+		return Headset{}, fmt.Errorf("המשקפת נמצאה (%s) אבל החיבור האלחוטי נכשל. ודא שהמחשב והמשקפת על אותה רשת WiFi ושהרשת לא חוסמת תקשורת בין מכשירים", ip)
+	}
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	name = strings.TrimSpace(name)
+	for i := range f.cfg.Headsets {
+		if f.cfg.Headsets[i].Serial == serial {
+			f.cfg.Headsets[i].IP = ip
+			if name != "" {
+				f.cfg.Headsets[i].Name = name
+			}
+			return f.cfg.Headsets[i], f.cfg.Save(f.cfgPath)
+		}
+	}
+	if name == "" {
+		name = fmt.Sprintf("משקפת %d", len(f.cfg.Headsets)+1)
+	}
+	h.Name = name
+	f.cfg.Headsets = append(f.cfg.Headsets, h)
+	return h, f.cfg.Save(f.cfgPath)
+}
+
+// Remove forgets a headset.
+func (f *Fleet) Remove(serial string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i, h := range f.cfg.Headsets {
+		if h.Serial == serial {
+			f.cfg.Headsets = append(f.cfg.Headsets[:i:i], f.cfg.Headsets[i+1:]...)
+			return f.cfg.Save(f.cfgPath)
+		}
+	}
+	return errors.New("המשקפת לא נמצאה ברשימה")
+}
