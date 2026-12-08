@@ -23,6 +23,8 @@ case "$1" in
               echo "      package=com.google.android.apps.youtube.vr.oculus"
               echo "      state=PlaybackState {state=3, position=60000, buffered position=0, speed=1.0, updated=455000, actions=1}"
             fi ;;
+          *"pm list packages"*) echo "package:com.beatgames.beatsaber"; echo "package:com.AnotherAxiom.GorillaTag"; echo "package:com.google.android.apps.youtube.vr.oculus" ;;
+          *"resolve-activity"*) echo "Starting: Intent { cmp=x/.Main }" ;;
           *"am start"*) echo "Starting: Intent { act=android.intent.action.VIEW }" ;;
         esac ;;
     esac ;;

@@ -25,6 +25,9 @@ type Status struct {
 	IP        string `json:"ip"`
 	Connected bool   `json:"connected"`
 	Battery   int    `json:"battery"` // -1 when unknown
+	// Foreground is the package of the app in front. While an app session
+	// runs, Viewing is in_app or left_app instead of the video states.
+	Foreground string `json:"foreground"`
 	// Viewing is playing, paused, buffering, stopped, open, closed or finished
 	// (the video ran to its end and the screen was turned off); empty
 	// when the headset is not connected. PositionSec is -1 when unknown.
@@ -42,11 +45,13 @@ type Fleet struct {
 	// Per headset serial, since the last Play or Stop.
 	played   map[string]bool // seen playing
 	finished map[string]bool // ran to the end; screen turned off
+	session  *session        // app launched on the fleet, if any
+	minute   time.Duration   // length of a session minute; shortened in tests
 }
 
 func NewFleet(cfgPath string, cfg Config, r Runner) *Fleet {
 	return &Fleet{cfgPath: cfgPath, cfg: cfg, r: r, settle: 2 * time.Second,
-		played: map[string]bool{}, finished: map[string]bool{}}
+		played: map[string]bool{}, finished: map[string]bool{}, minute: time.Minute}
 }
 
 func target(h Headset) string { return h.IP + ":" + adbPort }
@@ -170,6 +175,7 @@ func (f *Fleet) forget() {
 func (f *Fleet) Play(ctx context.Context, videoID string) []Result {
 	c := f.snapshot()
 	f.forget()
+	f.endSession()
 	return f.each(ctx, c.PlayCommands, f.playVars(c, videoID), "הסרטון נשלח")
 }
 
@@ -185,6 +191,7 @@ func (f *Fleet) playVars(c Config, videoID string) *strings.Replacer {
 func (f *Fleet) Stop(ctx context.Context) []Result {
 	c := f.snapshot()
 	f.forget()
+	f.endSession()
 	return f.each(ctx, c.StopCommands, strings.NewReplacer("{{PKG}}", c.Package), "נעצר")
 }
 
@@ -291,7 +298,14 @@ func (f *Fleet) Status(ctx context.Context) []Status {
 					s.Connected = false
 				} else {
 					parseStatus(out, c.Package, &s)
-					f.watchEnd(ctx, c, h, &s)
+					if app := f.Session().Package; app != "" {
+						s.Viewing, s.PositionSec = "left_app", -1
+						if s.Foreground == app {
+							s.Viewing = "in_app"
+						}
+					} else {
+						f.watchEnd(ctx, c, h, &s)
+					}
 				}
 			}
 			st[i] = s

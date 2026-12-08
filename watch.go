@@ -97,6 +97,7 @@ func parseStatus(out, pkg string, s *Status) {
 	}
 	if len(sec) > 2 {
 		appOpen = strings.Contains(sec[2], " "+pkg+"/")
+		s.Foreground = foregroundPackage(sec[2])
 	}
 	if len(sec) > 3 {
 		pb, hasPb = ParsePlayback(sec[3], pkg)

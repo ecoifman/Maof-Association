@@ -63,6 +63,12 @@
   .item.sel .mark { border-color: var(--go); background: var(--go); }
   .item .title { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item .rmv { padding: 2px 8px; font-size: 13px; background: transparent; color: var(--muted); }
+  select { width: 100%; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--line);
+    background: #0c111c; color: var(--text); font: inherit; direction: ltr; }
+  .mins { width: 150px; flex: none; }
+  #launch { background: var(--go); color: var(--go-ink); flex: 2; }
+  #appstop { background: var(--stop); color: #fff; }
+  .view.in_app { color: #7fe0a8; } .view.left_app { color: #ff9a94; }
   .view.finished { color: var(--accent); }
   .hint { color: var(--muted); font-size: 13px; margin-top: 8px; }
 </style>
@@ -94,6 +100,32 @@
     <div class="hint">"עצור" סוגר את הסרטון ומחשיך את המסכים. כשסרטון נגמר המסך מחשיך לבד.</div>
   </section>
 
+  <section class="panel" style="margin-top:28px">
+    <h2>אפליקציות ומשחקים</h2>
+    <div id="applist" class="list"></div>
+    <div class="actions">
+      <button id="launch" class="big">הפעל אצל כולם</button>
+      <button id="appstop" class="big">סגור אצל כולם</button>
+      <div class="mins">
+        <label for="minutes">דקות (לא חובה)</label>
+        <input id="minutes" type="text" inputmode="numeric" maxlength="3" placeholder="ללא הגבלה">
+      </div>
+    </div>
+    <div id="sessionline" class="hint"></div>
+    <div class="add">
+      <div style="flex:2">
+        <label for="pkg">אפליקציה שמותקנת במשקפות</label>
+        <select id="pkg"></select>
+      </div>
+      <div>
+        <label for="aname">שם להצגה</label>
+        <input id="aname" type="text" maxlength="80" placeholder="למשל: Beat Saber">
+      </div>
+      <button id="addapp">הוסף לרשימה</button>
+    </div>
+    <div class="hint">האפליקציה נפתחת בכל המשקפות. בתוך המשחק עצמו (למשל כניסה לחדר משותף) המשתתפים פועלים בעצמם. גבול המשחק נשאר פעיל.</div>
+  </section>
+
   <div class="head">
     <h2 id="count">משקפות</h2>
     <div class="tools">
@@ -122,9 +154,9 @@ const results = {};   // name -> {ok, message}
 let busy = false;
 
 function setMsg(text, kind) { $('msg').textContent = text; $('msg').className = kind || ''; }
-function setBusy(b) { busy = b; for (const id of ['play', 'restart', 'stop', 'add', 'addvideo', 'release']) $(id).disabled = b; }
+function setBusy(b) { busy = b; for (const id of ['play', 'restart', 'stop', 'add', 'addvideo', 'release', 'launch', 'appstop', 'addapp']) $(id).disabled = b; }
 
-const VIEW = { playing: 'מנגן', paused: 'מושהה', buffering: 'טוען', stopped: 'הסרטון נעצר',
+const VIEW = { in_app: 'בתוך האפליקציה', left_app: 'יצא מהאפליקציה', playing: 'מנגן', paused: 'מושהה', buffering: 'טוען', stopped: 'הסרטון נעצר',
                open: 'YouTube פתוח', closed: 'לא בצפייה', finished: 'סיים לצפות' };
 function clock(sec) {
   const m = Math.floor(sec / 60), s = sec % 60;
@@ -309,11 +341,88 @@ $('addvideo').onclick = async () => {
   setBusy(false);
   loadList();
 };
+let apps = [];
+let selectedApp = localStorage.getItem('vr-app') || '';
+function renderApps(data) {
+  apps = data.apps;
+  const box = $('applist');
+  box.replaceChildren();
+  if (!apps.length) box.appendChild(el('div', 'empty', 'עדיין אין אפליקציות ברשימה. בחר אפליקציה למטה ולחץ "הוסף לרשימה".'));
+  else if (!apps.some(a => a.package === selectedApp)) selectedApp = apps[0].package;
+  for (const a of apps) {
+    const row = el('div', 'item' + (a.package === selectedApp ? ' sel' : ''));
+    row.setAttribute('role', 'radio');
+    row.setAttribute('aria-checked', a.package === selectedApp);
+    row.tabIndex = 0;
+    const pick = () => { selectedApp = a.package; localStorage.setItem('vr-app', selectedApp); renderApps({ apps, session: lastSession }); };
+    row.onclick = pick;
+    row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+    const rm = el('button', 'rmv', '✕');
+    rm.title = 'הסר מהרשימה';
+    rm.setAttribute('aria-label', 'הסר את ' + a.name);
+    rm.onclick = async e => {
+      e.stopPropagation();
+      if (!confirm('להסיר את "' + a.name + '" מהרשימה?')) return;
+      try { await api('DELETE', '/api/apps/' + encodeURIComponent(a.package)); loadApps(true); }
+      catch (err) { setMsg(err.message, 'err'); }
+    };
+    row.append(el('span', 'mark'), el('span', 'title', a.name), rm);
+    box.appendChild(row);
+  }
+  if (data.installed) {
+    const sel = $('pkg'), keep = sel.value;
+    sel.replaceChildren();
+    const free = data.installed.filter(i => !apps.some(a => a.package === i.package));
+    if (!free.length) sel.appendChild(new Option('לא נמצאו אפליקציות נוספות במשקפות המחוברות', ''));
+    for (const i of free) sel.appendChild(new Option(i.package + '  (' + i.count + ' משקפות)', i.package));
+    if (free.some(i => i.package === keep)) sel.value = keep;
+  }
+  showSession(data.session);
+}
+let lastSession = { package: '', remaining_sec: -1 };
+function showSession(s) {
+  lastSession = s;
+  let t = '';
+  if (s.package) {
+    t = 'פועל עכשיו: ' + s.name;
+    if (s.remaining_sec >= 0) t += ' · נסגר בעוד ' + clock(s.remaining_sec);
+  }
+  $('sessionline').textContent = t;
+}
+async function loadApps(withInstalled) {
+  try { renderApps(await api('GET', '/api/apps' + (withInstalled ? '' : '?installed=0'))); }
+  catch (e) { setMsg(e.message, 'err'); }
+}
+$('launch').onclick = async () => {
+  const a = apps.find(a => a.package === selectedApp);
+  if (!a) return setMsg('הוסף אפליקציה לרשימה ובחר אותה', 'err');
+  const m = $('minutes').value.trim();
+  if (m && !/^[0-9]+$/.test(m)) return setMsg('בשדה הדקות כתוב מספר בלבד, או השאר ריק', 'err');
+  await act('/api/apps/launch', { package: a.package, minutes: m ? Number(m) : 0 }, 'מפעיל את "' + a.name + '"…', 'האפליקציה הופעלה');
+  loadApps(false);
+};
+$('appstop').onclick = async () => {
+  await act('/api/apps/stop', {}, 'סוגר את האפליקציה…', 'האפליקציה נסגרה');
+  loadApps(false);
+};
+$('addapp').onclick = async () => {
+  if (busy) return;
+  if (!$('pkg').value) return setMsg('אין אפליקציה לבחירה. ודא שהמשקפות מחוברות ולחץ רענן', 'err');
+  setBusy(true);
+  try {
+    const a = await api('POST', '/api/apps', { package: $('pkg').value, name: $('aname').value });
+    $('aname').value = '';
+    selectedApp = a.package; localStorage.setItem('vr-app', selectedApp);
+    setMsg('"' + a.name + '" נוספה לרשימה', 'ok');
+  } catch (e) { setMsg(e.message, 'err'); }
+  setBusy(false);
+  loadApps(true);
+};
 $('release').onclick = () => act('/api/release', {}, 'מחזיר למצב רגיל…', 'חזרה למצב רגיל');
 $('shots').checked = localStorage.getItem('vr-shots') !== '0';
 $('shots').onchange = () => localStorage.setItem('vr-shots', $('shots').checked ? '1' : '0');
 $('stop').onclick = () => act('/api/stop', {}, 'עוצר…', 'נעצר');
-$('refresh').onclick = refresh;
+$('refresh').onclick = () => { refresh(); loadApps(true); };
 for (const id of ['url', 'vname']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('addvideo').click(); });
 $('add').onclick = async () => {
   if (busy) return;
@@ -328,8 +437,9 @@ $('add').onclick = async () => {
 };
 
 loadList();
+loadApps(true);
 refresh();
-setInterval(() => { if (!busy && !document.hidden) refresh(); }, 5000);
+setInterval(() => { if (!busy && !document.hidden) { refresh(); loadApps(false); } }, 5000);
 </script>
 </body>
 </html>

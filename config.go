@@ -29,6 +29,10 @@ type Config struct {
 	ReleaseCommands []string  `json:"release_commands"`
 	Headsets        []Headset `json:"headsets"`
 	Playlist        []Video   `json:"playlist"`
+	// LaunchCommands open an app ({{APP}} is its package); AppStopCommands close it.
+	LaunchCommands  []string `json:"launch_commands"`
+	AppStopCommands []string `json:"app_stop_commands"`
+	Apps            []App    `json:"apps"`
 }
 
 // Video is one entry of the operator's saved list.
@@ -76,6 +80,13 @@ func DefaultConfig() Config {
 		},
 		Headsets: []Headset{},
 		Playlist: []Video{},
+		LaunchCommands: []string{
+			"input keyevent KEYCODE_WAKEUP",
+			"am broadcast -a com.oculus.vrpowermanager.prox_close",
+			launchAppLine,
+		},
+		AppStopCommands: []string{"am force-stop {{APP}}"},
+		Apps:            []App{},
 	}
 }
 
@@ -118,6 +129,15 @@ func LoadConfig(path string) (Config, error) {
 	}
 	if len(onDisk.ReleaseCommands) > 0 {
 		c.ReleaseCommands = onDisk.ReleaseCommands
+	}
+	if len(onDisk.LaunchCommands) > 0 {
+		c.LaunchCommands = onDisk.LaunchCommands
+	}
+	if len(onDisk.AppStopCommands) > 0 {
+		c.AppStopCommands = onDisk.AppStopCommands
+	}
+	if onDisk.Apps != nil {
+		c.Apps = onDisk.Apps
 	}
 	if onDisk.Playlist != nil {
 		c.Playlist = onDisk.Playlist

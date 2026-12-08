@@ -40,6 +40,11 @@ func NewServer(f *Fleet, port int) http.Handler {
 	mux.HandleFunc("GET /api/playlist", s.playlist)
 	mux.HandleFunc("POST /api/playlist", s.addVideo)
 	mux.HandleFunc("DELETE /api/playlist/{id}", s.removeVideo)
+	mux.HandleFunc("GET /api/apps", s.apps)
+	mux.HandleFunc("POST /api/apps", s.addApp)
+	mux.HandleFunc("DELETE /api/apps/{pkg}", s.removeApp)
+	mux.HandleFunc("POST /api/apps/launch", s.launchApp)
+	mux.HandleFunc("POST /api/apps/stop", s.stopApp)
 	mux.HandleFunc("GET /api/screen/{serial}", s.screen)
 	mux.HandleFunc("POST /api/headsets", s.add)
 	mux.HandleFunc("DELETE /api/headsets/{serial}", s.remove)
@@ -219,6 +224,69 @@ func (s *server) removeVideo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *server) apps(w http.ResponseWriter, r *http.Request) {
+	body := map[string]any{"apps": s.f.Apps(), "session": s.f.Session()}
+	if r.URL.Query().Get("installed") != "0" {
+		body["installed"] = s.f.InstalledApps(r.Context())
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+func (s *server) addApp(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Package string `json:"package"`
+		Name    string `json:"name"`
+	}
+	json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+	if n := []rune(body.Name); len(n) > 80 {
+		body.Name = string(n[:80])
+	}
+	a, err := s.f.AddApp(body.Package, body.Name)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, a)
+}
+
+func (s *server) removeApp(w http.ResponseWriter, r *http.Request) {
+	if err := s.f.RemoveApp(r.PathValue("pkg")); err != nil {
+		writeErr(w, http.StatusNotFound, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *server) launchApp(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Package string `json:"package"`
+		Minutes int    `json:"minutes"`
+	}
+	json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+	if body.Minutes < 0 || body.Minutes > 600 {
+		writeErr(w, http.StatusBadRequest, "משך ההפעלה צריך להיות בין 1 ל-600 דקות, או ריק לזמן בלתי מוגבל")
+		return
+	}
+	if s.f.Count() == 0 {
+		writeErr(w, http.StatusBadRequest, "עדיין לא נוספו משקפות. חבר משקפת בכבל ולחץ \"הוסף משקפת\"")
+		return
+	}
+	s.op.Lock()
+	defer s.op.Unlock()
+	res, err := s.f.LaunchApp(r.Context(), body.Package, body.Minutes)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *server) stopApp(w http.ResponseWriter, r *http.Request) {
+	s.op.Lock()
+	defer s.op.Unlock()
+	writeJSON(w, http.StatusOK, s.f.StopApp(r.Context()))
 }
 
 // titleLookup asks YouTube for a video's title; empty when it cannot.
