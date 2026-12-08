@@ -86,6 +86,21 @@
   .toggle:hover { color: var(--ink); border-color: var(--violet); }
   .toggle[aria-expanded=true] { border-style: solid; color: var(--ink); }
   .form[hidden] { display: none; }
+  .adder-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .toggle.plain { border-style: solid; border-color: var(--line); }
+  .toggle.plain[aria-pressed=true] { background: var(--ink); color: #070a14; font-weight: 700; }
+  .toggle.plain[hidden] { display: none; }
+  .guide { padding: 18px; border-radius: var(--r); margin-bottom: 14px; background: rgba(139,108,255,.10); border: 1px solid rgba(139,108,255,.45); }
+  .guide[hidden] { display: none; }
+  .guide h3 { margin: 0 0 12px; font-size: 17px; }
+  .guide ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .guide li { display: flex; gap: 12px; align-items: center; }
+  .guide li .n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 800;
+    background: var(--glass-2); border: 1px solid var(--line); }
+  .guide li.done .n { background: var(--go); color: #06281b; border-color: transparent; }
+  .guide li.done span { color: var(--muted); }
+  .guide li.next span { font-weight: 700; }
+  .guide li .btn { margin-inline-start: auto; padding: 7px 14px; }
   .form { display: grid; gap: 10px; margin-top: 12px; }
   label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
   input[type=text], select { width: 100%; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0,0,0,.35); }
@@ -232,7 +247,8 @@
         <div class="scroll">
         <div id="list" class="list"></div>
         <div id="addvideo-box" class="adder">
-          <button class="toggle" aria-expanded="false">＋ <span data-i18n="addVideo"></span></button>
+          <div class="adder-row"><button class="toggle" aria-expanded="false">＋ <span data-i18n="addVideo"></span></button>
+          <button id="edit-video" class="toggle plain" aria-pressed="false" data-i18n="editList"></button></div>
           <div class="form" hidden>
             <div><label for="url" data-i18n="ytLink"></label>
               <input id="url" class="ltr" type="text" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false"></div>
@@ -259,7 +275,8 @@
         <div class="scroll">
         <div id="applist" class="list"></div>
         <div id="addapp-box" class="adder">
-          <button class="toggle" aria-expanded="false">＋ <span data-i18n="addApp"></span></button>
+          <div class="adder-row"><button class="toggle" aria-expanded="false">＋ <span data-i18n="addApp"></span></button>
+          <button id="edit-app" class="toggle plain" aria-pressed="false" data-i18n="editList"></button></div>
           <div class="form" hidden>
             <div><label for="pkg" data-i18n="installedApp"></label><select id="pkg" class="ltr"></select></div>
             <div><label for="aname" data-i18n="displayName"></label>
@@ -298,6 +315,14 @@
         <label class="switch"><input id="shots" type="checkbox" checked><span data-i18n="liveView"></span></label>
         <button id="openadd" class="ghost">＋ <span data-i18n="addHeadset"></span></button>
         <button id="refresh" class="ghost" data-i18n="refresh"></button>
+      </div>
+      <div id="guide" class="guide" hidden>
+        <h3 data-i18n="guideTitle"></h3>
+        <ol>
+          <li id="g1"><b class="n">1</b><span data-i18n="guide1"></span><button id="g1-go" class="btn" data-i18n="addHeadset"></button></li>
+          <li id="g2"><b class="n">2</b><span data-i18n="guide2"></span></li>
+          <li id="g3"><b class="n">3</b><span data-i18n="guide3"></span></li>
+        </ol>
       </div>
       <div id="nowbar" class="nowbar" hidden><span id="nowbar-dot" class="pulse on"></span><span id="nowbar-label"></span><b id="nowbar-name"></b><span id="nowbar-extra"></span></div>
       <div id="alert" class="alert" role="alert" hidden>
@@ -365,6 +390,8 @@ const I18N = {
     d_play: 'הסרטון הופעל', d_restart: 'הסרטון הופעל מההתחלה', d_stop: 'נעצר', d_release: 'חזרה למצב רגיל', d_launch: 'האפליקציה הופעלה', d_close: 'האפליקציה נסגרה',
     doneAll: '{d} ב-{ok} משקפות', donePart: '{d} ב-{ok} מתוך {all} משקפות. בדוק את המסומנות באדום',
     added: '"{n}" נוסף לרשימה', headsetAdded: '"{n}" נוספה. אפשר לנתק את הכבל.',
+    editList: 'עריכה', editDone: 'סיום עריכה', guideTitle: 'שלושה צעדים להפעלה ראשונה',
+    guide1: 'חבר משקפת בכבל USB והוסף אותה', guide2: 'הוסף סרטון או אפליקציה לרשימה', guide3: 'בחר מהרשימה ולחץ על כפתור ההפעלה',
     noLimit: 'ללא הגבלה', cancel: 'ביטול', close: 'סגור', retryFailed: 'נסה שוב אצלן', removeHeadset: 'הסר את המשקפת מהרשימה',
     restartHere: 'התחל מהתחלה במשקפת הזו', playHere: 'הפעל כאן: {n}', stopHere: 'עצור והחשך במשקפת הזו', launchHere: 'פתח כאן שוב: {n}', closeHere: 'סגור את האפליקציה במשקפת הזו',
     statLive: '{n} פעילות', statWarn: '{n} דורשות טיפול', nowPlaying: 'מנגן:', failedTitle: '{n} משקפות לא הגיבו', failedOne: 'משקפת אחת לא הגיבה',
@@ -400,6 +427,8 @@ const I18N = {
     d_play: 'Video started', d_restart: 'Video restarted', d_stop: 'Stopped', d_release: 'Back to normal mode', d_launch: 'App launched', d_close: 'App closed',
     doneAll: '{d} on {ok} headsets', donePart: '{d} on {ok} of {all} headsets. Check the ones marked in red',
     added: '"{n}" added to the list', headsetAdded: '"{n}" added. You can unplug the cable.',
+    editList: 'Edit', editDone: 'Done editing', guideTitle: 'Three steps to your first session',
+    guide1: 'Plug a headset in by USB cable and add it', guide2: 'Add a video or an app to the list', guide3: 'Pick it from the list and press the play button',
     noLimit: 'No limit', cancel: 'Cancel', close: 'Close', retryFailed: 'Retry on those', removeHeadset: 'Remove this headset from the list',
     restartHere: 'Restart on this headset', playHere: 'Play here: {n}', stopHere: 'Stop & go dark on this headset', launchHere: 'Reopen here: {n}', closeHere: 'Close the app on this headset',
     statLive: '{n} active', statWarn: '{n} need attention', nowPlaying: 'Playing:', failedTitle: '{n} headsets did not respond', failedOne: 'One headset did not respond',
@@ -516,9 +545,10 @@ function pretty(pkg) {
 let videos = [], apps = [], installed = [], fleet = [];
 let session = { package: '', name: '', remaining_sec: -1 }, sessionTotal = 0;
 let selVideo = localStorage.getItem('vr-selected') || '', selApp = localStorage.getItem('vr-app') || '';
-let minutes = 0, videosLoaded = false, appsLoaded = false;
+let minutes = 0, videosLoaded = false, appsLoaded = false, fleetLoaded = false;
 const results = {};   // headset name -> {ok, message}
-let lastAction = null, failed = [], openSerial = '';
+let lastAction = null, failed = [], openSerial = '', played = localStorage.getItem('vr-played') === '1';
+const editing = { video: false, app: false };
 
 function setOpen(boxId, open) {
   const box = $(boxId);
@@ -533,28 +563,75 @@ function setTab(tab) {
   localStorage.setItem('vr-tab', tab);
   $('tab-video').setAttribute('aria-selected', tab === 'video');
   $('tab-app').setAttribute('aria-selected', tab === 'app');
+  $('tab-video').tabIndex = tab === 'video' ? 0 : -1;
+  $('tab-app').tabIndex = tab === 'app' ? 0 : -1;
   $('pane-video').hidden = tab !== 'video';
   $('pane-app').hidden = tab !== 'app';
 }
 $('tab-video').onclick = () => setTab('video');
 $('tab-app').onclick = () => setTab('app');
+for (const id of ['tab-video', 'tab-app']) $(id).onkeydown = e => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault();
+  const other = id === 'tab-video' ? 'tab-app' : 'tab-video';
+  $(other).click(); $(other).focus();
+};
 
 // ---------- lists ----------
 function listRow(kind, title, sub, selected, onPick, onRemove) {
   const row = el('div', 'item' + (selected ? ' sel' : ''));
-  row.setAttribute('role', 'radio'); row.setAttribute('aria-checked', selected); row.tabIndex = 0;
+  row.setAttribute('role', 'radio'); row.setAttribute('aria-checked', selected);
+  row.tabIndex = selected ? 0 : -1;   // one tab stop per list; arrows move inside it
   row.onclick = onPick;
-  row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(); } };
+  row.onkeydown = e => {
+    if (e.target !== row) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(); }
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const rows = [...row.parentNode.querySelectorAll('.item')];
+    const next = rows[(rows.indexOf(row) + step + rows.length) % rows.length];
+    const box = row.parentNode.id;
+    next.click();                      // selecting redraws the list
+    const again = $(box).querySelector('.item.sel');
+    if (again) again.focus();
+  };
   const tt = el('span', 'title', title);
   if (sub) tt.appendChild(el('span', 'sub', sub));
-  const rm = el('button', 'x', '✕');
-  rm.title = t('remove'); rm.setAttribute('aria-label', t('remove') + ' ' + title);
-  rm.onclick = async e => { e.stopPropagation(); if (await confirmBox(t('cfRemoveT'), title, t('cfRemoveY'))) onRemove(); };
-  row.append(icon(kind, 'ico'), tt, rm);
+  row.append(icon(kind, 'ico'), tt);
+  if (editing[kind]) {
+    const rm = el('button', 'x', '✕');
+    rm.title = t('remove'); rm.setAttribute('aria-label', t('remove') + ' ' + title);
+    rm.onclick = async e => { e.stopPropagation(); if (await confirmBox(t('cfRemoveT'), title, t('cfRemoveY'))) onRemove(); };
+    row.appendChild(rm);
+  }
   return row;
 }
+function editButton(kind, count) {
+  const b = $('edit-' + kind);
+  if (!count) editing[kind] = false;
+  b.hidden = !count;
+  b.setAttribute('aria-pressed', editing[kind]);
+  b.textContent = t(editing[kind] ? 'editDone' : 'editList');
+}
+$('edit-video').onclick = () => { editing.video = !editing.video; renderVideos(); };
+$('edit-app').onclick = () => { editing.app = !editing.app; renderApps(); };
+function renderGuide() {
+  const hasHeadset = fleet.length > 0, hasContent = videos.length + apps.length > 0;
+  const steps = [hasHeadset, hasContent, played];
+  $('guide').hidden = !fleetLoaded || !videosLoaded || !appsLoaded || steps.every(Boolean);
+  const firstOpen = steps.indexOf(false);
+  ['g1', 'g2', 'g3'].forEach((id, i) => {
+    $(id).className = steps[i] ? 'done' : i === firstOpen ? 'next' : '';
+    $(id).querySelector('.n').textContent = steps[i] ? '✓' : i + 1;
+  });
+  $('g1-go').hidden = hasHeadset;
+}
+$('g1-go').onclick = () => $('openadd').click();
 function renderVideos() {
   const box = $('list');
+  box.setAttribute('role', 'radiogroup');
+  editButton('video', videos.length);
   box.replaceChildren();
   if (!videos.length) box.appendChild(el('div', 'empty', t('emptyVideos')));
   else if (!videos.some(v => v.id === selVideo)) selVideo = videos[0].id;
@@ -566,9 +643,12 @@ function renderVideos() {
   const cur = videos.find(v => v.id === selVideo);
   $('now-video').textContent = cur ? cur.name : '—';
   if (!videos.length && videosLoaded) setOpen('addvideo-box', true);
+  renderGuide();
 }
 function renderApps() {
   const box = $('applist');
+  box.setAttribute('role', 'radiogroup');
+  editButton('app', apps.length);
   box.replaceChildren();
   if (!apps.length) box.appendChild(el('div', 'empty', t('emptyApps')));
   else if (!apps.some(a => a.package === selApp)) selApp = apps[0].package;
@@ -584,6 +664,7 @@ function renderApps() {
   for (const i of free) sel.appendChild(new Option(pretty(i.package) + '  ·  ' + i.package + '  (' + t('onHeadsets', { n: i.count }) + ')', i.package));
   if (free.some(i => i.package === keep)) sel.value = keep;
   if (!apps.length && appsLoaded) setOpen('addapp-box', true);
+  renderGuide();
   renderSession();
 }
 function renderSession() {
@@ -684,7 +765,7 @@ function renderFleet() {
   const warn = fleet.filter(h => needs(h) > 0).length;
   $('stat-live').hidden = !live; $('stat-live').textContent = t('statLive', { n: live });
   $('stat-warn').hidden = !warn; $('stat-warn').textContent = t('statWarn', { n: warn });
-  if (!fleet.length) {
+  if (!fleet.length && played) {   // before the first session the guide covers this
     const e = el('div', 'addtile');
     const b = el('button', 'btn primary', '＋ ' + t('addHeadset'));
     b.onclick = () => $('openadd').click();
@@ -722,7 +803,7 @@ function renderFleet() {
     grid.appendChild(tile);
   }
   for (const serial in shots) if (!fleet.some(h => h.serial === serial)) delete shots[serial];
-  renderAlert(); renderNow();
+  renderAlert(); renderNow(); renderGuide();
   if ($('dlg-headset').open) fillHeadset();
 }
 function renderAlert() {
@@ -800,7 +881,7 @@ let refreshing = false;
 async function refresh() {
   if (refreshing) return;
   refreshing = true;
-  try { fleet = await api('GET', '/api/status'); renderFleet(); } catch (e) { setMsg(e.message, 'err'); }
+  try { fleet = await api('GET', '/api/status'); fleetLoaded = true; renderFleet(); } catch (e) { setMsg(e.message, 'err'); }
   refreshing = false;
 }
 
@@ -817,6 +898,7 @@ async function act(path, body, doing, doneKey, targeted) {
     }
     for (const r of list) results[r.name] = r;
     const ok = list.filter(r => r.ok).length, d = t(doneKey);
+    if (ok && (doneKey === 'd_play' || doneKey === 'd_launch')) { played = true; localStorage.setItem('vr-played', '1'); }
     setMsg(ok === list.length ? t('doneAll', { d, ok }) : t('donePart', { d, ok, all: list.length }), ok === list.length ? 'ok' : 'err');
   } catch (e) { setMsg(e.message, 'err'); }
   setBusy(false);
