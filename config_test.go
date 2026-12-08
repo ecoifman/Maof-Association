@@ -72,3 +72,30 @@ func TestLoadAcceptsNotepadBOM(t *testing.T) {
 		t.Errorf("got %+v, %v", c, err)
 	}
 }
+
+const oldPlayLine = "am start -a android.intent.action.VIEW -d '{{URL}}' {{PKG}}"
+const newPlayLine = "am start -n {{PKG}}/com.google.android.apps.youtube.vr.activities.YouTubeVrActivity -a android.intent.action.VIEW -d '{{URL}}'"
+
+func TestDefaultPlayCommandTargetsTheYouTubeVrActivity(t *testing.T) {
+	c := DefaultConfig()
+	if got := c.PlayCommands[len(c.PlayCommands)-1]; got != newPlayLine {
+		t.Errorf("got %q", got)
+	}
+}
+
+// A config.json written by the first build holds the launch line that the
+// headset answered with an invisible chooser; loading must replace it.
+func TestLoadUpgradesFirstBuildLaunchLine(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.json")
+	os.WriteFile(p, []byte(`{"play_commands":["input keyevent KEYCODE_WAKEUP","`+oldPlayLine+`"],"headsets":[{"name":"VR3","serial":"S","ip":"10.100.102.15"}]}`), 0o644)
+	c, err := LoadConfig(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.PlayCommands) != 2 || c.PlayCommands[0] != "input keyevent KEYCODE_WAKEUP" || c.PlayCommands[1] != newPlayLine {
+		t.Errorf("commands: %q", c.PlayCommands)
+	}
+	if len(c.Headsets) != 1 || c.Headsets[0].Name != "VR3" {
+		t.Errorf("headsets lost: %+v", c.Headsets)
+	}
+}

@@ -50,7 +50,7 @@
 
 ## בדיקה על המשקפת הראשונה
 
-החלק הזה לא נבדק על משקפת אמיתית. הוסף משקפת אחת, לחץ הפעל, ובדוק:
+פתיחת הסרטון נבדקה על Quest 3S אמיתית (דצמבר 2026). את השאר כדאי לבדוק על המשקפת הראשונה:
 
 | מה לבדוק | אם לא |
 |---|---|
@@ -74,14 +74,13 @@
   ```
 
   חפש שורה עם `youtube` ושים את השם (בלי `package:`) בשדה `package`.
-- **YouTube נפתח אבל הסרטון לא מתחיל** — החלף את השורה האחרונה ב-`play_commands` באחת מאלה, לפי הסדר, עד שאחת עובדת:
+- **לחצת הפעל, אין שגיאה, ובמשקפת לא קורה כלום** — אפליקציית YouTube שינתה את שם המסך שפותח סרטונים. הרץ:
 
   ```
-  am start -a android.intent.action.VIEW -d 'https://youtu.be/{{ID}}' {{PKG}}
-  am start -a android.intent.action.VIEW -d 'vnd.youtube:{{ID}}' {{PKG}}
-  am start -a android.intent.action.VIEW -d '{{URL}}'
+  platform-tools\adb.exe -s <כתובת המשקפת>:5555 shell "cmd package query-activities --brief -a android.intent.action.VIEW -d 'https://www.youtube.com/watch?v=dwHBpykTloY' com.google.android.apps.youtube.vr.oculus"
   ```
 
+  והחלף בשורה האחרונה של `play_commands` את השם שאחרי `-n` בשם הראשון שמופיע בפלט.
 - **משקפות איטיות לענות** — הגדל את `timeout_sec` (ברירת מחדל 8).
 
 ## תקלות נפוצות

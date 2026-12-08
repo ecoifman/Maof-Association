@@ -27,6 +27,14 @@ type Config struct {
 	Headsets     []Headset `json:"headsets"`
 }
 
+// launchLine names the activity explicitly: YouTube VR has two activities that
+// accept a watch link, and without -n the headset shows a chooser that is
+// invisible in VR (found on a Quest 3S, Dec 2026).
+const launchLine = "am start -n {{PKG}}/com.google.android.apps.youtube.vr.activities.YouTubeVrActivity -a android.intent.action.VIEW -d '{{URL}}'"
+
+// firstBuildLaunchLine is what the first build wrote into config.json.
+const firstBuildLaunchLine = "am start -a android.intent.action.VIEW -d '{{URL}}' {{PKG}}"
+
 func DefaultConfig() Config {
 	return Config{
 		Port:       8765,
@@ -36,7 +44,7 @@ func DefaultConfig() Config {
 			"setprop debug.oculus.guardian_pause 1",
 			"input keyevent KEYCODE_WAKEUP",
 			"am broadcast -a com.oculus.vrpowermanager.prox_close",
-			"am start -a android.intent.action.VIEW -d '{{URL}}' {{PKG}}",
+			launchLine,
 		},
 		StopCommands: []string{
 			"am force-stop {{PKG}}",
@@ -75,6 +83,11 @@ func LoadConfig(path string) (Config, error) {
 	}
 	if len(onDisk.PlayCommands) > 0 {
 		c.PlayCommands = onDisk.PlayCommands
+		for i, cmd := range c.PlayCommands {
+			if cmd == firstBuildLaunchLine {
+				c.PlayCommands[i] = launchLine
+			}
+		}
 	}
 	if len(onDisk.StopCommands) > 0 {
 		c.StopCommands = onDisk.StopCommands

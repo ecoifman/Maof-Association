@@ -80,7 +80,7 @@ func TestPlaySendsRenderedCommandsToAll(t *testing.T) {
 		"setprop debug.oculus.guardian_pause 1",
 		"input keyevent KEYCODE_WAKEUP",
 		"am broadcast -a com.oculus.vrpowermanager.prox_close",
-		"am start -a android.intent.action.VIEW -d 'https://www.youtube.com/watch?v=dwHBpykTloY' com.google.android.apps.youtube.vr.oculus",
+		"am start -n com.google.android.apps.youtube.vr.oculus/com.google.android.apps.youtube.vr.activities.YouTubeVrActivity -a android.intent.action.VIEW -d 'https://www.youtube.com/watch?v=dwHBpykTloY'",
 	}
 	for _, target := range []string{"10.0.0.1:5555", "10.0.0.2:5555"} {
 		got := r.shellCalls(target)
@@ -395,7 +395,7 @@ func TestFailureMessageNamesTheFailingCommand(t *testing.T) {
 	}}
 	f, _ := newTestFleet(t, r, hA)
 	res := f.Play(context.Background(), vid)
-	if !strings.Contains(res[0].Message, "am start -a android.intent.action.VIEW") {
+	if !strings.Contains(res[0].Message, "am start -n com.google.android.apps.youtube.vr.oculus/") {
 		t.Errorf("message does not name the command: %q", res[0].Message)
 	}
 }
