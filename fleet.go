@@ -75,6 +75,20 @@ func deviceError(out string) string {
 	return ""
 }
 
+const msgStale = "הכתובת של המשקפת השתנתה. חבר אותה בכבל ולחץ \"הוסף משקפת\""
+
+// connectFailed recognises adb's wording for a headset that is reachable but
+// no longer accepts network debugging (typically after a reboot).
+func connectFailed(out string) bool {
+	l := strings.ToLower(out)
+	for _, w := range []string{"cannot connect", "failed to connect", "unable to connect", "refused"} {
+		if strings.Contains(l, w) {
+			return true
+		}
+	}
+	return false
+}
+
 const msgNoAnswer = "המשקפת לא עונה (כבויה, לא ברשת, או שצריך לחבר אותה שוב בכבל)"
 
 func failure(out string, err error) string {
@@ -82,8 +96,8 @@ func failure(out string, err error) string {
 		return msgNoAnswer
 	}
 	if l := firstLine(out); l != "" {
-		if strings.Contains(l, "not found") || strings.Contains(l, "offline") || strings.Contains(l, "closed") {
-			return msgNoAnswer + " — " + l
+		if connectFailed(l) || strings.Contains(l, "not found") || strings.Contains(l, "offline") || strings.Contains(l, "closed") {
+			return msgNoAnswer
 		}
 		return "שגיאה: " + l
 	}
@@ -101,18 +115,30 @@ func (f *Fleet) each(ctx context.Context, commands []string, vars *strings.Repla
 		go func(i int, h Headset) {
 			defer wg.Done()
 			res[i] = Result{Name: h.Name, OK: true, Message: okMsg}
+			if h.IP == "" {
+				res[i] = Result{Name: h.Name, Message: msgStale}
+				return
+			}
 			if out, err := f.run(ctx, c.TimeoutSec, "connect", target(h)); err != nil {
 				res[i] = Result{Name: h.Name, Message: failure(out, err)}
 				return
+			} else if connectFailed(out) {
+				res[i] = Result{Name: h.Name, Message: msgNoAnswer}
+				return
 			}
 			for _, cmd := range commands {
-				out, err := f.run(ctx, c.TimeoutSec, "-s", target(h), "shell", vars.Replace(cmd))
+				line := vars.Replace(cmd)
+				out, err := f.run(ctx, c.TimeoutSec, "-s", target(h), "shell", line)
 				if err != nil {
-					res[i] = Result{Name: h.Name, Message: failure(out, err)}
+					msg := failure(out, err)
+					if msg != msgNoAnswer {
+						msg += " (בפקודה: " + line + ")"
+					}
+					res[i] = Result{Name: h.Name, Message: msg}
 					return
 				}
 				if e := deviceError(out); e != "" {
-					res[i] = Result{Name: h.Name, Message: "המשקפת החזירה שגיאה: " + e}
+					res[i] = Result{Name: h.Name, Message: "המשקפת החזירה שגיאה: " + e + " (בפקודה: " + line + ")"}
 					return
 				}
 			}
@@ -156,6 +182,10 @@ func (f *Fleet) Status(ctx context.Context) []Status {
 		go func(i int, h Headset) {
 			defer wg.Done()
 			s := Status{Name: h.Name, Serial: h.Serial, IP: h.IP, Battery: -1}
+			if h.IP == "" {
+				st[i] = s
+				return
+			}
 			s.Connected = online[target(h)]
 			if !s.Connected {
 				// Short timeout: this runs on every refresh of the page.
@@ -243,6 +273,12 @@ func (f *Fleet) AddUSB(ctx context.Context, name string) (Headset, error) {
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	// An address now held by this headset no longer belongs to any other.
+	for i := range f.cfg.Headsets {
+		if f.cfg.Headsets[i].Serial != serial && f.cfg.Headsets[i].IP == ip {
+			f.cfg.Headsets[i].IP = ""
+		}
+	}
 	for i := range f.cfg.Headsets {
 		if f.cfg.Headsets[i].Serial == serial {
 			f.cfg.Headsets[i].IP = ip

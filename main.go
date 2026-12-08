@@ -2,9 +2,11 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -44,11 +46,14 @@ func run() error {
 
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", cfg.Port))
 	if err != nil {
-		// Most likely the program is already running: show its page.
-		if !*noBrowser {
-			openBrowser(url)
+		if isOurPage(url) {
+			// Already running: just bring up its page.
+			if !*noBrowser {
+				openBrowser(url)
+			}
+			return nil
 		}
-		return fmt.Errorf("port %d is busy - VR Control is probably already running (%v)", cfg.Port, err)
+		return fmt.Errorf("port %d is used by another program. Change \"port\" in %s and start again (%v)", cfg.Port, *cfgPath, err)
 	}
 
 	if *adbPath == "" {
@@ -78,6 +83,18 @@ func run() error {
 	}
 	srv := &http.Server{Handler: NewServer(fleet, cfg.Port), ReadHeaderTimeout: 10 * time.Second}
 	return srv.Serve(ln)
+}
+
+// isOurPage reports whether the control page of a running copy answers at url.
+func isOurPage(url string) bool {
+	c := &http.Client{Timeout: 2 * time.Second}
+	resp, err := c.Get(url)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	return resp.StatusCode == http.StatusOK && bytes.Contains(b, []byte(pageMarker))
 }
 
 func openBrowser(url string) {

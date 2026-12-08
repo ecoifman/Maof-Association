@@ -26,3 +26,17 @@ func TestExecRunnerTimeoutReturnsPromptlyDespiteChildHoldingPipe(t *testing.T) {
 		t.Errorf("Run returned after %v; want about 0.3s", d)
 	}
 }
+
+// adb exits 0 but its daemon child keeps the pipe open: that is success.
+func TestExecRunnerSuccessWhenChildKeepsPipeOpen(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "adb")
+	os.WriteFile(script, []byte("#!/bin/sh\nsleep 5 &\necho ok\nexit 0\n"), 0o755)
+	start := time.Now()
+	out, err := ExecRunner{Path: script}.Run(context.Background(), "start-server")
+	if err != nil || out != "ok\n" {
+		t.Errorf("got %q, %v; want ok, nil", out, err)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("took %v", d)
+	}
+}

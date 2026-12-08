@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -57,9 +58,11 @@ func LoadConfig(path string) (Config, error) {
 	if err != nil {
 		return c, err
 	}
+	b = bytes.TrimPrefix(b, []byte{0xEF, 0xBB, 0xBF}) // Notepad may add a BOM
 	var onDisk Config
 	if err := json.Unmarshal(b, &onDisk); err != nil {
-		return c, fmt.Errorf("קובץ ההגדרות %s פגום (%v). תקן אותו או מחק אותו כדי להתחיל מחדש", path, err)
+		// Shown in the console window, which cannot render Hebrew.
+		return c, fmt.Errorf("the settings file %s is damaged (%v). Fix it, or delete it to start fresh", path, err)
 	}
 	if onDisk.Port != 0 {
 		c.Port = onDisk.Port

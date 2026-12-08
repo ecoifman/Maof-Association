@@ -56,8 +56,13 @@ func EnsureADB(dir, fetchURL string) (string, error) {
 	if !found {
 		return "", fmt.Errorf("bad archive: %s not found in it", adbName)
 	}
+	// Unpack beside the final location and move it into place only when
+	// complete, so an interrupted run never looks like a finished install.
+	tmp := filepath.Join(dir, "platform-tools.partial")
+	os.RemoveAll(tmp)
+	defer os.RemoveAll(tmp)
 	for _, f := range zr.File {
-		dst := filepath.Join(dir, filepath.FromSlash(f.Name))
+		dst := filepath.Join(tmp, filepath.FromSlash(f.Name))
 		if f.FileInfo().IsDir() {
 			if err := os.MkdirAll(dst, 0o755); err != nil {
 				return "", err
@@ -73,6 +78,11 @@ func EnsureADB(dir, fetchURL string) (string, error) {
 		if err := extract(f, dst); err != nil {
 			return "", err
 		}
+	}
+	final := filepath.Join(dir, "platform-tools")
+	os.RemoveAll(final) // leftovers of an older, incomplete install
+	if err := os.Rename(filepath.Join(tmp, "platform-tools"), final); err != nil {
+		return "", err
 	}
 	return adb, nil
 }

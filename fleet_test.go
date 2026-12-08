@@ -349,3 +349,80 @@ func TestStatusUsesShortTimeoutForUnreachableHeadset(t *testing.T) {
 		t.Error("should be disconnected")
 	}
 }
+
+func TestPlayConnectionRefusedShowsHebrewGuidance(t *testing.T) {
+	for _, text := range []string{
+		"cannot connect to 10.0.0.1:5555: No connection could be made because the target machine actively refused it. (10061)",
+		"failed to connect to '10.0.0.1:5555': Connection refused",
+	} {
+		r := &fakeRunner{handler: func(ctx context.Context, j string) (string, error) {
+			if strings.HasPrefix(j, "connect ") {
+				return text, errors.New("exit status 1")
+			}
+			return "", nil
+		}}
+		f, _ := newTestFleet(t, r, hA)
+		res := f.Play(context.Background(), vid)
+		if res[0].OK || !strings.Contains(res[0].Message, "לא עונה") {
+			t.Errorf("%q → %+v", text, res[0])
+		}
+	}
+}
+
+func TestPlayConnectFailureWithExitZeroIsReported(t *testing.T) {
+	r := &fakeRunner{handler: func(ctx context.Context, j string) (string, error) {
+		if strings.HasPrefix(j, "connect ") {
+			return "failed to connect to '10.0.0.1:5555': Connection refused", nil
+		}
+		return "", nil
+	}}
+	f, _ := newTestFleet(t, r, hA)
+	res := f.Play(context.Background(), vid)
+	if res[0].OK || !strings.Contains(res[0].Message, "לא עונה") {
+		t.Errorf("%+v", res[0])
+	}
+	if len(r.shellCalls("10.0.0.1:5555")) != 0 {
+		t.Error("commands were sent to a headset that did not connect")
+	}
+}
+
+func TestFailureMessageNamesTheFailingCommand(t *testing.T) {
+	r := &fakeRunner{handler: func(ctx context.Context, j string) (string, error) {
+		if strings.Contains(j, "am start") {
+			return "Error: Activity not started, unable to resolve Intent", nil
+		}
+		return "", nil
+	}}
+	f, _ := newTestFleet(t, r, hA)
+	res := f.Play(context.Background(), vid)
+	if !strings.Contains(res[0].Message, "am start -a android.intent.action.VIEW") {
+		t.Errorf("message does not name the command: %q", res[0].Message)
+	}
+}
+
+// B was re-added after DHCP gave it A's old address: A must not look alive.
+func TestAddUSBTakingAnotherHeadsetsIPMarksThatOneStale(t *testing.T) {
+	r := &fakeRunner{handler: usbHandler("SB\tdevice\n10.0.0.1:5555\tdevice\n", "    inet 10.0.0.1/24 wlan0")}
+	f, p := newTestFleet(t, r, hA, hB)
+	if _, err := f.AddUSB(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := LoadConfig(p)
+	if c.Headsets[0].IP != "" || c.Headsets[1].IP != "10.0.0.1" {
+		t.Fatalf("config: %+v", c.Headsets)
+	}
+	st := f.Status(context.Background())
+	if st[0].Connected || !st[1].Connected {
+		t.Errorf("status: %+v", st)
+	}
+	r.mu.Lock()
+	r.calls = nil
+	r.mu.Unlock()
+	res := f.Play(context.Background(), vid)
+	if res[0].OK || !strings.Contains(res[0].Message, "כבל") || !res[1].OK {
+		t.Errorf("play: %+v", res)
+	}
+	if n := len(r.shellCalls("10.0.0.1:5555")); n != 4 {
+		t.Errorf("video sent %d commands to 10.0.0.1, want 4 (once)", n)
+	}
+}

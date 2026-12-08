@@ -12,6 +12,9 @@ import (
 //go:embed web/index.html
 var webFS embed.FS
 
+// pageMarker identifies our control page to a second copy of the program.
+const pageMarker = `name="app" content="vr-control"`
+
 type server struct {
 	f    *Fleet
 	port int

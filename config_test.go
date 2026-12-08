@@ -63,3 +63,12 @@ func TestLoadFillsMissingFieldsWithDefaults(t *testing.T) {
 		t.Errorf("defaults not filled: %+v", c)
 	}
 }
+
+func TestLoadAcceptsNotepadBOM(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.json")
+	os.WriteFile(p, append([]byte{0xEF, 0xBB, 0xBF}, []byte(`{"timeout_sec":20}`)...), 0o644)
+	c, err := LoadConfig(p)
+	if err != nil || c.TimeoutSec != 20 {
+		t.Errorf("got %+v, %v", c, err)
+	}
+}

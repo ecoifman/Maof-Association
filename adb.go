@@ -29,6 +29,10 @@ func (e ExecRunner) Run(ctx context.Context, args ...string) (string, error) {
 	if ctx.Err() != nil {
 		return string(out), ctx.Err()
 	}
+	if errors.Is(err, exec.ErrWaitDelay) {
+		// adb itself exited cleanly; only the lingering pipe was cut off.
+		err = nil
+	}
 	return string(out), err
 }
 
