@@ -7,7 +7,7 @@
 <title>VR Control</title>
 <style>
   :root {
-    --bg: #070a14; --ink: #eef1fb; --muted: #8e98b8; --faint: #5d6788;
+    --bg: #070a14; --ink: #eef1fb; --muted: #9aa4c4; --faint: #7f8aad;
     --glass: rgba(255,255,255,.045); --glass-2: rgba(255,255,255,.075); --line: rgba(255,255,255,.09);
     --violet: #8b6cff; --cyan: #2ad4f0; --go: #34d399; --stop: #fb7185; --warn: #fbbf24;
     --grad: linear-gradient(135deg, #8b6cff 0%, #5b8cff 50%, #2ad4f0 100%);
@@ -46,22 +46,27 @@
   .ghost:hover:not(:disabled) { background: var(--glass-2); }
   .lang { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); }
   .lang button { padding: 5px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); }
-  .lang button[aria-pressed=true] { background: var(--grad); color: #0a0d1a; font-weight: 700; }
+  .lang button[aria-pressed=true] { background: var(--ink); color: #0a0d1a; font-weight: 700; }
 
   /* layout */
   .cols { display: grid; grid-template-columns: minmax(340px, 440px) minmax(0, 1fr); gap: 22px; align-items: start; }
   @media (max-width: 940px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+  .side { position: sticky; top: 16px; max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+  .side .scroll { overflow: auto; min-height: 90px; flex: 1; padding: 2px; margin: -2px; }
+  @media (max-width: 940px) { .side { position: static; max-height: none; } }
   .panel { background: var(--glass); border: 1px solid var(--line); border-radius: var(--r); padding: 18px;
     backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
   h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: .6px; text-transform: uppercase; }
 
   /* content chooser */
+  .pane { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+  .pane[hidden] { display: none; }
   .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px; border-radius: 14px; background: rgba(0,0,0,.28);
     border: 1px solid var(--line); margin-bottom: 14px; }
   .tabs button { padding: 10px; border-radius: 10px; color: var(--muted); font-weight: 600; display: flex; gap: 8px; justify-content: center; align-items: center; }
   .tabs button[aria-selected=true] { background: var(--glass-2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
   .tabs svg { width: 18px; height: 18px; }
-  .list { display: grid; gap: 8px; max-height: 340px; overflow: auto; padding: 2px; }
+  .list { display: grid; gap: 8px; }
   .item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; cursor: pointer;
     background: rgba(0,0,0,.22); border: 1px solid var(--line); transition: transform .12s, border-color .12s, background .12s; }
   .item:hover { transform: translateY(-1px); border-color: rgba(255,255,255,.2); }
@@ -69,10 +74,10 @@
   .item .ico svg { width: 18px; height: 18px; opacity: .85; }
   .item .title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item .sub { display: block; font-weight: 400; font-size: 12px; color: var(--faint); direction: ltr; text-align: start; overflow: hidden; text-overflow: ellipsis; }
-  .item.sel { background: linear-gradient(135deg, rgba(139,108,255,.22), rgba(42,212,240,.14)); border-color: rgba(139,108,255,.7); }
-  .item.sel .ico { background: var(--grad); }
-  .item.sel .ico svg { opacity: 1; stroke: #0a0d1a; }
-  .x { width: 28px; height: 28px; border-radius: 8px; color: var(--faint); flex: none; }
+  .item.sel { background: rgba(139,108,255,.16); border-color: rgba(139,108,255,.75); }
+  .item.sel .ico { background: var(--violet); }
+  .item.sel .ico svg { opacity: 1; stroke: #fff; }
+  .x { width: 40px; height: 40px; border-radius: 10px; color: var(--faint); flex: none; font-size: 15px; }
   .x:hover { background: var(--glass-2); color: var(--ink); }
   .empty { padding: 26px 16px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 14px; }
   .adder { margin-top: 12px; }
@@ -110,7 +115,7 @@
   .chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); font-size: 13px; color: var(--muted); }
   .chip[aria-pressed=true] { background: var(--ink); color: #070a14; font-weight: 700; border-color: transparent; }
   .timer { height: 6px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 12px; display: none; }
-  .timer i { display: block; height: 100%; background: var(--grad); width: 0; transition: width 1s linear; }
+  .timer i { display: block; height: 100%; background: var(--cyan); width: 0; transition: width 1s linear; }
   .hint { color: var(--faint); font-size: 12px; margin-top: 10px; }
 
   /* fleet */
@@ -142,8 +147,9 @@
   .badge.finished { color: var(--cyan); }
   .badge.stopped, .badge.closed, .badge.offline { color: var(--muted); }
   .badge i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-  .tile .x { background: rgba(7,10,20,.6); opacity: 0; transition: opacity .12s; }
-  .tile:hover .x, .tile .x:focus-visible { opacity: 1; }
+  .tile { cursor: pointer; text-align: start; padding: 0; color: inherit; font: inherit; width: 100%; }
+  .tile .more { padding: 4px 10px; border-radius: 999px; background: rgba(7,10,20,.72); border: 1px solid var(--line); font-weight: 700; letter-spacing: 1px; }
+  .tile .help { font-size: 12px; color: var(--warn); margin-top: 5px; }
   .tile .body { padding: 12px 14px 13px; }
   .tile .name { font-weight: 700; font-size: 16px; }
   .tile .meta { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; margin-top: 4px; }
@@ -153,12 +159,38 @@
   .bat.low i { background: var(--stop); } .bat.mid i { background: var(--warn); }
   .tile .res { font-size: 12px; margin-top: 5px; min-height: 0; }
   .tile .res.ok { color: var(--go); } .tile .res.err { color: #ffb1bd; }
+  .stat { padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; border: 1px solid var(--line); background: var(--glass); color: var(--muted); }
+  .stat.live { color: var(--go); border-color: rgba(52,211,153,.45); }
+  .stat.warn { color: var(--stop); border-color: rgba(251,113,133,.5); }
+  .nowbar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 14px; margin-bottom: 12px;
+    background: var(--glass); border: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+  .nowbar b { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nowbar.live { border-color: rgba(52,211,153,.45); }
+  .alert { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: 14px; margin-bottom: 12px;
+    background: rgba(251,113,133,.12); border: 1px solid rgba(251,113,133,.55); color: #ffd0d8; }
+  .alert[hidden], .nowbar[hidden] { display: none; }
+  .alert .txt { flex: 1; min-width: 200px; }
+  .alert .txt small { display: block; color: #ffb1bd; }
+  .alert .btn { background: rgba(251,113,133,.25); border-color: rgba(251,113,133,.6); }
+  dialog { border: 1px solid var(--line); border-radius: 20px; background: #101427; color: var(--ink); padding: 22px; width: min(460px, 92vw);
+    box-shadow: 0 30px 90px rgba(0,0,0,.6); }
+  dialog::backdrop { background: rgba(4,6,14,.72); backdrop-filter: blur(4px); }
+  dialog h3 { margin: 0 0 6px; font-size: 19px; }
+  dialog p { margin: 0 0 16px; color: var(--muted); }
+  dialog .acts { display: grid; gap: 10px; }
+  dialog .acts.two { grid-template-columns: 1fr 1fr; }
+  dialog .preview { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 14px; background: #0c1020; margin-bottom: 14px; display: block; }
+  dialog .preview.none { display: none; }
+  .danger { background: rgba(251,113,133,.16); border-color: rgba(251,113,133,.5); color: #ffc2cc; }
+  .primary { background: var(--grad); color: #070a14; border: 0; font-weight: 800; }
+  .link { color: var(--faint); font-size: 13px; padding: 8px; text-decoration: underline; }
+  .link:hover { color: var(--stop); }
   .addtile { border-radius: var(--r); border: 1.5px dashed rgba(255,255,255,.2); padding: 16px; display: flex; flex-direction: column; gap: 10px; justify-content: center; min-height: 190px; }
   .addtile b { font-size: 15px; }
   .addtile p { margin: 0; font-size: 12px; color: var(--muted); }
 
   /* toast */
-  #msg { position: fixed; bottom: 26px; left: 50%; transform: translate(-50%, 20px); padding: 12px 20px; border-radius: 14px; max-width: min(720px, 92vw);
+  #msg { position: fixed; inset: auto; margin: 0; bottom: 26px; left: 50%; transform: translate(-50%, 20px); padding: 12px 20px; border-radius: 14px; max-width: min(720px, 92vw);
     background: rgba(18,22,40,.94); border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(0,0,0,.5); opacity: 0; pointer-events: none;
     transition: opacity .2s, transform .2s; font-weight: 600; text-align: center; z-index: 5; }
   #msg.show { opacity: 1; transform: translate(-50%, 0); }
@@ -184,7 +216,7 @@
   </header>
 
   <div class="cols">
-    <section class="panel">
+    <section class="panel side">
       <div class="tabs" role="tablist">
         <button id="tab-video" role="tab" aria-selected="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>
@@ -196,7 +228,8 @@
         </button>
       </div>
 
-      <div id="pane-video">
+      <div id="pane-video" class="pane">
+        <div class="scroll">
         <div id="list" class="list"></div>
         <div id="addvideo-box" class="adder">
           <button class="toggle" aria-expanded="false">＋ <span data-i18n="addVideo"></span></button>
@@ -207,6 +240,7 @@
               <input id="vname" type="text" maxlength="80" data-i18n-ph="nameFromYT"></div>
             <button id="addvideo" class="btn" data-i18n="addToList"></button>
           </div>
+        </div>
         </div>
         <div class="dock">
           <div class="now"><span data-i18n="selected"></span> <b id="now-video">—</b></div>
@@ -221,7 +255,8 @@
         </div>
       </div>
 
-      <div id="pane-app" hidden>
+      <div id="pane-app" class="pane" hidden>
+        <div class="scroll">
         <div id="applist" class="list"></div>
         <div id="addapp-box" class="adder">
           <button class="toggle" aria-expanded="false">＋ <span data-i18n="addApp"></span></button>
@@ -232,11 +267,12 @@
             <button id="addapp" class="btn" data-i18n="addToList"></button>
           </div>
         </div>
+        </div>
         <div class="dock">
           <div class="now"><span id="now-app-label"></span> <b id="now-app">—</b></div>
           <div class="chips" id="minutes" role="group">
             <span data-i18n="duration"></span>
-            <button class="chip" data-min="0" aria-pressed="true">∞</button>
+            <button class="chip" data-min="0" aria-pressed="true" data-i18n="noLimit"></button>
             <button class="chip" data-min="10" aria-pressed="false">10</button>
             <button class="chip" data-min="15" aria-pressed="false">15</button>
             <button class="chip" data-min="20" aria-pressed="false">20</button>
@@ -256,15 +292,48 @@
     <section>
       <div class="fleethead">
         <h2 data-i18n="headsets"></h2>
+        <span id="stat-live" class="stat live" hidden></span>
+        <span id="stat-warn" class="stat warn" hidden></span>
         <div class="spacer"></div>
         <label class="switch"><input id="shots" type="checkbox" checked><span data-i18n="liveView"></span></label>
+        <button id="openadd" class="ghost">＋ <span data-i18n="addHeadset"></span></button>
         <button id="refresh" class="ghost" data-i18n="refresh"></button>
+      </div>
+      <div id="nowbar" class="nowbar" hidden><span id="nowbar-dot" class="pulse on"></span><span id="nowbar-label"></span><b id="nowbar-name"></b><span id="nowbar-extra"></span></div>
+      <div id="alert" class="alert" role="alert" hidden>
+        <div class="txt"><b id="alert-title"></b><small id="alert-names"></small></div>
+        <button id="retry" class="btn" data-i18n="retryFailed"></button>
+        <button id="alert-x" class="x" aria-label="✕">✕</button>
       </div>
       <div id="grid" class="grid"></div>
     </section>
   </div>
 </div>
-<div id="msg" role="status" aria-live="polite"></div>
+<div id="msg" popover="manual" role="status" aria-live="polite"></div>
+
+<dialog id="dlg-confirm">
+  <h3 id="cf-title"></h3><p id="cf-text"></p>
+  <div class="acts two"><button id="cf-no" class="btn" data-i18n="cancel"></button><button id="cf-yes" class="btn danger"></button></div>
+</dialog>
+<dialog id="dlg-add">
+  <h3 data-i18n="addHeadset"></h3><p data-i18n="addHeadsetHelp"></p>
+  <div class="acts">
+    <input id="name" type="text" maxlength="40" data-i18n-ph="headsetName">
+    <button id="add" class="btn primary" data-i18n="addHeadsetBtn"></button>
+    <button id="add-close" class="btn" data-i18n="close"></button>
+  </div>
+</dialog>
+<dialog id="dlg-headset">
+  <img id="hs-img" class="preview none" alt="">
+  <h3 id="hs-name"></h3><p id="hs-state"></p>
+  <div class="acts">
+    <button id="hs-play" class="btn primary"></button>
+    <button id="hs-restart" class="btn" data-i18n="restartHere"></button>
+    <button id="hs-stop" class="btn danger"></button>
+    <button id="hs-close" class="btn" data-i18n="close"></button>
+    <button id="hs-remove" class="link" data-i18n="removeHeadset"></button>
+  </div>
+</dialog>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -272,7 +341,7 @@ const $ = id => document.getElementById(id);
 // ---------- language ----------
 const I18N = {
   he: {
-    tagline: 'שליטה בכל המשקפות ממקום אחד', normalMode: 'מצב רגיל', normalModeTip: 'מדליק את המסכים ומחזיר את המשקפות לשימוש רגיל',
+    tagline: 'שליטה בכל המשקפות ממקום אחד', normalMode: 'החזר לשימוש רגיל', normalModeTip: 'מדליק את המסכים ומחזיר את המשקפות לשימוש רגיל',
     tabVideos: 'סרטונים', tabApps: 'אפליקציות ומשחקים', addVideo: 'הוסף סרטון', addApp: 'הוסף אפליקציה',
     ytLink: 'קישור לסרטון YouTube', nameOptional: 'שם (לא חובה)', nameFromYT: 'יילקח מיוטיוב', addToList: 'הוסף לרשימה',
     selected: 'נבחר:', playAll: 'הפעל בכל המשקפות', restart: 'התחל מהתחלה', stop: 'עצור והחשך',
@@ -296,10 +365,18 @@ const I18N = {
     d_play: 'הסרטון הופעל', d_restart: 'הסרטון הופעל מההתחלה', d_stop: 'נעצר', d_release: 'חזרה למצב רגיל', d_launch: 'האפליקציה הופעלה', d_close: 'האפליקציה נסגרה',
     doneAll: '{d} ב-{ok} משקפות', donePart: '{d} ב-{ok} מתוך {all} משקפות. בדוק את המסומנות באדום',
     added: '"{n}" נוסף לרשימה', headsetAdded: '"{n}" נוספה. אפשר לנתק את הכבל.',
+    noLimit: 'ללא הגבלה', cancel: 'ביטול', close: 'סגור', retryFailed: 'נסה שוב אצלן', removeHeadset: 'הסר את המשקפת מהרשימה',
+    restartHere: 'התחל מהתחלה במשקפת הזו', playHere: 'הפעל כאן: {n}', stopHere: 'עצור והחשך במשקפת הזו', launchHere: 'פתח כאן שוב: {n}', closeHere: 'סגור את האפליקציה במשקפת הזו',
+    statLive: '{n} פעילות', statWarn: '{n} דורשות טיפול', nowPlaying: 'מנגן:', failedTitle: '{n} משקפות לא הגיבו', failedOne: 'משקפת אחת לא הגיבה',
+    offlineHelp: 'לא עונה. ודא שהיא דולקת; אם כובתה, חבר בכבל והוסף שוב', lowBattery: 'סוללה נמוכה',
+    cfStopT: 'לעצור אצל כולם?', cfStopB: 'הסרטון ייסגר והמסכים יוחשכו בכל המשקפות.', cfStopY: 'עצור אצל כולם',
+    cfRestartT: 'להתחיל מהתחלה אצל כולם?', cfRestartB: 'הסרטון יתחיל מחדש בכל המשקפות, גם אצל מי שבאמצע.', cfRestartY: 'התחל מהתחלה',
+    cfCloseT: 'לסגור את האפליקציה אצל כולם?', cfCloseB: 'המשחק ייסגר מיד בכל המשקפות.', cfCloseY: 'סגור אצל כולם',
+    cfRemoveT: 'להסיר מהרשימה?', cfRemoveY: 'הסר',
     noServer: 'אין תקשורת עם התוכנה. ודא שהחלון של vr-control פתוח', error: 'שגיאה',
   },
   en: {
-    tagline: 'Every headset, one control room', normalMode: 'Normal mode', normalModeTip: 'Turns the screens on and returns the headsets to ordinary use',
+    tagline: 'Every headset, one control room', normalMode: 'Return to normal use', normalModeTip: 'Turns the screens on and returns the headsets to ordinary use',
     tabVideos: 'Videos', tabApps: 'Apps & games', addVideo: 'Add a video', addApp: 'Add an app',
     ytLink: 'YouTube video link', nameOptional: 'Name (optional)', nameFromYT: 'Taken from YouTube', addToList: 'Add to list',
     selected: 'Selected:', playAll: 'Play on all headsets', restart: 'Restart', stop: 'Stop & go dark',
@@ -323,6 +400,14 @@ const I18N = {
     d_play: 'Video started', d_restart: 'Video restarted', d_stop: 'Stopped', d_release: 'Back to normal mode', d_launch: 'App launched', d_close: 'App closed',
     doneAll: '{d} on {ok} headsets', donePart: '{d} on {ok} of {all} headsets. Check the ones marked in red',
     added: '"{n}" added to the list', headsetAdded: '"{n}" added. You can unplug the cable.',
+    noLimit: 'No limit', cancel: 'Cancel', close: 'Close', retryFailed: 'Retry on those', removeHeadset: 'Remove this headset from the list',
+    restartHere: 'Restart on this headset', playHere: 'Play here: {n}', stopHere: 'Stop & go dark on this headset', launchHere: 'Reopen here: {n}', closeHere: 'Close the app on this headset',
+    statLive: '{n} active', statWarn: '{n} need attention', nowPlaying: 'Playing:', failedTitle: '{n} headsets did not respond', failedOne: 'One headset did not respond',
+    offlineHelp: 'Not responding. Check it is on; if it was powered off, plug in the cable and add it again', lowBattery: 'Low battery',
+    cfStopT: 'Stop for everyone?', cfStopB: 'The video closes and every screen goes dark.', cfStopY: 'Stop for everyone',
+    cfRestartT: 'Restart for everyone?', cfRestartB: 'The video starts over on every headset, including those mid-way.', cfRestartY: 'Restart',
+    cfCloseT: 'Close the app for everyone?', cfCloseB: 'The game closes at once on every headset.', cfCloseY: 'Close for everyone',
+    cfRemoveT: 'Remove from the list?', cfRemoveY: 'Remove',
     noServer: 'Cannot reach the program. Make sure the vr-control window is open', error: 'Error',
   },
 };
@@ -390,12 +475,14 @@ let toastTimer;
 function setMsg(text, kind) {
   const m = $('msg');
   m.textContent = text; m.className = (kind || '') + (text ? ' show' : '');
+  // Re-enter the top layer so the message sits above any open dialog.
+  if (m.showPopover) { if (m.matches(':popover-open')) m.hidePopover(); if (text) m.showPopover(); }
   clearTimeout(toastTimer);
   if (text && kind) toastTimer = setTimeout(() => m.classList.remove('show'), kind === 'err' ? 9000 : 4000);
 }
 let busy = false;
 const BUSY_IDS = ['play', 'restart', 'stop', 'addvideo', 'release', 'launch', 'appstop', 'addapp'];
-function setBusy(b) { busy = b; for (const id of BUSY_IDS) $(id).disabled = b; const a = $('add'); if (a) a.disabled = b; }
+function setBusy(b) { busy = b; for (const id of BUSY_IDS.concat(['add', 'retry', 'hs-play', 'hs-restart', 'hs-stop'])) $(id).disabled = b; }
 async function api(method, path, body) {
   const opt = { method, headers: {} };
   if (method !== 'GET') { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body || {}); }
@@ -406,12 +493,32 @@ async function api(method, path, body) {
   return data;
 }
 
+// ---------- dialogs ----------
+function confirmBox(title, text, yes) {
+  return new Promise(resolve => {
+    const d = $('dlg-confirm');
+    $('cf-title').textContent = title; $('cf-text').textContent = text; $('cf-yes').textContent = yes;
+    const done = v => { d.close(); d.onclose = null; resolve(v); };
+    $('cf-yes').onclick = () => done(true);
+    $('cf-no').onclick = () => done(false);
+    d.onclose = () => resolve(false);
+    d.showModal();
+    $('cf-no').focus();
+  });
+}
+function anyLive() { return fleet.some(h => h.connected && ['playing', 'paused', 'buffering', 'in_app'].includes(h.viewing)); }
+function pretty(pkg) {
+  const last = pkg.split('.').pop();
+  return last.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase());
+}
+
 // ---------- state ----------
 let videos = [], apps = [], installed = [], fleet = [];
 let session = { package: '', name: '', remaining_sec: -1 }, sessionTotal = 0;
 let selVideo = localStorage.getItem('vr-selected') || '', selApp = localStorage.getItem('vr-app') || '';
-let minutes = 0, headsetName = '', videosLoaded = false, appsLoaded = false;
+let minutes = 0, videosLoaded = false, appsLoaded = false;
 const results = {};   // headset name -> {ok, message}
+let lastAction = null, failed = [], openSerial = '';
 
 function setOpen(boxId, open) {
   const box = $(boxId);
@@ -442,7 +549,7 @@ function listRow(kind, title, sub, selected, onPick, onRemove) {
   if (sub) tt.appendChild(el('span', 'sub', sub));
   const rm = el('button', 'x', '✕');
   rm.title = t('remove'); rm.setAttribute('aria-label', t('remove') + ' ' + title);
-  rm.onclick = e => { e.stopPropagation(); if (confirm(t('confirmRemove', { n: title }))) onRemove(); };
+  rm.onclick = async e => { e.stopPropagation(); if (await confirmBox(t('cfRemoveT'), title, t('cfRemoveY'))) onRemove(); };
   row.append(icon(kind, 'ico'), tt, rm);
   return row;
 }
@@ -474,7 +581,7 @@ function renderApps() {
   sel.replaceChildren();
   const free = installed.filter(i => !apps.some(a => a.package === i.package));
   if (!free.length) sel.appendChild(new Option(t('noMoreApps'), ''));
-  for (const i of free) sel.appendChild(new Option(i.package + '  (' + t('onHeadsets', { n: i.count }) + ')', i.package));
+  for (const i of free) sel.appendChild(new Option(pretty(i.package) + '  ·  ' + i.package + '  (' + t('onHeadsets', { n: i.count }) + ')', i.package));
   if (free.some(i => i.package === keep)) sel.value = keep;
   if (!apps.length && appsLoaded) setOpen('addapp-box', true);
   renderSession();
@@ -488,6 +595,7 @@ function renderSession() {
     $('now-app-label').textContent = t('selected');
     $('now-app').textContent = cur ? cur.name : '—';
   }
+  renderNow();
   const bar = $('timer');
   if (session.package && session.remaining_sec >= 0) {
     sessionTotal = Math.max(sessionTotal, session.remaining_sec);
@@ -495,6 +603,19 @@ function renderSession() {
     bar.firstElementChild.style.width = (sessionTotal ? 100 - 100 * session.remaining_sec / sessionTotal : 0) + '%';
   } else { bar.style.display = 'none'; sessionTotal = 0; }
 }
+function renderNow() {
+  const nb = $('nowbar'), v = videos.find(v => v.id === session.video_id);
+  if (session.package) {
+    $('nowbar-label').textContent = t('runningNow'); $('nowbar-name').textContent = session.name;
+    $('nowbar-extra').textContent = session.remaining_sec >= 0 ? '· ' + t('closesIn', { t: clock(session.remaining_sec) }) : '';
+  } else if (session.video_id) {
+    $('nowbar-label').textContent = t('nowPlaying'); $('nowbar-name').textContent = v ? v.name : session.video_id;
+    $('nowbar-extra').textContent = '';
+  }
+  nb.hidden = !(session.package || session.video_id);
+  nb.className = 'nowbar' + (anyLive() ? ' live' : '');
+}
+$('pkg').onchange = () => { if ($('pkg').value) $('aname').value = pretty($('pkg').value); };
 for (const c of document.querySelectorAll('#minutes .chip')) c.onclick = () => {
   minutes = Number(c.dataset.min);
   for (const o of document.querySelectorAll('#minutes .chip')) o.setAttribute('aria-pressed', o === c);
@@ -506,6 +627,7 @@ async function loadApps(withInstalled) {
     apps = d.apps; session = d.session; appsLoaded = true;
     if (d.installed) installed = d.installed;
     renderApps();
+    if (d.installed && !$('aname').value && $('pkg').value) $('aname').value = pretty($('pkg').value);
   } catch (e) { setMsg(e.message, 'err'); }
 }
 
@@ -538,32 +660,49 @@ async function shotLoop(serial, s) {
     await new Promise(r => setTimeout(r, 3000));
   }
 }
+function needs(h) {
+  const r = results[h.name];
+  if (!h.connected) return 3;
+  if (h.viewing === 'left_app' || (r && !r.ok)) return 2;
+  if (h.battery >= 0 && h.battery < 20) return 1;
+  return 0;
+}
+function stateOf(h) { return h.connected ? (h.viewing || 'closed') : 'offline'; }
+function stateLabel(h) {
+  const st = stateOf(h);
+  let label = h.connected ? t('v_' + st) : t('offline');
+  if (h.position_sec >= 0 && ['playing', 'paused'].includes(st)) label += ' · ' + clock(h.position_sec);
+  return label;
+}
 function renderFleet() {
   const grid = $('grid');
-  // Keep what the operator typed in the add form across redraws.
-  const typed = $('name');
-  if (typed) headsetName = typed.value;
-  const focused = document.activeElement === typed;
   grid.replaceChildren();
   const on = fleet.filter(h => h.connected).length;
   $('count').textContent = fleet.length ? t('count', { on, all: fleet.length }) : t('countNone');
   $('pulse').className = 'pulse' + (on ? ' on' : '');
-  for (const h of fleet) {
-    const state = h.connected ? (h.viewing || 'closed') : 'offline';
-    const live = state === 'playing' || state === 'in_app';
-    const tile = el('div', 'tile' + (h.connected ? '' : ' off') + (live ? ' live' : '') + (state === 'left_app' ? ' alert' : ''));
+  const live = fleet.filter(h => ['playing', 'in_app'].includes(stateOf(h))).length;
+  const warn = fleet.filter(h => needs(h) > 0).length;
+  $('stat-live').hidden = !live; $('stat-live').textContent = t('statLive', { n: live });
+  $('stat-warn').hidden = !warn; $('stat-warn').textContent = t('statWarn', { n: warn });
+  if (!fleet.length) {
+    const e = el('div', 'addtile');
+    const b = el('button', 'btn primary', '＋ ' + t('addHeadset'));
+    b.onclick = () => $('openadd').click();
+    e.append(el('b', '', t('countNone')), el('p', '', t('addHeadsetHelp')), b);
+    grid.appendChild(e);
+  }
+  // Headsets that need the operator come first; the rest keep their order.
+  const order = fleet.map((h, i) => [h, i]).sort((a, b) => needs(b[0]) - needs(a[0]) || a[1] - b[1]).map(x => x[0]);
+  for (const h of order) {
+    const state = stateOf(h);
+    const isLive = state === 'playing' || state === 'in_app';
+    const tile = el('button', 'tile' + (h.connected ? '' : ' off') + (isLive ? ' live' : '') + (needs(h) >= 2 ? ' alert' : ''));
+    tile.setAttribute('aria-label', h.name + ' · ' + stateLabel(h));
+    tile.onclick = () => openHeadset(h.serial);
     const top = el('div', 'top');
-    let label = h.connected ? t('v_' + state) : t('offline');
-    if (h.position_sec >= 0 && ['playing', 'paused'].includes(state)) label += ' · ' + clock(h.position_sec);
     const badge = el('span', 'badge ' + state);
-    badge.append(el('i'), label);
-    const rm = el('button', 'x', '✕');
-    rm.title = t('remove'); rm.setAttribute('aria-label', t('remove') + ' ' + h.name);
-    rm.onclick = async () => {
-      if (!confirm(t('confirmRemove', { n: h.name }))) return;
-      try { await api('DELETE', '/api/headsets/' + encodeURIComponent(h.serial)); refresh(); } catch (e) { setMsg(e.message, 'err'); }
-    };
-    top.append(badge, rm);
+    badge.append(el('i'), stateLabel(h));
+    top.append(badge, el('span', 'more', '⋯'));
     const body = el('div', 'body');
     const meta = el('div', 'meta');
     if (h.connected && h.battery >= 0) {
@@ -576,28 +715,82 @@ function renderFleet() {
     meta.append(ip);
     body.append(el('div', 'name', h.name), meta);
     const r = results[h.name];
-    if (r && !(r.ok && live)) body.appendChild(el('div', 'res ' + (r.ok ? 'ok' : 'err'), srv(r.message)));
+    if (r && !r.ok) body.appendChild(el('div', 'res err', srv(r.message)));
+    else if (!h.connected) body.appendChild(el('div', 'help', t('offlineHelp')));
+    else if (h.battery >= 0 && h.battery < 20) body.appendChild(el('div', 'help', t('lowBattery')));
     tile.append(icon('headset', 'ph'), shotFor(h), top, body);
     grid.appendChild(tile);
   }
   for (const serial in shots) if (!fleet.some(h => h.serial === serial)) delete shots[serial];
-
-  const add = el('div', 'addtile');
-  const name = el('input'); name.type = 'text'; name.id = 'name'; name.maxLength = 40; name.placeholder = t('headsetName'); name.value = headsetName;
-  name.setAttribute('aria-label', t('headsetName'));
-  const btn = el('button', 'btn', t('addHeadsetBtn')); btn.id = 'add'; btn.disabled = busy;
-  btn.onclick = addHeadset;
-  name.onkeydown = e => { if (e.key === 'Enter') addHeadset(); };
-  add.append(el('b', '', '＋ ' + t('addHeadset')), el('p', '', t('addHeadsetHelp')), name, btn);
-  grid.appendChild(add);
-  if (focused) name.focus();
+  renderAlert(); renderNow();
+  if ($('dlg-headset').open) fillHeadset();
 }
+function renderAlert() {
+  failed = fleet.filter(h => results[h.name] && !results[h.name].ok);
+  $('alert').hidden = !failed.length || !lastAction;
+  $('alert-title').textContent = failed.length === 1 ? t('failedOne') : t('failedTitle', { n: failed.length });
+  $('alert-names').textContent = failed.map(h => h.name).join(' · ');
+}
+$('alert-x').onclick = () => { for (const h of failed) delete results[h.name]; renderFleet(); };
+$('retry').onclick = () => {
+  if (!lastAction || !failed.length) return;
+  act(lastAction.path, { ...lastAction.body, serials: failed.map(h => h.serial) }, lastAction.doing, lastAction.doneKey, true);
+};
+
+// one headset
+function fillHeadset() {
+  const h = fleet.find(h => h.serial === openSerial);
+  if (!h) return $('dlg-headset').close();
+  $('hs-name').textContent = h.name;
+  $('hs-state').textContent = stateLabel(h) + (h.connected && h.battery >= 0 ? ' · ' + t('battery') + ' ' + h.battery + '%' : '');
+  const src = shots[h.serial] && shots[h.serial].img.className !== 'none' ? shots[h.serial].img.src : '';
+  $('hs-img').className = 'preview' + (src ? '' : ' none');
+  if (src) $('hs-img').src = src;
+  const v = videos.find(v => v.id === (session.video_id || selVideo));
+  if (session.package) {
+    $('hs-play').textContent = t('launchHere', { n: session.name });
+    $('hs-stop').textContent = t('closeHere');
+    $('hs-restart').hidden = true;
+    $('hs-play').hidden = false;
+  } else {
+    $('hs-play').textContent = v ? t('playHere', { n: v.name }) : t('pickVideo');
+    $('hs-play').hidden = !v;
+    $('hs-stop').textContent = t('stopHere');
+    $('hs-restart').hidden = !v;
+  }
+}
+function openHeadset(serial) { openSerial = serial; fillHeadset(); $('dlg-headset').showModal(); }
+function one(path, body, doing, doneKey) { $('dlg-headset').close(); act(path, { ...body, serials: [openSerial] }, doing, doneKey, true); }
+$('hs-close').onclick = () => $('dlg-headset').close();
+$('hs-play').onclick = () => {
+  if (session.package) return one('/api/apps/launch', { package: session.package, minutes: 0 }, t('launching', { n: session.name }), 'd_launch');
+  const v = videos.find(v => v.id === (session.video_id || selVideo));
+  if (v) one('/api/play', { url: v.id }, t('sending', { n: v.name }), 'd_play');
+};
+$('hs-restart').onclick = () => {
+  const v = videos.find(v => v.id === (session.video_id || selVideo));
+  if (v) one('/api/restart', { url: v.id }, t('restarting'), 'd_restart');
+};
+$('hs-stop').onclick = () => session.package ? one('/api/apps/stop', {}, t('closing'), 'd_close') : one('/api/stop', {}, t('stopping'), 'd_stop');
+$('hs-remove').onclick = async () => {
+  const h = fleet.find(h => h.serial === openSerial);
+  $('dlg-headset').close();
+  if (!h || !await confirmBox(t('cfRemoveT'), h.name, t('cfRemoveY'))) return;
+  try { await api('DELETE', '/api/headsets/' + encodeURIComponent(h.serial)); refresh(); } catch (e) { setMsg(e.message, 'err'); }
+};
+
+// add a headset
+$('openadd').onclick = () => { $('dlg-add').showModal(); $('name').focus(); };
+$('add-close').onclick = () => $('dlg-add').close();
+$('name').onkeydown = e => { if (e.key === 'Enter') addHeadset(); };
+$('add').onclick = addHeadset;
 async function addHeadset() {
   if (busy) return;
   setBusy(true); setMsg(t('connecting'));
   try {
     const h = await api('POST', '/api/headsets', { name: $('name').value });
-    $('name').value = ''; headsetName = '';
+    $('name').value = '';
+    $('dlg-add').close();
     setMsg(t('headsetAdded', { n: h.name }), 'ok');
   } catch (e) { setMsg(e.message, 'err'); }
   setBusy(false);
@@ -612,23 +805,34 @@ async function refresh() {
 }
 
 // ---------- actions ----------
-async function act(path, body, doing, doneKey) {
+async function act(path, body, doing, doneKey, targeted) {
   if (busy) return;
   setBusy(true); setMsg(doing);
   try {
     const list = await api('POST', path, body);
-    for (const k in results) delete results[k];
+    if (!targeted) {
+      for (const k in results) delete results[k];
+      const { serials, ...rest } = body;
+      lastAction = { path, body: rest, doing, doneKey };
+    }
     for (const r of list) results[r.name] = r;
     const ok = list.filter(r => r.ok).length, d = t(doneKey);
     setMsg(ok === list.length ? t('doneAll', { d, ok }) : t('donePart', { d, ok, all: list.length }), ok === list.length ? 'ok' : 'err');
   } catch (e) { setMsg(e.message, 'err'); }
   setBusy(false);
-  refresh(); loadApps(false);
+  await Promise.all([refresh(), loadApps(false)]);
 }
 function chosenVideo() { const v = videos.find(v => v.id === selVideo); if (!v) setMsg(t('pickVideo'), 'err'); return v; }
 $('play').onclick = () => { const v = chosenVideo(); if (v) act('/api/play', { url: v.id }, t('sending', { n: v.name }), 'd_play'); };
-$('restart').onclick = () => { const v = chosenVideo(); if (v) act('/api/restart', { url: v.id }, t('restarting'), 'd_restart'); };
-$('stop').onclick = () => act('/api/stop', {}, t('stopping'), 'd_stop');
+$('restart').onclick = async () => {
+  const v = chosenVideo();
+  if (!v || (anyLive() && !await confirmBox(t('cfRestartT'), t('cfRestartB'), t('cfRestartY')))) return;
+  act('/api/restart', { url: v.id }, t('restarting'), 'd_restart');
+};
+$('stop').onclick = async () => {
+  if (anyLive() && !await confirmBox(t('cfStopT'), t('cfStopB'), t('cfStopY'))) return;
+  act('/api/stop', {}, t('stopping'), 'd_stop');
+};
 $('release').onclick = () => act('/api/release', {}, t('releasing'), 'd_release');
 $('launch').onclick = () => {
   const a = apps.find(a => a.package === selApp);
@@ -636,7 +840,10 @@ $('launch').onclick = () => {
   sessionTotal = 0;
   act('/api/apps/launch', { package: a.package, minutes }, t('launching', { n: a.name }), 'd_launch');
 };
-$('appstop').onclick = () => act('/api/apps/stop', {}, t('closing'), 'd_close');
+$('appstop').onclick = async () => {
+  if (session.package && !await confirmBox(t('cfCloseT'), t('cfCloseB'), t('cfCloseY'))) return;
+  act('/api/apps/stop', {}, t('closing'), 'd_close');
+};
 $('addvideo').onclick = async () => {
   if (busy) return;
   setBusy(true); setMsg(t('adding'));

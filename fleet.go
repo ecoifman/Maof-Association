@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +48,7 @@ type Fleet struct {
 	finished map[string]bool // ran to the end; screen turned off
 	session  *session        // app launched on the fleet, if any
 	minute   time.Duration   // length of a session minute; shortened in tests
+	video    string          // id of the video sent to the whole fleet, if any
 }
 
 func NewFleet(cfgPath string, cfg Config, r Runner) *Fleet {
@@ -121,8 +123,17 @@ func failure(out string, err error) string {
 
 // each runs the command list on every headset in parallel. A headset stops at
 // its first failing command; other headsets are unaffected.
-func (f *Fleet) each(ctx context.Context, commands []string, vars *strings.Replacer, okMsg string) []Result {
+func (f *Fleet) each(ctx context.Context, commands []string, vars *strings.Replacer, okMsg string, serials ...string) []Result {
 	c := f.snapshot()
+	if len(serials) > 0 {
+		var chosen []Headset
+		for _, h := range c.Headsets {
+			if slices.Contains(serials, h.Serial) {
+				chosen = append(chosen, h)
+			}
+		}
+		c.Headsets = chosen
+	}
 	res := make([]Result, len(c.Headsets))
 	var wg sync.WaitGroup
 	for i, h := range c.Headsets {
@@ -163,20 +174,37 @@ func (f *Fleet) runOn(ctx context.Context, c Config, h Headset, commands []strin
 	return Result{Name: h.Name, OK: true, Message: okMsg}
 }
 
-// forget clears what was learned about viewing since the last Play or Stop.
-func (f *Fleet) forget() {
+// forget clears what was learned about viewing since the last Play or Stop,
+// for the given headsets or for all of them.
+func (f *Fleet) forget(serials ...string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	clear(f.played)
-	clear(f.finished)
+	if len(serials) == 0 {
+		clear(f.played)
+		clear(f.finished)
+	}
+	for _, s := range serials {
+		delete(f.played, s)
+		delete(f.finished, s)
+	}
+}
+
+func (f *Fleet) setVideo(id string) {
+	f.mu.Lock()
+	f.video = id
+	f.mu.Unlock()
 }
 
 // Play opens the video on every headset. videoID must already be validated.
-func (f *Fleet) Play(ctx context.Context, videoID string) []Result {
+// With serials it acts on those headsets only.
+func (f *Fleet) Play(ctx context.Context, videoID string, serials ...string) []Result {
 	c := f.snapshot()
-	f.forget()
-	f.endSession()
-	return f.each(ctx, c.PlayCommands, f.playVars(c, videoID), "הסרטון נשלח")
+	f.forget(serials...)
+	if len(serials) == 0 {
+		f.endSession()
+		f.setVideo(videoID)
+	}
+	return f.each(ctx, c.PlayCommands, f.playVars(c, videoID), "הסרטון נשלח", serials...)
 }
 
 func (f *Fleet) playVars(c Config, videoID string) *strings.Replacer {
@@ -188,11 +216,14 @@ func (f *Fleet) playVars(c Config, videoID string) *strings.Replacer {
 }
 
 // Stop closes the player and turns the screen off on every headset.
-func (f *Fleet) Stop(ctx context.Context) []Result {
+func (f *Fleet) Stop(ctx context.Context, serials ...string) []Result {
 	c := f.snapshot()
-	f.forget()
-	f.endSession()
-	return f.each(ctx, c.StopCommands, strings.NewReplacer("{{PKG}}", c.Package), "נעצר")
+	f.forget(serials...)
+	if len(serials) == 0 {
+		f.endSession()
+		f.setVideo("")
+	}
+	return f.each(ctx, c.StopCommands, strings.NewReplacer("{{PKG}}", c.Package), "נעצר", serials...)
 }
 
 // Release hands the headsets back for ordinary use: screen on, and sleeping
@@ -200,6 +231,8 @@ func (f *Fleet) Stop(ctx context.Context) []Result {
 func (f *Fleet) Release(ctx context.Context) []Result {
 	c := f.snapshot()
 	f.forget()
+	f.endSession()
+	f.setVideo("")
 	return f.each(ctx, c.ReleaseCommands, strings.NewReplacer("{{PKG}}", c.Package), "חזרה למצב רגיל")
 }
 

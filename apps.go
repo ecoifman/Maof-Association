@@ -29,6 +29,8 @@ type Session struct {
 	Package      string `json:"package"`
 	Name         string `json:"name"`
 	RemainingSec int    `json:"remaining_sec"`
+	// VideoID is the video sent to the whole fleet, when no app is running.
+	VideoID string `json:"video_id"`
 }
 
 type session struct {
@@ -132,7 +134,8 @@ func appVars(pkg string) *strings.Replacer { return strings.NewReplacer("{{APP}}
 
 // LaunchApp opens a saved app on every headset. With minutes > 0 it is closed
 // again when the time is up. The boundary is left on: games need it.
-func (f *Fleet) LaunchApp(ctx context.Context, pkg string, minutes int) ([]Result, error) {
+// With serials it reopens the app on those headsets and leaves the clock alone.
+func (f *Fleet) LaunchApp(ctx context.Context, pkg string, minutes int, serials ...string) ([]Result, error) {
 	var app App
 	for _, a := range f.Apps() {
 		if a.Package == pkg {
@@ -143,8 +146,12 @@ func (f *Fleet) LaunchApp(ctx context.Context, pkg string, minutes int) ([]Resul
 		return nil, errors.New("האפליקציה לא ברשימה. הוסף אותה קודם")
 	}
 	c := f.snapshot()
+	if len(serials) > 0 {
+		return f.each(ctx, c.LaunchCommands, appVars(pkg), "האפליקציה הופעלה", serials...), nil
+	}
 	f.forget()
 	f.endSession()
+	f.setVideo("")
 	res := f.each(ctx, c.LaunchCommands, appVars(pkg), "האפליקציה הופעלה")
 
 	s := &session{app: app}
@@ -181,13 +188,21 @@ func (f *Fleet) endSession() (App, bool) {
 	return s.app, true
 }
 
-// StopApp closes the launched app on every headset.
-func (f *Fleet) StopApp(ctx context.Context) []Result {
+// StopApp closes the launched app on every headset and ends the session.
+// With serials it closes it on those headsets only; the session goes on.
+func (f *Fleet) StopApp(ctx context.Context, serials ...string) []Result {
+	c := f.snapshot()
+	if len(serials) > 0 {
+		pkg := f.Session().Package
+		if pkg == "" {
+			return []Result{}
+		}
+		return f.each(ctx, c.AppStopCommands, appVars(pkg), "האפליקציה נסגרה", serials...)
+	}
 	app, ok := f.endSession()
 	if !ok {
 		return []Result{}
 	}
-	c := f.snapshot()
 	return f.each(ctx, c.AppStopCommands, appVars(app.Package), "האפליקציה נסגרה")
 }
 
@@ -196,7 +211,7 @@ func (f *Fleet) Session() Session {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.session == nil {
-		return Session{RemainingSec: -1}
+		return Session{RemainingSec: -1, VideoID: f.video}
 	}
 	s := Session{Package: f.session.app.Package, Name: f.session.app.Name, RemainingSec: -1}
 	if !f.session.ends.IsZero() {

@@ -120,9 +120,21 @@ func (s *server) screen(w http.ResponseWriter, r *http.Request) {
 	w.Write(img)
 }
 
-func (s *server) start(w http.ResponseWriter, r *http.Request, action func(context.Context, string) []Result) {
+// cleanSerials drops anything that is not a registered-looking serial.
+func cleanSerials(in []string) []string {
+	var out []string
+	for _, s := range in {
+		if s != "" && len(s) <= 64 {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (s *server) start(w http.ResponseWriter, r *http.Request, action func(context.Context, string, ...string) []Result) {
 	var body struct {
-		URL string `json:"url"`
+		URL     string   `json:"url"`
+		Serials []string `json:"serials"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "בקשה לא תקינה")
@@ -139,13 +151,17 @@ func (s *server) start(w http.ResponseWriter, r *http.Request, action func(conte
 	}
 	s.op.Lock()
 	defer s.op.Unlock()
-	writeJSON(w, http.StatusOK, action(r.Context(), id))
+	writeJSON(w, http.StatusOK, action(r.Context(), id, cleanSerials(body.Serials)...))
 }
 
 func (s *server) stop(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Serials []string `json:"serials"`
+	}
+	json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
 	s.op.Lock()
 	defer s.op.Unlock()
-	writeJSON(w, http.StatusOK, s.f.Stop(r.Context()))
+	writeJSON(w, http.StatusOK, s.f.Stop(r.Context(), cleanSerials(body.Serials)...))
 }
 
 func (s *server) add(w http.ResponseWriter, r *http.Request) {
@@ -261,8 +277,9 @@ func (s *server) removeApp(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) launchApp(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Package string `json:"package"`
-		Minutes int    `json:"minutes"`
+		Package string   `json:"package"`
+		Minutes int      `json:"minutes"`
+		Serials []string `json:"serials"`
 	}
 	json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
 	if body.Minutes < 0 || body.Minutes > 600 {
@@ -275,7 +292,7 @@ func (s *server) launchApp(w http.ResponseWriter, r *http.Request) {
 	}
 	s.op.Lock()
 	defer s.op.Unlock()
-	res, err := s.f.LaunchApp(r.Context(), body.Package, body.Minutes)
+	res, err := s.f.LaunchApp(r.Context(), body.Package, body.Minutes, cleanSerials(body.Serials)...)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
@@ -284,9 +301,13 @@ func (s *server) launchApp(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) stopApp(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Serials []string `json:"serials"`
+	}
+	json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
 	s.op.Lock()
 	defer s.op.Unlock()
-	writeJSON(w, http.StatusOK, s.f.StopApp(r.Context()))
+	writeJSON(w, http.StatusOK, s.f.StopApp(r.Context(), cleanSerials(body.Serials)...))
 }
 
 // titleLookup asks YouTube for a video's title; empty when it cannot.
