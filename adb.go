@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Runner runs one adb invocation and returns its combined output.
@@ -21,6 +22,9 @@ type ExecRunner struct{ Path string }
 func (e ExecRunner) Run(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, e.Path, args...)
 	hideWindow(cmd)
+	// Without this, a child that inherited the output pipe (the adb server
+	// daemon does) keeps a timed-out call from ever returning.
+	cmd.WaitDelay = 500 * time.Millisecond
 	out, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
 		return string(out), ctx.Err()

@@ -140,9 +140,13 @@ function render(list) {
   }
 }
 
+let refreshing = false;
 async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
   try { render(await api('GET', '/api/status')); }
   catch (e) { setMsg(e.message, 'err'); }
+  refreshing = false;
 }
 
 async function act(path, body, doing, done) {

@@ -158,7 +158,8 @@ func (f *Fleet) Status(ctx context.Context) []Status {
 			s := Status{Name: h.Name, Serial: h.Serial, IP: h.IP, Battery: -1}
 			s.Connected = online[target(h)]
 			if !s.Connected {
-				out, err := f.run(ctx, c.TimeoutSec, "connect", target(h))
+				// Short timeout: this runs on every refresh of the page.
+				out, err := f.run(ctx, min(c.TimeoutSec, 3), "connect", target(h))
 				s.Connected = err == nil && strings.Contains(out, "connected to") && !strings.Contains(out, "failed")
 			}
 			if s.Connected {
@@ -206,6 +207,12 @@ func (f *Fleet) AddUSB(ctx context.Context, name string) (Headset, error) {
 		return Headset{}, errors.New("מחוברות כמה משקפות בכבל. השאר רק אחת מחוברת ונסה שוב")
 	}
 	serial := ready[0].Serial
+	name = strings.TrimSpace(name)
+	for _, h := range c.Headsets {
+		if name != "" && h.Name == name && h.Serial != serial {
+			return Headset{}, fmt.Errorf("כבר יש משקפת בשם \"%s\". בחר שם אחר", name)
+		}
+	}
 
 	out, err = f.run(ctx, c.TimeoutSec, "-s", serial, "shell", "ip -f inet addr show wlan0")
 	if err != nil {
@@ -236,7 +243,6 @@ func (f *Fleet) AddUSB(ctx context.Context, name string) (Headset, error) {
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	name = strings.TrimSpace(name)
 	for i := range f.cfg.Headsets {
 		if f.cfg.Headsets[i].Serial == serial {
 			f.cfg.Headsets[i].IP = ip
@@ -246,8 +252,14 @@ func (f *Fleet) AddUSB(ctx context.Context, name string) (Headset, error) {
 			return f.cfg.Headsets[i], f.cfg.Save(f.cfgPath)
 		}
 	}
-	if name == "" {
-		name = fmt.Sprintf("משקפת %d", len(f.cfg.Headsets)+1)
+	used := map[string]bool{}
+	for _, x := range f.cfg.Headsets {
+		used[x.Name] = true
+	}
+	for n := 1; name == ""; n++ {
+		if cand := fmt.Sprintf("משקפת %d", n); !used[cand] {
+			name = cand
+		}
 	}
 	h.Name = name
 	f.cfg.Headsets = append(f.cfg.Headsets, h)

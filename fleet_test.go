@@ -215,7 +215,7 @@ func TestAddUSBNewHeadsetSavedWithDefaultName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.Name != "משקפת 2" || h.Serial != "S1" || h.IP != "10.0.0.7" {
+	if h.Name != "משקפת 1" || h.Serial != "S1" || h.IP != "10.0.0.7" {
 		t.Errorf("headset: %+v", h)
 	}
 	if !r.has("-s S1 tcpip 5555") || !r.has("connect 10.0.0.7:5555") {
@@ -301,5 +301,51 @@ func TestStatusReconnectsAndReportsBattery(t *testing.T) {
 	}
 	if r.has("connect 10.0.0.1:5555") {
 		t.Error("reconnected A needlessly")
+	}
+}
+
+func TestAddUSBDefaultNameSkipsNamesInUse(t *testing.T) {
+	r := &fakeRunner{handler: usbHandler("S9\tdevice\n", "    inet 10.0.0.7/24 wlan0")}
+	f, _ := newTestFleet(t, r, Headset{Name: "משקפת 1", Serial: "X1", IP: "10.0.0.1"}, Headset{Name: "משקפת 3", Serial: "X3", IP: "10.0.0.3"})
+	h, err := f.AddUSB(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.Name != "משקפת 2" {
+		t.Errorf("name %q, want the first free default", h.Name)
+	}
+}
+
+func TestAddUSBRejectsNameUsedByAnotherHeadset(t *testing.T) {
+	r := &fakeRunner{handler: usbHandler("S9\tdevice\n", "    inet 10.0.0.7/24 wlan0")}
+	f, p := newTestFleet(t, r, hA)
+	if _, err := f.AddUSB(context.Background(), " A "); err == nil || !strings.Contains(err.Error(), "שם") {
+		t.Errorf("got %v", err)
+	}
+	if c, _ := LoadConfig(p); len(c.Headsets) > 1 {
+		t.Errorf("saved despite duplicate name: %+v", c.Headsets)
+	}
+	if r.has("tcpip") {
+		t.Error("headset was switched to network mode before the name was checked")
+	}
+}
+
+func TestStatusUsesShortTimeoutForUnreachableHeadset(t *testing.T) {
+	r := &fakeRunner{handler: func(ctx context.Context, j string) (string, error) {
+		if strings.HasPrefix(j, "connect ") {
+			<-ctx.Done()
+			return "", ctx.Err()
+		}
+		return "", nil
+	}}
+	f, _ := newTestFleet(t, r, hA)
+	f.cfg.TimeoutSec = 30
+	start := time.Now()
+	st := f.Status(context.Background())
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("status took %v", d)
+	}
+	if st[0].Connected {
+		t.Error("should be disconnected")
 	}
 }
