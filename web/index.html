@@ -4,179 +4,518 @@
 <meta charset="utf-8">
 <meta name="app" content="vr-control">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>שליטה במשקפות VR</title>
+<title>VR Control</title>
 <style>
   :root {
-    --bg: #0f1420; --panel: #182033; --line: #2a3550; --text: #e8ecf5; --muted: #93a0bd;
-    --go: #2fbf71; --go-ink: #04200f; --stop: #e5534b; --warn: #f0b849; --accent: #6ea8fe;
+    --bg: #070a14; --ink: #eef1fb; --muted: #8e98b8; --faint: #5d6788;
+    --glass: rgba(255,255,255,.045); --glass-2: rgba(255,255,255,.075); --line: rgba(255,255,255,.09);
+    --violet: #8b6cff; --cyan: #2ad4f0; --go: #34d399; --stop: #fb7185; --warn: #fbbf24;
+    --grad: linear-gradient(135deg, #8b6cff 0%, #5b8cff 50%, #2ad4f0 100%);
+    --r: 18px;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-    font: 16px/1.5 "Segoe UI", "Arial Hebrew", Arial, sans-serif; }
-  main { max-width: 980px; margin: 0 auto; padding: 28px 20px 60px; }
-  h1 { font-size: 22px; margin: 0 0 20px; font-weight: 600; }
-  h2 { font-size: 15px; margin: 0; font-weight: 600; color: var(--muted); }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
-  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
-  input[type=text] { width: 100%; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--line);
-    background: #0c111c; color: var(--text); font: inherit; }
-  input[type=text]:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  #url { direction: ltr; text-align: left; }
-  .actions { display: flex; gap: 12px; margin-top: 14px; }
-  button { font: inherit; border: 0; border-radius: 8px; cursor: pointer; padding: 10px 16px;
-    background: #26314b; color: var(--text); }
-  button:hover:not(:disabled) { filter: brightness(1.12); }
-  button:disabled { opacity: .5; cursor: default; }
-  .big { font-size: 20px; font-weight: 700; padding: 16px 0; flex: 1; }
-  #play { background: var(--go); color: var(--go-ink); flex: 2; }
-  #stop { background: var(--stop); color: #fff; }
-  #restart { background: #3b4a70; color: #fff; }
-  .shot { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 8px;
-    background: #0c111c; margin-top: 10px; }
-  .shot.none { visibility: hidden; height: 0; aspect-ratio: auto; margin: 0; }
-  .view { font-size: 14px; margin-top: 8px; font-weight: 600; }
-  .view.playing { color: #7fe0a8; } .view.paused, .view.buffering, .view.open { color: var(--warn); }
-  .view.stopped, .view.closed { color: var(--muted); }
-  .toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin: 0; cursor: pointer; }
-  .tools { display: flex; align-items: center; gap: 14px; }
-  #msg { min-height: 24px; margin-top: 12px; font-size: 14px; }
-  #msg.err { color: #ff9a94; } #msg.ok { color: #7fe0a8; }
-  .head { display: flex; align-items: center; justify-content: space-between; margin: 28px 0 12px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; position: relative; }
-  .card .name { font-weight: 600; display: flex; align-items: center; gap: 8px; }
-  .dot { width: 10px; height: 10px; border-radius: 50%; background: #5b6785; flex: none; }
-  .card.on .dot { background: var(--go); }
-  .card .meta { color: var(--muted); font-size: 13px; margin-top: 4px; }
-  .card .ip { direction: ltr; unicode-bidi: embed; }
-  .card .res { font-size: 13px; margin-top: 8px; min-height: 20px; }
-  .card .res.err { color: #ff9a94; } .card .res.ok { color: #7fe0a8; }
-  .card .rm { position: absolute; top: 8px; left: 8px; padding: 2px 8px; font-size: 13px; background: transparent; color: var(--muted); }
-  .empty { color: var(--muted); padding: 22px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; }
-  .add { display: flex; gap: 10px; margin-top: 14px; align-items: end; }
-  .add > div { flex: 1; }
-  .list { display: grid; gap: 8px; margin-top: 12px; }
-  .item { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 8px;
-    border: 1px solid var(--line); background: #0c111c; cursor: pointer; text-align: right; width: 100%; }
-  .item .mark { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--muted); flex: none; }
-  .item.sel { border-color: var(--go); background: #10261c; }
-  .item.sel .mark { border-color: var(--go); background: var(--go); }
-  .item .title { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .item .rmv { padding: 2px 8px; font-size: 13px; background: transparent; color: var(--muted); }
-  select { width: 100%; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--line);
-    background: #0c111c; color: var(--text); font: inherit; direction: ltr; }
-  .mins { width: 150px; flex: none; }
-  #launch { background: var(--go); color: var(--go-ink); flex: 2; }
-  #appstop { background: var(--stop); color: #fff; }
-  .view.in_app { color: #7fe0a8; } .view.left_app { color: #ff9a94; }
-  .view.finished { color: var(--accent); }
-  .hint { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  html { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; color: var(--ink); background: var(--bg);
+    font: 15px/1.5 "Segoe UI Variable Text", "Segoe UI", "Arial Hebrew", Arial, sans-serif; }
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(900px 520px at 85% -10%, rgba(139,108,255,.30), transparent 60%),
+      radial-gradient(760px 480px at 5% 12%, rgba(42,212,240,.18), transparent 60%),
+      radial-gradient(900px 600px at 50% 115%, rgba(91,140,255,.16), transparent 60%); }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 22px 24px 120px; }
+
+  /* top bar */
+  header { display: flex; align-items: center; gap: 16px; margin-bottom: 26px; }
+  .logo { width: 44px; height: 44px; border-radius: 14px; background: var(--grad); display: grid; place-items: center;
+    box-shadow: 0 8px 30px rgba(139,108,255,.45); flex: none; }
+  .logo svg { width: 26px; height: 26px; }
+  .brand b { display: block; font-size: 19px; letter-spacing: .2px; font-weight: 700; }
+  .brand span { color: var(--muted); font-size: 13px; }
+  .spacer { flex: 1; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
+    background: var(--glass); border: 1px solid var(--line); font-size: 13px; color: var(--muted); white-space: nowrap; }
+  .pill b { color: var(--ink); font-weight: 600; }
+  .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .pulse.on { background: var(--go); box-shadow: 0 0 0 0 rgba(52,211,153,.6); animation: pulse 2s infinite; }
+  @keyframes pulse { to { box-shadow: 0 0 0 9px rgba(52,211,153,0); } }
+  .ghost { padding: 8px 14px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); font-size: 13px; }
+  .ghost:hover:not(:disabled) { background: var(--glass-2); }
+  .lang { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); }
+  .lang button { padding: 5px 12px; border-radius: 999px; font-size: 13px; color: var(--muted); }
+  .lang button[aria-pressed=true] { background: var(--grad); color: #0a0d1a; font-weight: 700; }
+
+  /* layout */
+  .cols { display: grid; grid-template-columns: minmax(340px, 440px) 1fr; gap: 22px; align-items: start; }
+  @media (max-width: 940px) { .cols { grid-template-columns: 1fr; } }
+  .panel { background: var(--glass); border: 1px solid var(--line); border-radius: var(--r); padding: 18px;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+  h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: .6px; text-transform: uppercase; }
+
+  /* content chooser */
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 5px; border-radius: 14px; background: rgba(0,0,0,.28);
+    border: 1px solid var(--line); margin-bottom: 14px; }
+  .tabs button { padding: 10px; border-radius: 10px; color: var(--muted); font-weight: 600; display: flex; gap: 8px; justify-content: center; align-items: center; }
+  .tabs button[aria-selected=true] { background: var(--glass-2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+  .tabs svg { width: 18px; height: 18px; }
+  .list { display: grid; gap: 8px; max-height: 340px; overflow: auto; padding: 2px; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; cursor: pointer;
+    background: rgba(0,0,0,.22); border: 1px solid var(--line); transition: transform .12s, border-color .12s, background .12s; }
+  .item:hover { transform: translateY(-1px); border-color: rgba(255,255,255,.2); }
+  .item .ico { width: 38px; height: 38px; border-radius: 11px; background: var(--glass-2); display: grid; place-items: center; flex: none; }
+  .item .ico svg { width: 18px; height: 18px; opacity: .85; }
+  .item .title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item .sub { display: block; font-weight: 400; font-size: 12px; color: var(--faint); direction: ltr; text-align: start; overflow: hidden; text-overflow: ellipsis; }
+  .item.sel { background: linear-gradient(135deg, rgba(139,108,255,.22), rgba(42,212,240,.14)); border-color: rgba(139,108,255,.7); }
+  .item.sel .ico { background: var(--grad); }
+  .item.sel .ico svg { opacity: 1; stroke: #0a0d1a; }
+  .x { width: 28px; height: 28px; border-radius: 8px; color: var(--faint); flex: none; }
+  .x:hover { background: var(--glass-2); color: var(--ink); }
+  .empty { padding: 26px 16px; text-align: center; color: var(--muted); border: 1px dashed var(--line); border-radius: 14px; }
+  .adder { margin-top: 12px; }
+  .toggle { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
+    border: 1px dashed rgba(255,255,255,.22); color: var(--muted); font-size: 14px; }
+  .toggle:hover { color: var(--ink); border-color: var(--violet); }
+  .toggle[aria-expanded=true] { border-style: solid; color: var(--ink); }
+  .form[hidden] { display: none; }
+  .form { display: grid; gap: 10px; margin-top: 12px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+  input[type=text], select { width: 100%; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0,0,0,.35); }
+  input[type=text]::placeholder { color: var(--faint); }
+  .ltr { direction: ltr; text-align: left; }
+  .btn { padding: 11px 16px; border-radius: 12px; background: var(--glass-2); border: 1px solid var(--line); font-weight: 600; }
+  .btn:hover:not(:disabled) { background: rgba(255,255,255,.12); }
+
+  /* action dock */
+  .dock { margin-top: 16px; padding: 14px; border-radius: 16px; background: rgba(0,0,0,.3); border: 1px solid var(--line); }
+  .now { font-size: 13px; color: var(--muted); margin-bottom: 10px; min-height: 20px; display: flex; gap: 8px; align-items: center; }
+  .now b { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .go { width: 100%; padding: 18px; border-radius: 14px; background: var(--grad); color: #070a14; font-size: 19px; font-weight: 800;
+    display: flex; gap: 10px; justify-content: center; align-items: center; box-shadow: 0 12px 34px rgba(91,140,255,.4);
+    transition: transform .12s, box-shadow .12s; }
+  .go:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 16px 44px rgba(91,140,255,.55); }
+  .go:active:not(:disabled) { transform: translateY(0); }
+  .go svg { width: 22px; height: 22px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .row.one { grid-template-columns: 1fr; }
+  .sec { padding: 12px; border-radius: 12px; font-weight: 700; background: var(--glass-2); border: 1px solid var(--line); }
+  .sec:hover:not(:disabled) { background: rgba(255,255,255,.12); }
+  .sec.stop { background: rgba(251,113,133,.14); border-color: rgba(251,113,133,.45); color: #ffc2cc; }
+  .sec.stop:hover:not(:disabled) { background: rgba(251,113,133,.24); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; align-items: center; }
+  .chips span { font-size: 12px; color: var(--muted); margin-inline-end: 4px; }
+  .chip { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--glass); font-size: 13px; color: var(--muted); }
+  .chip[aria-pressed=true] { background: var(--ink); color: #070a14; font-weight: 700; border-color: transparent; }
+  .timer { height: 6px; border-radius: 6px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 12px; display: none; }
+  .timer i { display: block; height: 100%; background: var(--grad); width: 0; transition: width 1s linear; }
+  .hint { color: var(--faint); font-size: 12px; margin-top: 10px; }
+
+  /* fleet */
+  .fleethead { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+  .switch { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); cursor: pointer; margin: 0; }
+  .switch input { appearance: none; width: 36px; height: 20px; border-radius: 20px; background: rgba(255,255,255,.14); position: relative; cursor: pointer; margin: 0; }
+  .switch input::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: inset-inline-start .15s; }
+  .switch input:checked { background: var(--violet); }
+  .switch input:checked::after { inset-inline-start: 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+  .tile { position: relative; border-radius: var(--r); overflow: hidden; background: #0c1020; border: 1px solid var(--line);
+    aspect-ratio: 4 / 3.4; display: flex; flex-direction: column; justify-content: flex-end; isolation: isolate; transition: transform .15s, border-color .15s; }
+  .tile:hover { transform: translateY(-3px); border-color: rgba(255,255,255,.22); }
+  .tile.off { opacity: .6; }
+  .tile.live { border-color: rgba(52,211,153,.55); box-shadow: 0 0 0 1px rgba(52,211,153,.25), 0 14px 40px rgba(52,211,153,.12); }
+  .tile.alert { border-color: rgba(251,113,133,.6); }
+  .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+  .tile img.none { display: none; }
+  .tile .ph { position: absolute; inset: 0; z-index: -3; display: grid; place-items: center;
+    background: radial-gradient(circle at 50% 38%, rgba(139,108,255,.22), transparent 60%); }
+  .tile .ph svg { width: 76px; height: 76px; opacity: .28; margin-bottom: 44px; }
+  .tile::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(7,10,20,.1) 30%, rgba(7,10,20,.94) 82%); }
+  .tile .top { position: absolute; top: 10px; inset-inline: 10px; display: flex; justify-content: space-between; align-items: center; }
+  .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: rgba(7,10,20,.72); border: 1px solid var(--line);
+    backdrop-filter: blur(8px); display: inline-flex; gap: 6px; align-items: center; }
+  .badge.playing, .badge.in_app { color: var(--go); border-color: rgba(52,211,153,.5); }
+  .badge.paused, .badge.buffering, .badge.open { color: var(--warn); }
+  .badge.left_app { color: var(--stop); border-color: rgba(251,113,133,.5); }
+  .badge.finished { color: var(--cyan); }
+  .badge.stopped, .badge.closed, .badge.offline { color: var(--muted); }
+  .badge i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .tile .x { background: rgba(7,10,20,.6); opacity: 0; transition: opacity .12s; }
+  .tile:hover .x, .tile .x:focus-visible { opacity: 1; }
+  .tile .body { padding: 12px 14px 13px; }
+  .tile .name { font-weight: 700; font-size: 16px; }
+  .tile .meta { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .bat { width: 26px; height: 11px; border-radius: 3px; border: 1px solid currentColor; padding: 1px; position: relative; flex: none; }
+  .bat::after { content: ""; position: absolute; inset-inline-end: -4px; top: 2px; width: 2px; height: 5px; background: currentColor; border-radius: 1px; }
+  .bat i { display: block; height: 100%; border-radius: 1px; background: var(--go); }
+  .bat.low i { background: var(--stop); } .bat.mid i { background: var(--warn); }
+  .tile .res { font-size: 12px; margin-top: 5px; min-height: 0; }
+  .tile .res.ok { color: var(--go); } .tile .res.err { color: #ffb1bd; }
+  .addtile { border-radius: var(--r); border: 1.5px dashed rgba(255,255,255,.2); padding: 16px; display: flex; flex-direction: column; gap: 10px; justify-content: center; min-height: 190px; }
+  .addtile b { font-size: 15px; }
+  .addtile p { margin: 0; font-size: 12px; color: var(--muted); }
+
+  /* toast */
+  #msg { position: fixed; bottom: 26px; left: 50%; transform: translate(-50%, 20px); padding: 12px 20px; border-radius: 14px; max-width: min(720px, 92vw);
+    background: rgba(18,22,40,.94); border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(0,0,0,.5); opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s; font-weight: 600; text-align: center; z-index: 5; }
+  #msg.show { opacity: 1; transform: translate(-50%, 0); }
+  #msg.ok { border-color: rgba(52,211,153,.55); color: #a7f3d0; }
+  #msg.err { border-color: rgba(251,113,133,.6); color: #ffc2cc; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
-<main>
-  <h1>שליטה במשקפות VR</h1>
+<div class="wrap">
+  <header>
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#070a14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-2.5l-2-2.5h-3L8.5 18H6a3 3 0 0 1-3-3z"/><circle cx="8" cy="12" r="1.6"/><circle cx="16" cy="12" r="1.6"/></svg>
+    </div>
+    <div class="brand"><b>VR Control</b><span data-i18n="tagline"></span></div>
+    <div class="spacer"></div>
+    <div class="pill"><span id="pulse" class="pulse"></span><span id="count"></span></div>
+    <button id="release" class="ghost" data-i18n="normalMode" data-i18n-title="normalModeTip"></button>
+    <div class="lang" role="group" aria-label="Language">
+      <button id="lang-he" aria-pressed="true">עברית</button>
+      <button id="lang-en" aria-pressed="false">English</button>
+    </div>
+  </header>
 
-  <section class="panel">
-    <h2>רשימת סרטונים</h2>
-    <div id="list" class="list"></div>
-    <div class="actions">
-      <button id="play" class="big">הפעל בכל המשקפות</button>
-      <button id="restart" class="big">התחל מהתחלה</button>
-      <button id="stop" class="big">עצור</button>
-    </div>
-    <div id="msg" role="status" aria-live="polite"></div>
-    <div class="add">
-      <div style="flex:2">
-        <label for="url">קישור לסרטון YouTube</label>
-        <input id="url" type="text" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false">
+  <div class="cols">
+    <section class="panel">
+      <div class="tabs" role="tablist">
+        <button id="tab-video" role="tab" aria-selected="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/></svg>
+          <span data-i18n="tabVideos"></span>
+        </button>
+        <button id="tab-app" role="tab" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+          <span data-i18n="tabApps"></span>
+        </button>
       </div>
-      <div>
-        <label for="vname">שם (לא חובה)</label>
-        <input id="vname" type="text" maxlength="80" placeholder="יילקח מיוטיוב">
-      </div>
-      <button id="addvideo">הוסף לרשימה</button>
-    </div>
-    <div class="hint">"עצור" סוגר את הסרטון ומחשיך את המסכים. כשסרטון נגמר המסך מחשיך לבד.</div>
-  </section>
 
-  <section class="panel" style="margin-top:28px">
-    <h2>אפליקציות ומשחקים</h2>
-    <div id="applist" class="list"></div>
-    <div class="actions">
-      <button id="launch" class="big">הפעל אצל כולם</button>
-      <button id="appstop" class="big">סגור אצל כולם</button>
-      <div class="mins">
-        <label for="minutes">דקות (לא חובה)</label>
-        <input id="minutes" type="text" inputmode="numeric" maxlength="3" placeholder="ללא הגבלה">
+      <div id="pane-video">
+        <div id="list" class="list"></div>
+        <div id="addvideo-box" class="adder">
+          <button class="toggle" aria-expanded="false">＋ <span data-i18n="addVideo"></span></button>
+          <div class="form" hidden>
+            <div><label for="url" data-i18n="ytLink"></label>
+              <input id="url" class="ltr" type="text" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" spellcheck="false"></div>
+            <div><label for="vname" data-i18n="nameOptional"></label>
+              <input id="vname" type="text" maxlength="80" data-i18n-ph="nameFromYT"></div>
+            <button id="addvideo" class="btn" data-i18n="addToList"></button>
+          </div>
+        </div>
+        <div class="dock">
+          <div class="now"><span data-i18n="selected"></span> <b id="now-video">—</b></div>
+          <button id="play" class="go">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span data-i18n="playAll"></span>
+          </button>
+          <div class="row">
+            <button id="restart" class="sec" data-i18n="restart"></button>
+            <button id="stop" class="sec stop" data-i18n="stop"></button>
+          </div>
+          <div class="hint" data-i18n="videoHint"></div>
+        </div>
       </div>
-    </div>
-    <div id="sessionline" class="hint"></div>
-    <div class="add">
-      <div style="flex:2">
-        <label for="pkg">אפליקציה שמותקנת במשקפות</label>
-        <select id="pkg"></select>
-      </div>
-      <div>
-        <label for="aname">שם להצגה</label>
-        <input id="aname" type="text" maxlength="80" placeholder="למשל: Beat Saber">
-      </div>
-      <button id="addapp">הוסף לרשימה</button>
-    </div>
-    <div class="hint">האפליקציה נפתחת בכל המשקפות. בתוך המשחק עצמו (למשל כניסה לחדר משותף) המשתתפים פועלים בעצמם. גבול המשחק נשאר פעיל.</div>
-  </section>
 
-  <div class="head">
-    <h2 id="count">משקפות</h2>
-    <div class="tools">
-      <label class="toggle"><input id="shots" type="checkbox" checked> הצג מה רואים במשקפות</label>
-      <button id="release" title="מדליק את המסכים ומחזיר את המשקפות לשימוש רגיל">מצב רגיל</button>
-      <button id="refresh">רענן</button>
-    </div>
+      <div id="pane-app" hidden>
+        <div id="applist" class="list"></div>
+        <div id="addapp-box" class="adder">
+          <button class="toggle" aria-expanded="false">＋ <span data-i18n="addApp"></span></button>
+          <div class="form" hidden>
+            <div><label for="pkg" data-i18n="installedApp"></label><select id="pkg" class="ltr"></select></div>
+            <div><label for="aname" data-i18n="displayName"></label>
+              <input id="aname" type="text" maxlength="80" placeholder="Beat Saber"></div>
+            <button id="addapp" class="btn" data-i18n="addToList"></button>
+          </div>
+        </div>
+        <div class="dock">
+          <div class="now"><span id="now-app-label"></span> <b id="now-app">—</b></div>
+          <div class="chips" id="minutes" role="group">
+            <span data-i18n="duration"></span>
+            <button class="chip" data-min="0" aria-pressed="true">∞</button>
+            <button class="chip" data-min="10" aria-pressed="false">10</button>
+            <button class="chip" data-min="15" aria-pressed="false">15</button>
+            <button class="chip" data-min="20" aria-pressed="false">20</button>
+            <button class="chip" data-min="30" aria-pressed="false">30</button>
+            <button class="chip" data-min="45" aria-pressed="false">45</button>
+          </div>
+          <button id="launch" class="go">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg><span data-i18n="launchAll"></span>
+          </button>
+          <div class="row one"><button id="appstop" class="sec stop" data-i18n="closeAll"></button></div>
+          <div class="timer" id="timer"><i></i></div>
+          <div class="hint" data-i18n="appHint"></div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="fleethead">
+        <h2 data-i18n="headsets"></h2>
+        <div class="spacer"></div>
+        <label class="switch"><input id="shots" type="checkbox" checked><span data-i18n="liveView"></span></label>
+        <button id="refresh" class="ghost" data-i18n="refresh"></button>
+      </div>
+      <div id="grid" class="grid"></div>
+    </section>
   </div>
-  <div id="grid" class="grid"></div>
+</div>
+<div id="msg" role="status" aria-live="polite"></div>
 
-  <section class="panel" style="margin-top:28px">
-    <h2>הוספת משקפת</h2>
-    <div class="add">
-      <div>
-        <label for="name">שם (לא חובה)</label>
-        <input id="name" type="text" maxlength="40" placeholder="למשל: משקפת 1">
-      </div>
-      <button id="add">הוסף משקפת מחוברת בכבל</button>
-    </div>
-    <div class="hint">חבר משקפת אחת בכבל USB, לחץ על הכפתור, וחכה לאישור לפני שתנתק. אם משקפת כובתה לגמרי, חבר אותה שוב ולחץ כאן שוב.</div>
-  </section>
-</main>
 <script>
 const $ = id => document.getElementById(id);
-const results = {};   // name -> {ok, message}
+
+// ---------- language ----------
+const I18N = {
+  he: {
+    tagline: 'שליטה בכל המשקפות ממקום אחד', normalMode: 'מצב רגיל', normalModeTip: 'מדליק את המסכים ומחזיר את המשקפות לשימוש רגיל',
+    tabVideos: 'סרטונים', tabApps: 'אפליקציות ומשחקים', addVideo: 'הוסף סרטון', addApp: 'הוסף אפליקציה',
+    ytLink: 'קישור לסרטון YouTube', nameOptional: 'שם (לא חובה)', nameFromYT: 'יילקח מיוטיוב', addToList: 'הוסף לרשימה',
+    selected: 'נבחר:', playAll: 'הפעל בכל המשקפות', restart: 'התחל מהתחלה', stop: 'עצור והחשך',
+    videoHint: 'בסוף סרטון המסך מחשיך לבד.', installedApp: 'אפליקציה שמותקנת במשקפות', displayName: 'שם להצגה',
+    duration: 'דקות:', launchAll: 'הפעל אצל כולם', closeAll: 'סגור אצל כולם',
+    appHint: 'האפליקציה נפתחת בכל המשקפות. בתוך המשחק המשתתפים פועלים בעצמם. גבול המשחק נשאר פעיל.',
+    headsets: 'משקפות', liveView: 'תצוגה חיה', refresh: 'רענן',
+    countNone: 'אין משקפות', count: '{on} מתוך {all} מחוברות',
+    emptyVideos: 'הרשימה ריקה. הוסף סרטון ראשון למטה.', emptyApps: 'עדיין אין אפליקציות. הוסף אחת למטה.',
+    noMoreApps: 'לא נמצאו אפליקציות נוספות במשקפות המחוברות', onHeadsets: '{n} משקפות',
+    runningNow: 'פועל עכשיו:', closesIn: 'נסגר בעוד {t}',
+    connected: 'מחוברת', offline: 'לא מחוברת', battery: 'סוללה',
+    v_playing: 'מנגן', v_paused: 'מושהה', v_buffering: 'טוען', v_stopped: 'נעצר', v_open: 'YouTube פתוח', v_closed: 'ממתינה',
+    v_finished: 'סיים לצפות', v_in_app: 'בתוך האפליקציה', v_left_app: 'יצא מהאפליקציה',
+    addHeadset: 'הוספת משקפת', addHeadsetHelp: 'חבר משקפת אחת בכבל USB, לחץ, וחכה לאישור לפני שתנתק.',
+    headsetName: 'שם (לא חובה)', addHeadsetBtn: 'הוסף משקפת מחוברת בכבל',
+    remove: 'הסר', confirmRemove: 'להסיר את "{n}" מהרשימה?',
+    pickVideo: 'הוסף סרטון לרשימה ובחר אותו', pickApp: 'הוסף אפליקציה לרשימה ובחר אותה', noAppChoice: 'אין אפליקציה לבחירה. ודא שהמשקפות מחוברות ולחץ רענן',
+    sending: 'שולח את "{n}" למשקפות…', restarting: 'מפעיל מחדש מההתחלה…', stopping: 'עוצר…', releasing: 'מחזיר למצב רגיל…',
+    launching: 'מפעיל את "{n}"…', closing: 'סוגר את האפליקציה…', adding: 'מוסיף לרשימה…', connecting: 'מחבר את המשקפת… אל תנתק את הכבל',
+    d_play: 'הסרטון הופעל', d_restart: 'הסרטון הופעל מההתחלה', d_stop: 'נעצר', d_release: 'חזרה למצב רגיל', d_launch: 'האפליקציה הופעלה', d_close: 'האפליקציה נסגרה',
+    doneAll: '{d} ב-{ok} משקפות', donePart: '{d} ב-{ok} מתוך {all} משקפות. בדוק את המסומנות באדום',
+    added: '"{n}" נוסף לרשימה', headsetAdded: '"{n}" נוספה. אפשר לנתק את הכבל.',
+    noServer: 'אין תקשורת עם התוכנה. ודא שהחלון של vr-control פתוח', error: 'שגיאה',
+  },
+  en: {
+    tagline: 'Every headset, one control room', normalMode: 'Normal mode', normalModeTip: 'Turns the screens on and returns the headsets to ordinary use',
+    tabVideos: 'Videos', tabApps: 'Apps & games', addVideo: 'Add a video', addApp: 'Add an app',
+    ytLink: 'YouTube video link', nameOptional: 'Name (optional)', nameFromYT: 'Taken from YouTube', addToList: 'Add to list',
+    selected: 'Selected:', playAll: 'Play on all headsets', restart: 'Restart', stop: 'Stop & go dark',
+    videoHint: 'When a video ends, the screen goes dark by itself.', installedApp: 'App installed on the headsets', displayName: 'Display name',
+    duration: 'Minutes:', launchAll: 'Launch for everyone', closeAll: 'Close for everyone',
+    appHint: 'The app opens on every headset. Inside the game, players act on their own. The play boundary stays on.',
+    headsets: 'Headsets', liveView: 'Live view', refresh: 'Refresh',
+    countNone: 'No headsets', count: '{on} of {all} connected',
+    emptyVideos: 'The list is empty. Add your first video below.', emptyApps: 'No apps yet. Add one below.',
+    noMoreApps: 'No other apps found on the connected headsets', onHeadsets: '{n} headsets',
+    runningNow: 'Running now:', closesIn: 'closes in {t}',
+    connected: 'Connected', offline: 'Offline', battery: 'Battery',
+    v_playing: 'Playing', v_paused: 'Paused', v_buffering: 'Loading', v_stopped: 'Stopped', v_open: 'YouTube open', v_closed: 'Standing by',
+    v_finished: 'Finished', v_in_app: 'In the app', v_left_app: 'Left the app',
+    addHeadset: 'Add a headset', addHeadsetHelp: 'Plug in one headset by USB cable, press the button, and wait for confirmation before unplugging.',
+    headsetName: 'Name (optional)', addHeadsetBtn: 'Add the plugged-in headset',
+    remove: 'Remove', confirmRemove: 'Remove "{n}" from the list?',
+    pickVideo: 'Add a video to the list and select it', pickApp: 'Add an app to the list and select it', noAppChoice: 'No app to choose. Check the headsets are connected and press Refresh',
+    sending: 'Sending "{n}" to the headsets…', restarting: 'Restarting from the beginning…', stopping: 'Stopping…', releasing: 'Returning to normal mode…',
+    launching: 'Launching "{n}"…', closing: 'Closing the app…', adding: 'Adding to the list…', connecting: 'Connecting the headset… keep the cable plugged in',
+    d_play: 'Video started', d_restart: 'Video restarted', d_stop: 'Stopped', d_release: 'Back to normal mode', d_launch: 'App launched', d_close: 'App closed',
+    doneAll: '{d} on {ok} headsets', donePart: '{d} on {ok} of {all} headsets. Check the ones marked in red',
+    added: '"{n}" added to the list', headsetAdded: '"{n}" added. You can unplug the cable.',
+    noServer: 'Cannot reach the program. Make sure the vr-control window is open', error: 'Error',
+  },
+};
+// The program answers in Hebrew; these turn its messages into English.
+const SERVER_EN = [
+  [/^הסרטון נשלח$/, 'Video sent'], [/^נעצר$/, 'Stopped'], [/^חזרה למצב רגיל$/, 'Back to normal mode'],
+  [/^הסרטון הופעל מההתחלה$/, 'Restarted from the beginning'], [/^האפליקציה הופעלה$/, 'App launched'], [/^האפליקציה נסגרה$/, 'App closed'],
+  [/^המשקפת לא עונה.*$/, 'Headset not responding (off, off the network, or it needs the cable again)'],
+  [/^הכתובת של המשקפת השתנתה.*$/, 'This headset\'s address changed. Plug it in by cable and press "Add headset"'],
+  [/^המשקפת החזירה שגיאה: (.*?)( \(בפקודה: (.*)\))?$/, (m, e, _, c) => 'The headset returned an error: ' + e + (c ? ' (command: ' + c + ')' : '')],
+  [/^שגיאה: (.*?)( \(בפקודה: (.*)\))?$/, (m, e, _, c) => 'Error: ' + e + (c ? ' (command: ' + c + ')' : '')],
+  [/^זה לא נראה כמו קישור.*$/, 'That does not look like a YouTube video link. Paste one like https://www.youtube.com/watch?v=... or https://youtu.be/...'],
+  [/^לא הוזן קישור לסרטון$/, 'No video link was entered'],
+  [/^עדיין לא נוספו משקפות.*$/, 'No headsets yet. Plug one in by cable and press "Add headset"'],
+  [/^הסרטון כבר ברשימה בשם "(.*)"$/, 'This video is already on the list as "$1"'],
+  [/^האפליקציה כבר ברשימה בשם "(.*)"$/, 'This app is already on the list as "$1"'],
+  [/^האפליקציה לא ברשימה.*$/, 'That app is not on the list. Add it first'],
+  [/^שם האפליקציה לא תקין.*$/, 'Invalid app name. Choose an app from the list'],
+  [/^המשקפת מחוברת אבל לא אישרה.*$/, 'The headset is plugged in but has not approved this computer. Put it on, tick "Always allow from this computer", approve "Allow USB debugging", then try again'],
+  [/^לא נמצאה משקפת מחוברת בכבל.*$/, 'No headset found on a USB cable. Check it is on, in developer mode, and on a cable that carries data'],
+  [/^מחוברות כמה משקפות בכבל.*$/, 'Several headsets are plugged in. Leave only one and try again'],
+  [/^המשקפת לא מחוברת ל-WiFi.*$/, 'The headset is not on WiFi. Connect it to the same network as this computer and try again'],
+  [/^כבר יש משקפת בשם "(.*)".*$/, 'There is already a headset named "$1". Choose another name'],
+  [/^המשקפת נמצאה \((.*)\) אבל החיבור האלחוטי נכשל.*$/, 'Headset found ($1) but the wireless connection failed. Check both are on the same WiFi and the network allows devices to talk to each other'],
+  [/^השם ארוך מדי$/, 'The name is too long'], [/^(הסרטון|האפליקציה|המשקפת) לא נמצא(ה)? ברשימה$/, 'Not found on the list'],
+];
+let lang = localStorage.getItem('vr-lang') || 'he';
+function t(key, vars) {
+  let s = I18N[lang][key] ?? I18N.he[key] ?? key;
+  for (const k in vars || {}) s = s.replace('{' + k + '}', vars[k]);
+  return s;
+}
+function srv(msg) {
+  if (lang !== 'en' || !msg) return msg;
+  for (const [re, to] of SERVER_EN) if (re.test(msg)) return msg.replace(re, to);
+  return msg;
+}
+function applyLang() {
+  document.documentElement.lang = lang;
+  document.documentElement.dir = lang === 'he' ? 'rtl' : 'ltr';
+  $('lang-he').setAttribute('aria-pressed', lang === 'he');
+  $('lang-en').setAttribute('aria-pressed', lang === 'en');
+  for (const e of document.querySelectorAll('[data-i18n]')) e.textContent = t(e.dataset.i18n);
+  for (const e of document.querySelectorAll('[data-i18n-ph]')) e.placeholder = t(e.dataset.i18nPh);
+  for (const e of document.querySelectorAll('[data-i18n-title]')) e.title = t(e.dataset.i18nTitle);
+  renderVideos(); renderApps(); renderFleet();
+}
+for (const l of ['he', 'en']) $('lang-' + l).onclick = () => { lang = l; localStorage.setItem('vr-lang', l); setMsg(''); applyLang(); };
+
+// ---------- helpers ----------
+const ICON = {
+  video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 8 6 4-6 4z"/><circle cx="12" cy="12" r="9"/></svg>',
+  app: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h4M8 10v4M15 13h.01M18 11h.01"/><rect x="2" y="6" width="20" height="12" rx="6"/></svg>',
+  headset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3h-2.5l-2-2.5h-3L8.5 18H6a3 3 0 0 1-3-3z"/></svg>',
+};
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function icon(name, cls) { const s = el('span', cls); s.innerHTML = ICON[name]; return s; }  // static markup only
+function clock(sec) { return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+let toastTimer;
+function setMsg(text, kind) {
+  const m = $('msg');
+  m.textContent = text; m.className = (kind || '') + (text ? ' show' : '');
+  clearTimeout(toastTimer);
+  if (text && kind) toastTimer = setTimeout(() => m.classList.remove('show'), kind === 'err' ? 9000 : 4000);
+}
 let busy = false;
-
-function setMsg(text, kind) { $('msg').textContent = text; $('msg').className = kind || ''; }
-function setBusy(b) { busy = b; for (const id of ['play', 'restart', 'stop', 'add', 'addvideo', 'release', 'launch', 'appstop', 'addapp']) $(id).disabled = b; }
-
-const VIEW = { in_app: 'בתוך האפליקציה', left_app: 'יצא מהאפליקציה', playing: 'מנגן', paused: 'מושהה', buffering: 'טוען', stopped: 'הסרטון נעצר',
-               open: 'YouTube פתוח', closed: 'לא בצפייה', finished: 'סיים לצפות' };
-function clock(sec) {
-  const m = Math.floor(sec / 60), s = sec % 60;
-  return m + ':' + String(s).padStart(2, '0');
-}
-function viewText(h) {
-  let t = VIEW[h.viewing] || '';
-  if (h.position_sec >= 0 && ['playing', 'paused', 'stopped'].includes(h.viewing)) t += ' · ' + clock(h.position_sec);
-  return t;
+const BUSY_IDS = ['play', 'restart', 'stop', 'addvideo', 'release', 'launch', 'appstop', 'addapp'];
+function setBusy(b) { busy = b; for (const id of BUSY_IDS) $(id).disabled = b; const a = $('add'); if (a) a.disabled = b; }
+async function api(method, path, body) {
+  const opt = { method, headers: {} };
+  if (method !== 'GET') { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body || {}); }
+  let res;
+  try { res = await fetch(path, opt); } catch { throw new Error(t('noServer')); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(srv(data.error) || t('error'));
+  return data;
 }
 
-// One persistent <img> per headset, refreshed in its own loop, so the
-// picture does not blink when the cards are redrawn.
+// ---------- state ----------
+let videos = [], apps = [], installed = [], fleet = [];
+let session = { package: '', name: '', remaining_sec: -1 }, sessionTotal = 0;
+let selVideo = localStorage.getItem('vr-selected') || '', selApp = localStorage.getItem('vr-app') || '';
+let minutes = 0, headsetName = '', videosLoaded = false, appsLoaded = false;
+const results = {};   // headset name -> {ok, message}
+
+function setOpen(boxId, open) {
+  const box = $(boxId);
+  box.querySelector('.toggle').setAttribute('aria-expanded', open);
+  box.querySelector('.form').hidden = !open;
+}
+for (const id of ['addvideo-box', 'addapp-box'])
+  $(id).querySelector('.toggle').onclick = () => setOpen(id, $(id).querySelector('.form').hidden);
+
+// ---------- tabs ----------
+function setTab(tab) {
+  localStorage.setItem('vr-tab', tab);
+  $('tab-video').setAttribute('aria-selected', tab === 'video');
+  $('tab-app').setAttribute('aria-selected', tab === 'app');
+  $('pane-video').hidden = tab !== 'video';
+  $('pane-app').hidden = tab !== 'app';
+}
+$('tab-video').onclick = () => setTab('video');
+$('tab-app').onclick = () => setTab('app');
+
+// ---------- lists ----------
+function listRow(kind, title, sub, selected, onPick, onRemove) {
+  const row = el('div', 'item' + (selected ? ' sel' : ''));
+  row.setAttribute('role', 'radio'); row.setAttribute('aria-checked', selected); row.tabIndex = 0;
+  row.onclick = onPick;
+  row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(); } };
+  const tt = el('span', 'title', title);
+  if (sub) tt.appendChild(el('span', 'sub', sub));
+  const rm = el('button', 'x', '✕');
+  rm.title = t('remove'); rm.setAttribute('aria-label', t('remove') + ' ' + title);
+  rm.onclick = e => { e.stopPropagation(); if (confirm(t('confirmRemove', { n: title }))) onRemove(); };
+  row.append(icon(kind, 'ico'), tt, rm);
+  return row;
+}
+function renderVideos() {
+  const box = $('list');
+  box.replaceChildren();
+  if (!videos.length) box.appendChild(el('div', 'empty', t('emptyVideos')));
+  else if (!videos.some(v => v.id === selVideo)) selVideo = videos[0].id;
+  for (const v of videos) {
+    box.appendChild(listRow('video', v.name, '', v.id === selVideo,
+      () => { selVideo = v.id; localStorage.setItem('vr-selected', selVideo); renderVideos(); },
+      async () => { try { await api('DELETE', '/api/playlist/' + encodeURIComponent(v.id)); loadVideos(); } catch (e) { setMsg(e.message, 'err'); } }));
+  }
+  const cur = videos.find(v => v.id === selVideo);
+  $('now-video').textContent = cur ? cur.name : '—';
+  if (!videos.length && videosLoaded) setOpen('addvideo-box', true);
+}
+function renderApps() {
+  const box = $('applist');
+  box.replaceChildren();
+  if (!apps.length) box.appendChild(el('div', 'empty', t('emptyApps')));
+  else if (!apps.some(a => a.package === selApp)) selApp = apps[0].package;
+  for (const a of apps) {
+    box.appendChild(listRow('app', a.name, a.name === a.package ? '' : a.package, a.package === selApp,
+      () => { selApp = a.package; localStorage.setItem('vr-app', selApp); renderApps(); },
+      async () => { try { await api('DELETE', '/api/apps/' + encodeURIComponent(a.package)); loadApps(true); } catch (e) { setMsg(e.message, 'err'); } }));
+  }
+  const sel = $('pkg'), keep = sel.value;
+  sel.replaceChildren();
+  const free = installed.filter(i => !apps.some(a => a.package === i.package));
+  if (!free.length) sel.appendChild(new Option(t('noMoreApps'), ''));
+  for (const i of free) sel.appendChild(new Option(i.package + '  (' + t('onHeadsets', { n: i.count }) + ')', i.package));
+  if (free.some(i => i.package === keep)) sel.value = keep;
+  if (!apps.length && appsLoaded) setOpen('addapp-box', true);
+  renderSession();
+}
+function renderSession() {
+  const cur = apps.find(a => a.package === selApp);
+  if (session.package) {
+    $('now-app-label').textContent = t('runningNow');
+    $('now-app').textContent = session.name + (session.remaining_sec >= 0 ? ' · ' + t('closesIn', { t: clock(session.remaining_sec) }) : '');
+  } else {
+    $('now-app-label').textContent = t('selected');
+    $('now-app').textContent = cur ? cur.name : '—';
+  }
+  const bar = $('timer');
+  if (session.package && session.remaining_sec >= 0) {
+    sessionTotal = Math.max(sessionTotal, session.remaining_sec);
+    bar.style.display = 'block';
+    bar.firstElementChild.style.width = (sessionTotal ? 100 - 100 * session.remaining_sec / sessionTotal : 0) + '%';
+  } else { bar.style.display = 'none'; sessionTotal = 0; }
+}
+for (const c of document.querySelectorAll('#minutes .chip')) c.onclick = () => {
+  minutes = Number(c.dataset.min);
+  for (const o of document.querySelectorAll('#minutes .chip')) o.setAttribute('aria-pressed', o === c);
+};
+async function loadVideos() { try { videos = await api('GET', '/api/playlist'); videosLoaded = true; renderVideos(); } catch (e) { setMsg(e.message, 'err'); } }
+async function loadApps(withInstalled) {
+  try {
+    const d = await api('GET', '/api/apps' + (withInstalled ? '' : '?installed=0'));
+    apps = d.apps; session = d.session; appsLoaded = true;
+    if (d.installed) installed = d.installed;
+    renderApps();
+  } catch (e) { setMsg(e.message, 'err'); }
+}
+
+// ---------- fleet ----------
 const shots = {};      // serial -> { img, live, running }
 function shotFor(h) {
   let s = shots[h.serial];
   if (!s) {
     const img = document.createElement('img');
-    img.className = 'shot none';
-    img.alt = 'מה שרואים ב-' + h.name;
+    img.className = 'none'; img.alt = '';
     s = shots[h.serial] = { img, live: false, running: false };
   }
   s.live = h.connected;
@@ -192,253 +531,147 @@ async function shotLoop(serial, s) {
         if (!res.ok) throw 0;
         const url = URL.createObjectURL(await res.blob());
         const old = s.img.src;
-        s.img.src = url;
-        s.img.className = 'shot';
+        s.img.src = url; s.img.className = '';
         if (old.startsWith('blob:')) URL.revokeObjectURL(old);
-      } catch { s.img.className = 'shot none'; }
-    } else {
-      s.img.className = 'shot none';
-    }
+      } catch { s.img.className = 'none'; }
+    } else s.img.className = 'none';
     await new Promise(r => setTimeout(r, 3000));
   }
 }
-
-async function api(method, path, body) {
-  const opt = { method, headers: {} };
-  if (method !== 'GET') { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body || {}); }
-  let res;
-  try { res = await fetch(path, opt); }
-  catch { throw new Error('אין תקשורת עם התוכנה. ודא שהחלון של vr-control פתוח'); }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || 'שגיאה');
-  return data;
-}
-
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
-  return e;
-}
-
-function render(list) {
+function renderFleet() {
   const grid = $('grid');
+  // Keep what the operator typed in the add form across redraws.
+  const typed = $('name');
+  if (typed) headsetName = typed.value;
+  const focused = document.activeElement === typed;
   grid.replaceChildren();
-  const on = list.filter(h => h.connected).length;
-  $('count').textContent = list.length ? `משקפות — ${on} מתוך ${list.length} מחוברות` : 'משקפות';
-  if (!list.length) {
-    grid.appendChild(el('div', 'empty', 'עדיין אין משקפות. חבר משקפת בכבל USB ולחץ "הוסף משקפת" למטה.'));
-    grid.style.display = 'block';
-    return;
-  }
-  grid.style.display = '';
-  for (const h of list) {
-    const card = el('div', 'card' + (h.connected ? ' on' : ''));
-    const name = el('div', 'name');
-    name.append(el('span', 'dot'), el('span', '', h.name));
-    const meta = el('div', 'meta');
-    meta.append(el('span', '', h.connected ? 'מחוברת' : 'לא מחוברת'));
-    if (h.connected && h.battery >= 0) meta.append(' · סוללה ' + h.battery + '%');
-    meta.append(' · ', el('span', 'ip', h.ip));
-    const r = results[h.name];
-    const res = el('div', 'res' + (r ? (r.ok ? ' ok' : ' err') : ''), r ? r.message : '');
-    const rm = el('button', 'rm', '✕');
-    rm.title = 'הסר משקפת';
-    rm.setAttribute('aria-label', 'הסר את ' + h.name);
+  const on = fleet.filter(h => h.connected).length;
+  $('count').textContent = fleet.length ? t('count', { on, all: fleet.length }) : t('countNone');
+  $('pulse').className = 'pulse' + (on ? ' on' : '');
+  for (const h of fleet) {
+    const state = h.connected ? (h.viewing || 'closed') : 'offline';
+    const live = state === 'playing' || state === 'in_app';
+    const tile = el('div', 'tile' + (h.connected ? '' : ' off') + (live ? ' live' : '') + (state === 'left_app' ? ' alert' : ''));
+    const top = el('div', 'top');
+    let label = h.connected ? t('v_' + state) : t('offline');
+    if (h.position_sec >= 0 && ['playing', 'paused'].includes(state)) label += ' · ' + clock(h.position_sec);
+    const badge = el('span', 'badge ' + state);
+    badge.append(el('i'), label);
+    const rm = el('button', 'x', '✕');
+    rm.title = t('remove'); rm.setAttribute('aria-label', t('remove') + ' ' + h.name);
     rm.onclick = async () => {
-      if (!confirm('להסיר את "' + h.name + '" מהרשימה?')) return;
-      try { await api('DELETE', '/api/headsets/' + encodeURIComponent(h.serial)); refresh(); }
-      catch (e) { setMsg(e.message, 'err'); }
+      if (!confirm(t('confirmRemove', { n: h.name }))) return;
+      try { await api('DELETE', '/api/headsets/' + encodeURIComponent(h.serial)); refresh(); } catch (e) { setMsg(e.message, 'err'); }
     };
-    const view = el('div', 'view ' + (h.viewing || ''), h.connected ? viewText(h) : '');
-    card.append(rm, name, meta, view, shotFor(h), res);
-    grid.appendChild(card);
+    top.append(badge, rm);
+    const body = el('div', 'body');
+    const meta = el('div', 'meta');
+    if (h.connected && h.battery >= 0) {
+      const bat = el('span', 'bat' + (h.battery < 20 ? ' low' : h.battery < 45 ? ' mid' : ''));
+      const fill = el('i'); fill.style.width = h.battery + '%';
+      bat.appendChild(fill); bat.title = t('battery');
+      meta.append(bat, el('span', '', h.battery + '%'));
+    }
+    const ip = el('span', '', h.ip); ip.dir = 'ltr';
+    meta.append(ip);
+    body.append(el('div', 'name', h.name), meta);
+    const r = results[h.name];
+    if (r && !(r.ok && live)) body.appendChild(el('div', 'res ' + (r.ok ? 'ok' : 'err'), srv(r.message)));
+    tile.append(icon('headset', 'ph'), shotFor(h), top, body);
+    grid.appendChild(tile);
   }
-  for (const serial in shots) if (!list.some(h => h.serial === serial)) delete shots[serial];
-}
+  for (const serial in shots) if (!fleet.some(h => h.serial === serial)) delete shots[serial];
 
+  const add = el('div', 'addtile');
+  const name = el('input'); name.type = 'text'; name.id = 'name'; name.maxLength = 40; name.placeholder = t('headsetName'); name.value = headsetName;
+  name.setAttribute('aria-label', t('headsetName'));
+  const btn = el('button', 'btn', t('addHeadsetBtn')); btn.id = 'add'; btn.disabled = busy;
+  btn.onclick = addHeadset;
+  name.onkeydown = e => { if (e.key === 'Enter') addHeadset(); };
+  add.append(el('b', '', '＋ ' + t('addHeadset')), el('p', '', t('addHeadsetHelp')), name, btn);
+  grid.appendChild(add);
+  if (focused) name.focus();
+}
+async function addHeadset() {
+  if (busy) return;
+  setBusy(true); setMsg(t('connecting'));
+  try {
+    const h = await api('POST', '/api/headsets', { name: $('name').value });
+    $('name').value = ''; headsetName = '';
+    setMsg(t('headsetAdded', { n: h.name }), 'ok');
+  } catch (e) { setMsg(e.message, 'err'); }
+  setBusy(false);
+  refresh(); loadApps(true);
+}
 let refreshing = false;
 async function refresh() {
   if (refreshing) return;
   refreshing = true;
-  try { render(await api('GET', '/api/status')); }
-  catch (e) { setMsg(e.message, 'err'); }
+  try { fleet = await api('GET', '/api/status'); renderFleet(); } catch (e) { setMsg(e.message, 'err'); }
   refreshing = false;
 }
 
-async function act(path, body, doing, done) {
+// ---------- actions ----------
+async function act(path, body, doing, doneKey) {
   if (busy) return;
   setBusy(true); setMsg(doing);
   try {
     const list = await api('POST', path, body);
     for (const k in results) delete results[k];
     for (const r of list) results[r.name] = r;
-    const ok = list.filter(r => r.ok).length;
-    setMsg(ok === list.length ? `${done} ב-${ok} משקפות` : `${done} ב-${ok} מתוך ${list.length} משקפות — בדוק את המסומנות באדום`,
-           ok === list.length ? 'ok' : 'err');
+    const ok = list.filter(r => r.ok).length, d = t(doneKey);
+    setMsg(ok === list.length ? t('doneAll', { d, ok }) : t('donePart', { d, ok, all: list.length }), ok === list.length ? 'ok' : 'err');
   } catch (e) { setMsg(e.message, 'err'); }
   setBusy(false);
-  refresh();
+  refresh(); loadApps(false);
 }
-
-let videos = [];
-let selected = localStorage.getItem('vr-selected') || '';
-function renderList() {
-  const box = $('list');
-  box.replaceChildren();
-  if (!videos.length) {
-    box.appendChild(el('div', 'empty', 'הרשימה ריקה. הדבק קישור לסרטון למטה ולחץ "הוסף לרשימה".'));
-    return;
-  }
-  if (!videos.some(v => v.id === selected)) selected = videos[0].id;
-  for (const v of videos) {
-    const row = el('div', 'item' + (v.id === selected ? ' sel' : ''));
-    row.setAttribute('role', 'radio');
-    row.setAttribute('aria-checked', v.id === selected);
-    row.tabIndex = 0;
-    const pick = () => { selected = v.id; localStorage.setItem('vr-selected', selected); renderList(); };
-    row.onclick = pick;
-    row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
-    const rm = el('button', 'rmv', '✕');
-    rm.title = 'הסר מהרשימה';
-    rm.setAttribute('aria-label', 'הסר את ' + v.name);
-    rm.onclick = async e => {
-      e.stopPropagation();
-      if (!confirm('להסיר את "' + v.name + '" מהרשימה?')) return;
-      try { await api('DELETE', '/api/playlist/' + encodeURIComponent(v.id)); loadList(); }
-      catch (err) { setMsg(err.message, 'err'); }
-    };
-    row.append(el('span', 'mark'), el('span', 'title', v.name), rm);
-    box.appendChild(row);
-  }
-}
-async function loadList() {
-  try { videos = await api('GET', '/api/playlist'); renderList(); }
-  catch (e) { setMsg(e.message, 'err'); }
-}
-function chosen() {
-  const v = videos.find(v => v.id === selected);
-  if (!v) setMsg('הוסף סרטון לרשימה ובחר אותו', 'err');
-  return v;
-}
-$('play').onclick = () => {
-  const v = chosen();
-  if (v) act('/api/play', { url: v.id }, 'שולח את "' + v.name + '" למשקפות…', 'הסרטון הופעל');
+function chosenVideo() { const v = videos.find(v => v.id === selVideo); if (!v) setMsg(t('pickVideo'), 'err'); return v; }
+$('play').onclick = () => { const v = chosenVideo(); if (v) act('/api/play', { url: v.id }, t('sending', { n: v.name }), 'd_play'); };
+$('restart').onclick = () => { const v = chosenVideo(); if (v) act('/api/restart', { url: v.id }, t('restarting'), 'd_restart'); };
+$('stop').onclick = () => act('/api/stop', {}, t('stopping'), 'd_stop');
+$('release').onclick = () => act('/api/release', {}, t('releasing'), 'd_release');
+$('launch').onclick = () => {
+  const a = apps.find(a => a.package === selApp);
+  if (!a) return setMsg(t('pickApp'), 'err');
+  sessionTotal = 0;
+  act('/api/apps/launch', { package: a.package, minutes }, t('launching', { n: a.name }), 'd_launch');
 };
-$('restart').onclick = () => {
-  const v = chosen();
-  if (v) act('/api/restart', { url: v.id }, 'מפעיל מחדש מההתחלה…', 'הסרטון הופעל מההתחלה');
-};
+$('appstop').onclick = () => act('/api/apps/stop', {}, t('closing'), 'd_close');
 $('addvideo').onclick = async () => {
   if (busy) return;
-  setBusy(true); setMsg('מוסיף לרשימה…');
+  setBusy(true); setMsg(t('adding'));
   try {
     const v = await api('POST', '/api/playlist', { url: $('url').value, name: $('vname').value });
     $('url').value = ''; $('vname').value = '';
-    selected = v.id; localStorage.setItem('vr-selected', selected);
-    setMsg('"' + v.name + '" נוסף לרשימה', 'ok');
+    selVideo = v.id; localStorage.setItem('vr-selected', selVideo);
+    setOpen('addvideo-box', false);
+    setMsg(t('added', { n: v.name }), 'ok');
   } catch (e) { setMsg(e.message, 'err'); }
   setBusy(false);
-  loadList();
-};
-let apps = [];
-let selectedApp = localStorage.getItem('vr-app') || '';
-function renderApps(data) {
-  apps = data.apps;
-  const box = $('applist');
-  box.replaceChildren();
-  if (!apps.length) box.appendChild(el('div', 'empty', 'עדיין אין אפליקציות ברשימה. בחר אפליקציה למטה ולחץ "הוסף לרשימה".'));
-  else if (!apps.some(a => a.package === selectedApp)) selectedApp = apps[0].package;
-  for (const a of apps) {
-    const row = el('div', 'item' + (a.package === selectedApp ? ' sel' : ''));
-    row.setAttribute('role', 'radio');
-    row.setAttribute('aria-checked', a.package === selectedApp);
-    row.tabIndex = 0;
-    const pick = () => { selectedApp = a.package; localStorage.setItem('vr-app', selectedApp); renderApps({ apps, session: lastSession }); };
-    row.onclick = pick;
-    row.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
-    const rm = el('button', 'rmv', '✕');
-    rm.title = 'הסר מהרשימה';
-    rm.setAttribute('aria-label', 'הסר את ' + a.name);
-    rm.onclick = async e => {
-      e.stopPropagation();
-      if (!confirm('להסיר את "' + a.name + '" מהרשימה?')) return;
-      try { await api('DELETE', '/api/apps/' + encodeURIComponent(a.package)); loadApps(true); }
-      catch (err) { setMsg(err.message, 'err'); }
-    };
-    row.append(el('span', 'mark'), el('span', 'title', a.name), rm);
-    box.appendChild(row);
-  }
-  if (data.installed) {
-    const sel = $('pkg'), keep = sel.value;
-    sel.replaceChildren();
-    const free = data.installed.filter(i => !apps.some(a => a.package === i.package));
-    if (!free.length) sel.appendChild(new Option('לא נמצאו אפליקציות נוספות במשקפות המחוברות', ''));
-    for (const i of free) sel.appendChild(new Option(i.package + '  (' + i.count + ' משקפות)', i.package));
-    if (free.some(i => i.package === keep)) sel.value = keep;
-  }
-  showSession(data.session);
-}
-let lastSession = { package: '', remaining_sec: -1 };
-function showSession(s) {
-  lastSession = s;
-  let t = '';
-  if (s.package) {
-    t = 'פועל עכשיו: ' + s.name;
-    if (s.remaining_sec >= 0) t += ' · נסגר בעוד ' + clock(s.remaining_sec);
-  }
-  $('sessionline').textContent = t;
-}
-async function loadApps(withInstalled) {
-  try { renderApps(await api('GET', '/api/apps' + (withInstalled ? '' : '?installed=0'))); }
-  catch (e) { setMsg(e.message, 'err'); }
-}
-$('launch').onclick = async () => {
-  const a = apps.find(a => a.package === selectedApp);
-  if (!a) return setMsg('הוסף אפליקציה לרשימה ובחר אותה', 'err');
-  const m = $('minutes').value.trim();
-  if (m && !/^[0-9]+$/.test(m)) return setMsg('בשדה הדקות כתוב מספר בלבד, או השאר ריק', 'err');
-  await act('/api/apps/launch', { package: a.package, minutes: m ? Number(m) : 0 }, 'מפעיל את "' + a.name + '"…', 'האפליקציה הופעלה');
-  loadApps(false);
-};
-$('appstop').onclick = async () => {
-  await act('/api/apps/stop', {}, 'סוגר את האפליקציה…', 'האפליקציה נסגרה');
-  loadApps(false);
+  loadVideos();
 };
 $('addapp').onclick = async () => {
   if (busy) return;
-  if (!$('pkg').value) return setMsg('אין אפליקציה לבחירה. ודא שהמשקפות מחוברות ולחץ רענן', 'err');
+  if (!$('pkg').value) return setMsg(t('noAppChoice'), 'err');
   setBusy(true);
   try {
     const a = await api('POST', '/api/apps', { package: $('pkg').value, name: $('aname').value });
     $('aname').value = '';
-    selectedApp = a.package; localStorage.setItem('vr-app', selectedApp);
-    setMsg('"' + a.name + '" נוספה לרשימה', 'ok');
+    selApp = a.package; localStorage.setItem('vr-app', selApp);
+    setOpen('addapp-box', false);
+    setMsg(t('added', { n: a.name }), 'ok');
   } catch (e) { setMsg(e.message, 'err'); }
   setBusy(false);
   loadApps(true);
 };
-$('release').onclick = () => act('/api/release', {}, 'מחזיר למצב רגיל…', 'חזרה למצב רגיל');
+for (const id of ['url', 'vname']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('addvideo').click(); });
 $('shots').checked = localStorage.getItem('vr-shots') !== '0';
 $('shots').onchange = () => localStorage.setItem('vr-shots', $('shots').checked ? '1' : '0');
-$('stop').onclick = () => act('/api/stop', {}, 'עוצר…', 'נעצר');
 $('refresh').onclick = () => { refresh(); loadApps(true); };
-for (const id of ['url', 'vname']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('addvideo').click(); });
-$('add').onclick = async () => {
-  if (busy) return;
-  setBusy(true); setMsg('מחבר את המשקפת… אל תנתק את הכבל');
-  try {
-    const h = await api('POST', '/api/headsets', { name: $('name').value });
-    $('name').value = '';
-    setMsg('"' + h.name + '" נוספה. אפשר לנתק את הכבל.', 'ok');
-  } catch (e) { setMsg(e.message, 'err'); }
-  setBusy(false);
-  refresh();
-};
 
-loadList();
-loadApps(true);
-refresh();
+setTab(localStorage.getItem('vr-tab') === 'app' ? 'app' : 'video');
+applyLang();
+loadVideos(); loadApps(true); refresh();
 setInterval(() => { if (!busy && !document.hidden) { refresh(); loadApps(false); } }, 5000);
 </script>
 </body>
