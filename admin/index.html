@@ -133,6 +133,12 @@ textarea{font:inherit;border:1px solid var(--line);border-radius:10px;padding:9p
 .spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px}
 @keyframes sp{to{transform:rotate(360deg)}}
 .loading{padding:40px;text-align:center;color:var(--muted)}
+.qs{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;background:#f8fafc;border-radius:8px;padding:8px 10px;font-size:12px;color:var(--muted)}
+.qs label{display:block;margin-bottom:2px}
+.supres{margin-top:4px;border:1px solid var(--line);border-radius:10px;background:#fff;max-height:240px;overflow:auto}
+.supres:empty{display:none}
+.supres button{display:flex;width:100%;justify-content:space-between;gap:10px;padding:8px 12px;text-align:start;border-bottom:1px solid var(--line2)}
+.supres button:hover{background:#f1f5f9}
 .qi{display:grid;grid-template-columns:1fr 70px 110px 110px 34px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line2)}
 .qi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
 .qi input{padding:6px 8px}
@@ -188,9 +194,10 @@ var TILES = [
   { key: 'quotes', ic: '💰', c: '#ffedd5', name: 'הצעות מחיר', desc: 'הצעה בלחיצה מתוך המחירון, שליחה בוואטסאפ/מייל ופולו-אפ אוטומטי' },
   { key: 'mailing', ic: '✉️', c: '#fae8ff', name: 'תפוצה', desc: 'מייל עם פלייר לרשימות תפוצה, תבניות ותצוגה מקדימה (שליחה כבויה בשלב זה)' },
   { key: 'site', ic: '📈', c: '#e0e7ff', name: 'ביצועי האתר', desc: 'Google Analytics וביצועי החיפוש בגוגל, בלחיצה אחת', admin: true },
+  { key: 'suppliers', ic: '🏭', c: '#e0f2fe', name: 'ספקים', desc: 'ספקי חינוך: מיילים, קטלוג ומחירי עלות — מתעדכנים אוטומטית' },
   { key: 'users', ic: '🔐', c: '#e0f2fe', name: 'משתמשים והרשאות', desc: 'מי נכנס למערכת ולאילו מודולים', admin: true }
 ];
-var MOD_NAMES = { leads: 'לידים', activities: 'יומן פעילות', hours: 'דיווחי שעות', reports: 'דיווחי מדריכים', materials: 'חומרים', quotes: 'הצעות מחיר', mailing: 'תפוצה' };
+var MOD_NAMES = { leads: 'לידים', activities: 'יומן פעילות', hours: 'דיווחי שעות', reports: 'דיווחי מדריכים', materials: 'חומרים', quotes: 'הצעות מחיר', mailing: 'תפוצה', suppliers: 'ספקים' };
 
 var LS = {
   get: function (k, d) { try { var v = localStorage.getItem('maofhub_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -200,7 +207,8 @@ var LS = {
 var S = { token: LS.get('token', ''), user: LS.get('user', null), view: 'home', menu: false,
           hours: { month: thisMonth(), tab: 'month', data: null, staff: null, roles: [], sel: null },
           users: null, mods: [], mats: null,
-          quotes: { tab: 'list', list: null, cat: null, leads: null, filter: '' } };
+          quotes: { tab: 'list', list: null, cat: null, leads: null, filter: '' },
+          sup: { tab: 'list', q: '', cq: '', list: null } };
 
 /* ---------- עזרים ---------- */
 function $(id) { return document.getElementById(id); }
@@ -237,7 +245,7 @@ function diagModal() {
 // הקריאות לשרת יוצאות אחת אחרי השנייה (Apps Script נופל לפעמים כשמגיעות כמה במקביל), ועם ניסיון חוזר אחד אם אין תשובה
 var API_Q = Promise.resolve();
 function api(action, data) {
-  var run = function () { return apiOnce(action, data).catch(function (e) { if (e && e.message === 'השרת לא הגיב' && action !== 'quote_create') { diag(action, 'retry'); return apiOnce(action, data); } throw e; }); };
+  var run = function () { return apiOnce(action, data).catch(function (e) { if (e && e.message === 'השרת לא הגיב' && action !== 'quote_create' && action !== 'sup_sync_now') { diag(action, 'retry'); return apiOnce(action, data); } throw e; }); };
   var p = API_Q.then(run, run);
   API_Q = p.catch(function () {});
   return p;
@@ -256,7 +264,7 @@ function apiOnce(action, data) {
       google.script.run.withSuccessHandler(done).withFailureHandler(function (e) { reject(new Error(e && e.message || 'שגיאת שרת')); }).hubApi(JSON.stringify(body));
       return;
     }
-    var limit = action === 'quote_create' ? 240000 : 20000, payload = JSON.stringify(body);
+    var limit = action === 'quote_create' || action === 'sup_sync_now' ? 240000 : 20000, payload = JSON.stringify(body);
     // ניסיון 1: fetch (עוקב אחרי ה-redirect של Apps Script); אם אין fetch או שנכשל ברשת — XHR
     function viaXhr() {
       var x = new XMLHttpRequest();
@@ -326,7 +334,7 @@ function render() {
   document.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-go')); }; });
   $('ub').onclick = function (e) { e.stopPropagation(); S.menu = !S.menu; render(); };
   if (S.menu) { $('mpw').onclick = function () { S.menu = false; render(); pwModal(); }; $('mlo').onclick = function () { S.menu = false; logout(); }; }
-  ({ home: viewHome, hours: viewHours, users: viewUsers, materials: viewMaterials, quotes: viewQuotes, mailing: viewMailing, site: viewSite }[S.view] || viewHome)();
+  ({ home: viewHome, hours: viewHours, users: viewUsers, materials: viewMaterials, quotes: viewQuotes, suppliers: viewSuppliers, mailing: viewMailing, site: viewSite }[S.view] || viewHome)();
 }
 document.addEventListener('click', function () { if (S.menu) { S.menu = false; render(); } });
 function go(v) { S.view = v; S.menu = false; window.scrollTo(0, 0); render(); }
@@ -845,6 +853,7 @@ function newQuote(lead) {
         '<div class="f"><label>מוסד / רשות</label><input id="no" placeholder="למשל: בי״ס מעגנים, מעגן מיכאל"></div><div class="f"><label>אימייל (לשליחה גם במייל)</label><input id="ne" dir="ltr" type="email"></div></div>' +
         '<h3 style="font-size:15px;margin:12px 0 6px">פריטים</h3>' +
         '<div class="f"><select id="nadd"><option value="">+ הוספת פריט מהמחירון…</option>' + cat.items.map(function (it, i) { return '<option value="' + i + '">' + esc(it.name) + ' — ' + ils(it.price) + (it.unit ? ' / ' + esc(it.unit) : '') + '</option>'; }).join('') + '<option value="free">פריט חופשי</option></select></div>' +
+        (can('suppliers') ? '<div class="f"><input id="nsup" placeholder="🏭 + פריט מקטלוג ספק — הקלידו שם או מק״ט…" autocomplete="off"><div id="nsupr" class="supres"></div></div>' : '') +
         '<div id="nitems"></div>' +
         '<div class="grid2" style="margin-top:10px"><div class="f"><label>הנחה (₪)</label><input id="nd" type="number" min="0" value="0"></div><div class="f"><label>תוקף (ימים)</label><input id="nv" type="number" min="1" value="' + cat.validDays + '"></div></div>' +
         '<div class="f"><label>נושא ההצעה (כותרת מעל הטבלה)</label><input id="nsb" placeholder="ברירת מחדל: הצעת מחיר + שם הפריט הראשון"></div>' +
@@ -869,12 +878,37 @@ function newQuote(lead) {
       $('nitems').innerHTML = items.length ? items.map(function (it, i) {
         return '<div class="qi" data-i="' + i + '"><div><input data-f="name" value="' + esc(it.name) + '" placeholder="שם הפריט"><input data-f="desc" class="qx" value="' + esc(it.desc) + '" placeholder="תיאור (רשות)" style="margin-top:4px;font-size:12px"></div>' +
           '<input data-f="qty" type="number" min="0" step="1" value="' + it.qty + '" title="כמות"><input data-f="price" class="qt" type="number" min="0" value="' + it.price + '" title="מחיר ליחידה">' +
-          '<b class="num qt" data-t>' + ils(it.qty * it.price) + '</b><button class="icon" data-x title="הסרה">✕</button></div>';
+          '<b class="num qt" data-t>' + ils(it.qty * it.price) + '</b><button class="icon" data-x title="הסרה">✕</button>' +
+          (it.supplierId ? '<div class="qs"><div><label>עלות ספק (' + esc(it.costCurrency) + ')</label><input data-s="cost" type="number" min="0" step="any" value="' + it.cost + '"></div>' +
+            '<div><label>שער לש״ח <span data-fxw>' + (it.fx ? '' : '⚠ חובה') + '</span></label><input data-s="fx" type="number" min="0" step="any" value="' + (it.fx || '') + '" placeholder="למשל 3.7"></div>' +
+            '<div><label>רווח %</label><input data-s="markupPct" type="number" min="0" step="any" value="' + it.markupPct + '"></div>' +
+            '<div><label>עלות בש״ח ליחידה</label><b class="num" data-c>' + ils(it.cost * it.fx) + '</b></div></div>' : '') + '</div>';
       }).join('') : '<div class="empty" style="padding:18px">עוד לא נבחרו פריטים</div>';
       $('nitems').querySelectorAll('.qi').forEach(function (row) {
         var i = +row.getAttribute('data-i');
-        row.querySelectorAll('input').forEach(function (inp) { inp.oninput = function () { items[i][inp.getAttribute('data-f')] = inp.type === 'number' ? Number(inp.value) : inp.value; var t = row.querySelector('[data-t]'); if (t) t.textContent = ils(items[i].qty * items[i].price); total(); }; });
+        row.querySelectorAll('input[data-f]').forEach(function (inp) { inp.oninput = function () { items[i][inp.getAttribute('data-f')] = inp.type === 'number' ? Number(inp.value) : inp.value; var t = row.querySelector('[data-t]'); if (t) t.textContent = ils(items[i].qty * items[i].price); total(); }; });
         row.querySelector('[data-x]').onclick = function () { items.splice(i, 1); drawItems(); };
+        if (items[i].supplierId) {
+          var setPrice = function () {
+            var it = items[i], p = supPrice(it);
+            var pi = row.querySelector('[data-f="price"]'), t = row.querySelector('[data-t]'), c = row.querySelector('[data-c]');
+            if (p !== null) { it.price = p; if (pi) pi.value = p; }
+            if (t) t.textContent = ils(it.qty * it.price); if (c) c.textContent = ils(it.cost * it.fx);
+            var w = row.querySelector('[data-fxw]'); if (w) w.textContent = it.fx ? '' : '⚠ חובה'; total();
+          };
+          row.querySelectorAll('input[data-s]').forEach(function (inp) {
+            inp.oninput = function () {
+              var f = inp.getAttribute('data-s'); items[i][f] = Number(inp.value) || 0;
+              if (f === 'fx' && items[i].costCurrency) LS.set('fx_' + items[i].costCurrency, items[i].fx);
+              setPrice();
+            };
+          });
+          var pr = row.querySelector('[data-f="price"]');
+          if (pr) pr.addEventListener('input', function () {
+            var it = items[i], base = (Number(it.cost) || 0) * (Number(it.fx) || 0);
+            if (base) { it.markupPct = Math.round((it.price / base - 1) * 1000) / 10; var m = row.querySelector('[data-s="markupPct"]'); if (m) m.value = it.markupPct; }
+          });
+        }
       });
       total();
     }
@@ -885,6 +919,31 @@ function newQuote(lead) {
       drawItems();
     };
     $('nd').oninput = total;
+    if ($('nsup')) {
+      var supT = null;
+      $('nsup').oninput = function () {
+        var q = this.value.trim(); clearTimeout(supT);
+        if (q.length < 2) { $('nsupr').innerHTML = ''; return; }
+        supT = setTimeout(function () {
+          api('sup_items', { q: q }).then(function (r) {
+            if ($('nsup').value.trim() !== q) return;
+            $('nsupr').innerHTML = r.items.length ? r.items.slice(0, 12).map(function (it, k) {
+              return '<button type="button" data-k="' + k + '"><span><b>' + esc(it.name) + '</b> <span class="sub">' + esc(it.sku) + ' · ' + esc(it.supplierName) + '</span></span><span class="num ltr">' + money(it.price, it.currency) + '</span></button>';
+            }).join('') : '<div class="empty" style="padding:10px">לא נמצאו פריטים</div>';
+            $('nsupr').querySelectorAll('[data-k]').forEach(function (b) {
+              b.onclick = function () {
+                var it = r.items[+b.getAttribute('data-k')], cur = String(it.currency || '').toUpperCase();
+                var ils1 = /^(ILS|NIS|₪|ש"ח)$/.test(cur);
+                var add = { code: it.sku, name: it.name, desc: it.desc, qty: 1, price: 0, unit: it.unit, supplierId: it.supplierId, supplierItemId: it.id,
+                            cost: it.price, costCurrency: cur, fx: ils1 ? 1 : (LS.get('fx_' + cur, 0) || 0), markupPct: Number(cat.terms['רווח_ברירת_מחדל_אחוז']) || 30 };
+                var p0 = supPrice(add); if (p0 !== null) add.price = p0;
+                items.push(add); $('nsup').value = ''; $('nsupr').innerHTML = ''; drawItems();
+              };
+            });
+          }, function (e) { $('nsupr').innerHTML = '<div class="empty" style="padding:10px">' + esc(errMsg(e)) + '</div>'; });
+        }, 250);
+      };
+    }
     $('nse').onclick = function (e) { if (e.target.tagName !== 'INPUT') { var c = this.querySelector('input'); c.checked = !c.checked; } this.classList.toggle('on', this.querySelector('input').checked); };
     drawItems();
     $('ngo').onclick = function () {
@@ -901,6 +960,120 @@ function newQuote(lead) {
       }, function (e) { b.disabled = false; b.textContent = 'יצירת ההצעה ושליחה'; toast(errMsg(e), 1); if (/לא הגיב/.test(errMsg(e))) reloadQuotes(function () { if (S.view === 'quotes') drawQuotes(); }); });
     };
   });
+}
+/* ---------- ספקים ---------- */
+function money(n, cur) { return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + (cur || ''); }
+function supPrice(it) {   // מחיר ללקוח = עלות × שער × (1 + רווח%); null עד שיש שער
+  var base = (Number(it.cost) || 0) * (Number(it.fx) || 0); if (!base) return null;
+  var p = base * (1 + (Number(it.markupPct) || 0) / 100);
+  return p >= 10 ? Math.round(p) : Math.round(p * 100) / 100;
+}
+function viewSuppliers() {
+  var X = S.sup, tabs = [['list', 'ספקים'], ['cat', 'קטלוג'], ['anom', 'חריגים'], ['sync', 'סנכרון']];
+  $('main').innerHTML = '<div class="bar"><h2>ספקי חינוך</h2><div class="seg">' + tabs.map(function (t) {
+    return '<button data-st="' + t[0] + '" class="' + (X.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div></div><div id="sb"></div>';
+  document.querySelectorAll('[data-st]').forEach(function (b) { b.onclick = function () { X.tab = b.getAttribute('data-st'); viewSuppliers(); }; });
+  ({ list: drawSupList, cat: drawSupCatalog, anom: drawSupAnomalies, sync: drawSupSync }[X.tab] || drawSupList)();
+}
+function supErr(e) { return '<div class="empty">' + esc(errMsg(e)) + '</div>'; }
+function drawSupList() {
+  var X = S.sup;
+  $('sb').innerHTML = '<div class="bar" style="margin-top:0"><input id="sq" placeholder="חיפוש ספק" style="width:240px" value="' + esc(X.q) + '"></div><div id="sl"><div class="loading"><span class="spin"></span> טוען…</div></div>';
+  $('sq').oninput = function () { X.q = this.value; paintSupList(); };
+  api('sup_list').then(function (r) { X.list = r.suppliers; if (S.view === 'suppliers' && X.tab === 'list') paintSupList(); }, function (e) { $('sl').innerHTML = supErr(e); });
+}
+function paintSupList() {
+  var X = S.sup, f = (X.q || '').trim().toLowerCase(), list = (X.list || []).filter(function (s) { return !f || (s.name + ' ' + s.country).toLowerCase().indexOf(f) >= 0; });
+  $('sl').innerHTML = list.length ? '<div class="card"><table><thead><tr><th>ספק</th><th class="hide-sm">מדינה</th><th>סטטוס</th><th>מסמכים</th><th>פריטים</th><th class="hide-sm">מייל אחרון</th></tr></thead><tbody>' +
+    list.map(function (s) {
+      return '<tr class="r" data-sid="' + esc(s.id) + '"><td><div class="name">' + esc(s.name) + '</div></td><td class="hide-sm sub">' + esc(s.country) + '</td>' +
+        '<td><span class="badge ' + (s.status === 'טיוטה' ? 'warn' : s.status === 'פעיל' ? 'on' : 'off') + '">' + esc(s.status) + '</span></td>' +
+        '<td class="num">' + s.docCount + '</td><td class="num">' + s.itemCount + '</td><td class="hide-sm sub nw">' + esc(s.lastMail ? dmyFull(s.lastMail) : '—') + '</td></tr>';
+    }).join('') + '</tbody></table></div>'
+    : '<div class="card"><div class="empty">' + (f ? 'אין תוצאות' : 'עוד אין ספקים. מתייגים מייל בתווית "ספקים-חינוך" והסנכרון היומי יפתח ספק.') + '</div></div>';
+  document.querySelectorAll('[data-sid]').forEach(function (tr) { tr.onclick = function () { openSupplier(tr.getAttribute('data-sid')); }; });
+}
+function openSupplier(id) {
+  closeDrawer();
+  var wrap = document.createElement('div'); wrap.id = 'dr';
+  wrap.innerHTML = '<div class="dim" id="dd"></div><aside class="drawer" role="dialog" style="width:min(680px,100%)"><div class="dh"><div style="flex:1"><h2 id="sh">ספק</h2></div><button class="icon" id="dx">✕</button></div><div class="db" id="sd"><div class="loading"><span class="spin"></span> טוען…</div></div></aside>';
+  document.body.appendChild(wrap); $('dd').onclick = closeDrawer; $('dx').onclick = closeDrawer;
+  api('sup_get', { id: id }).then(function (r) {
+    var s = r.supplier;
+    $('sh').innerHTML = esc(s.name) + ' <span class="badge ' + (s.status === 'טיוטה' ? 'warn' : 'on') + '">' + esc(s.status) + '</span>';
+    $('sd').innerHTML =
+      (s.status === 'טיוטה' ? '<div class="note" style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:13px">הספק נפתח אוטומטית ממייל. אחרי בדיקת הפרטים אפשר לאשר אותו, ומאותו רגע הסנכרון ימשיך לתייג את הדואר שלו לבד.</div>' : '') +
+      '<div class="grid2"><div class="f"><label>שם</label><input id="sf-name" value="' + esc(s.name) + '"></div><div class="f"><label>מדינה</label><input id="sf-country" value="' + esc(s.country) + '"></div>' +
+      '<div class="f"><label>איש קשר</label><input id="sf-contact" value="' + esc(s.contact) + '"></div><div class="f"><label>תחום</label><input id="sf-field" value="' + esc(s.field) + '"></div></div>' +
+      '<div class="f"><label>כתובות מייל (מופרדות בפסיק)</label><input id="sf-emails" dir="ltr" value="' + esc(s.emails) + '"></div>' +
+      '<div class="f"><label>הערות</label><textarea id="sf-notes" rows="2">' + esc(s.notes) + '</textarea></div>' +
+      '<div class="acts" style="justify-content:flex-start;margin-bottom:14px"><button class="btn sm" id="sf-save">שמירה</button>' + (s.status === 'טיוטה' ? '<button class="btn sm" id="sf-ok" style="background:#16a34a">אישור כספק</button>' : '') + '</div>' +
+      '<h3 style="font-size:15px;margin:14px 0 8px">מסמכים (' + r.docs.length + ')</h3>' +
+      (r.docs.length ? '<ul class="dl">' + r.docs.map(function (d) {
+        return '<li><span><span class="badge">' + esc(d.type) + '</span> ' + esc(d.summary || '') + '<div class="sub">' + esc(dmyFull(d.date)) + (d.validUntil ? ' · בתוקף עד ' + esc(dmyFull(d.validUntil)) : '') + '</div></span>' +
+          (/^https:\/\//.test(d.url) ? '<a class="btn ghost sm" href="' + esc(d.url) + '" target="_blank" rel="noopener">פתיחה</a>' : '') + '</li>'; }).join('') + '</ul>' : '<div class="sub">אין מסמכים</div>') +
+      '<h3 style="font-size:15px;margin:18px 0 8px">פריטים (' + r.items.length + ')</h3>' +
+      (r.items.length ? '<div class="card"><table><thead><tr><th>פריט</th><th>עלות</th><th class="hide-sm">עודכן</th></tr></thead><tbody>' + r.items.map(function (i) {
+        return '<tr><td><div class="name">' + esc(i.name) + '</div><div class="sub">' + esc(i.sku) + (i.leadTime ? ' · אספקה ' + esc(i.leadTime) : '') + (i.moq ? ' · MOQ ' + esc(i.moq) : '') + '</div></td><td class="num nw ltr">' + esc(money(i.price, i.currency)) + '</td><td class="hide-sm sub nw">' + esc(i.priceDate ? dmyFull(i.priceDate) : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '<div class="sub">אין פריטים</div>');
+    var save = function (btn, status) {
+      busy(btn, api('sup_save', { supplier: { id: id, name: $('sf-name').value, country: $('sf-country').value, contact: $('sf-contact').value, field: $('sf-field').value,
+        emails: $('sf-emails').value, notes: $('sf-notes').value, status: status || s.status } }), status ? 'הספק אושר' : 'נשמר',
+        function () { closeDrawer(); if (S.view === 'suppliers') drawSupList(); });
+    };
+    $('sf-save').onclick = function () { save(this); };
+    if ($('sf-ok')) $('sf-ok').onclick = function () { save(this, 'פעיל'); };
+  }, function (e) { $('sd').innerHTML = supErr(e); });
+}
+function drawSupCatalog() {
+  var X = S.sup, t = null;
+  $('sb').innerHTML = '<div class="bar" style="margin-top:0"><input id="cq" placeholder="חיפוש בכל הספקים: שם, מק״ט או ספק" style="width:340px" value="' + esc(X.cq) + '"></div><div id="cl"><div class="loading"><span class="spin"></span> טוען…</div></div>';
+  var load = function () {
+    api('sup_items', { q: X.cq }).then(function (r) {
+      if (S.view !== 'suppliers' || X.tab !== 'cat' || !$('cl')) return;
+      $('cl').innerHTML = r.items.length ? '<div class="card"><table><thead><tr><th>פריט</th><th>ספק</th><th>עלות</th><th class="hide-sm">יחידה</th><th class="hide-sm">עודכן</th></tr></thead><tbody>' + r.items.map(function (i) {
+        return '<tr><td><div class="name">' + esc(i.name) + '</div><div class="sub">' + esc(i.sku) + '</div></td><td>' + esc(i.supplierName) + '</td><td class="num nw ltr">' + esc(money(i.price, i.currency)) + '</td><td class="hide-sm sub">' + esc(i.unit) + '</td><td class="hide-sm sub nw">' + esc(i.priceDate ? dmyFull(i.priceDate) : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' + (r.items.length >= 200 ? '<div class="hint">מוצגות 200 התוצאות הראשונות — דייקו את החיפוש.</div>' : '') : '<div class="card"><div class="empty">לא נמצאו פריטים</div></div>';
+    }, function (e) { if ($('cl')) $('cl').innerHTML = supErr(e); });
+  };
+  $('cq').oninput = function () { X.cq = this.value; clearTimeout(t); t = setTimeout(load, 250); };
+  load();
+}
+function drawSupAnomalies() {
+  $('sb').innerHTML = '<div class="note" style="background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:12px;color:var(--muted);font-size:13px">שינויי מחיר של מעל 30% נכנסו למערכת אוטומטית וסומנו כאן לבדיקה. אם זו טעות בחילוץ — "בטל עדכון" מחזיר את המחיר הקודם.</div><div id="al"><div class="loading"><span class="spin"></span> טוען…</div></div>';
+  api('sup_anomalies').then(function (r) {
+    if (!$('al')) return;
+    $('al').innerHTML = r.anomalies.length ? '<div class="card"><table><thead><tr><th>פריט</th><th>ספק</th><th>שינוי</th><th class="hide-sm">תאריך</th><th></th></tr></thead><tbody>' + r.anomalies.map(function (a) {
+      var pct = a.oldPrice ? Math.round((a.newPrice - a.oldPrice) / a.oldPrice * 100) : null;
+      return '<tr><td><div class="name">' + esc(a.itemName) + '</div><div class="sub">' + esc(a.sku) + '</div></td><td>' + esc(a.supplier) + '</td>' +
+        '<td class="num nw ltr">' + (a.oldPrice === null ? '' : esc(money(a.oldPrice, a.currency)) + ' ← ') + esc(money(a.newPrice, a.currency)) + (pct === null ? '' : ' <span class="flag">' + (pct > 0 ? '+' : '') + pct + '%</span>') + '</td>' +
+        '<td class="hide-sm sub nw">' + esc(a.date ? dmyFull(a.date) : '') + '</td><td>' + (isAdmin() ? '<button class="btn ghost sm" data-rv="' + esc(a.historyId) + '">בטל עדכון</button>' : '') + '</td></tr>';
+    }).join('') + '</tbody></table></div>' : '<div class="card"><div class="empty">אין חריגים 🙌</div></div>';
+    document.querySelectorAll('[data-rv]').forEach(function (b) {
+      b.onclick = function () { if (!confirm('להחזיר את המחיר הקודם?')) return; busy(b, api('sup_revert', { historyId: b.getAttribute('data-rv') }), 'המחיר הוחזר', drawSupAnomalies); };
+    });
+  }, function (e) { if ($('al')) $('al').innerHTML = supErr(e); });
+}
+function drawSupSync() {
+  $('sb').innerHTML = '<div id="ss"><div class="loading"><span class="spin"></span> טוען…</div></div>';
+  api('sup_sync_status').then(function (r) {
+    if (!$('ss')) return;
+    var l = r.last || {};
+    $('ss').innerHTML = '<div class="card" style="padding:16px 18px">' +
+      '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>ריצה אחרונה:</b> <span>' + esc(r.lastRun || 'עוד לא רץ') + '</span>' +
+        (isAdmin() ? '<span class="spacer"></span><button class="btn sm" id="sy-now">עדכן עכשיו</button>' : '') + '</div>' +
+      (r.lastRun ? '<div class="sub" style="margin-top:6px">' + (l.processed || 0) + ' הודעות · ' + (l.items || 0) + ' פריטים עודכנו · ' + (l.anomalies || 0) + ' חריגים · ' + (l.errors || 0) + ' שגיאות' + (l.pending ? ' · ' + l.pending + ' ממתינות להמשך' : '') + '</div>' : '') +
+      '<div class="sub" style="margin-top:6px">' + (r.triggerInstalled ? 'הסנכרון היומי פעיל (סביב 12:00)' : '⚠ הסנכרון היומי עוד לא הותקן — להריץ supInstallTrigger()') + '</div>' +
+      (r.hasKey ? '' : '<div class="flag" style="margin-top:8px">חסר ANTHROPIC_API_KEY ב-Script Properties — בלעדיו אין חילוץ מהמיילים.</div>') + '</div>' +
+      '<h3 style="font-size:15px;margin:18px 0 8px">שגיאות אחרונות</h3>' +
+      (r.errors.length ? '<div class="card"><table><thead><tr><th>תאריך</th><th>הודעה</th><th>שגיאה</th></tr></thead><tbody>' + r.errors.map(function (e) {
+        return '<tr><td class="sub nw">' + esc(e.date ? dmyFull(e.date) : '') + '</td><td class="sub ltr">' + esc(e.msgId) + '</td><td>' + esc(e.error) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="card"><div class="empty">אין שגיאות</div></div>');
+    if ($('sy-now')) $('sy-now').onclick = function () {
+      var b = this; b.disabled = true; b.innerHTML = '<span class="spin"></span> מסנכרן… (עד כמה דקות)';
+      api('sup_sync_now').then(function (x) { toast('עובדו ' + x.processed + ' הודעות, ' + x.items + ' פריטים'); if (S.view === 'suppliers' && S.sup.tab === 'sync') drawSupSync(); },
+        function (e) { b.disabled = false; b.textContent = 'עדכן עכשיו'; toast(errMsg(e), 1); });
+    };
+  }, function (e) { if ($('ss')) $('ss').innerHTML = supErr(e); });
 }
 function drawFollowups() {
   $('qb').innerHTML = '<div class="loading"><span class="spin"></span> מנסח תזכורות…</div>';
