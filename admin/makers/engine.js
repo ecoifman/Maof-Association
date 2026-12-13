@@ -80,6 +80,7 @@
     chairDepth: 0.45,    // עומק אזור הכיסא מקצה השולחן
     doorClear: 1.0,      // עומק אזור חופשי מול דלת
     viseClear: 0.4,      // מקום פנוי בכל קצה של שולחן הנגרים למלחציים
+    titleMotifs: [['D01', 'S', -1], ['D03', 'S', 1]], // שלט קבוע: גלגלי שיניים משמאל לכותרת, פטיש מימין (אייל 13.12)
     panelBottom: 0.8,    // גובה תחתית לוח התלייה מהרצפה
     adultRow: 1.6,       // שורה עליונה (רק למבוגר) מעל גובה זה
     freeWallMin: 0.2, freeWallMax: 0.5
@@ -489,6 +490,7 @@
       }
     }
     items.forEach(function (it) { it.x = round2(it.x); it.y = round2(it.y); });
+    ensureTitleSign(room, items);
     return { centralWall: cw, items: items, notes: notes };
   }
 
@@ -594,7 +596,7 @@
       if (zs.length > 2) add('warn', 'cnc', 'יותר מ-2 שלטי אזור על ה' + WALL_NAMES[w], zs.map(function (i) { return i.id; }));
       var dArea = on.filter(function (i) { return CATALOG[i.code].group === 'D'; }).reduce(function (a, i) { var s = itemSize(i); return a + s.w * s.h; }, 0);
       if (dArea > 0.1 * wallLen(room, w) * (room.H || 2.8)) add('warn', 'cnc', 'קישוטים תופסים יותר מ-10% מה' + WALL_NAMES[w], on.map(function (i) { return i.id; }));
-      if (w === cwall) on.filter(function (i) { return ['T', 'L'].indexOf(CATALOG[i.code].group) < 0 && i.code !== 'Z06' && !(i.code === 'D01' && i.size === 'S'); }).forEach(function (i) { add('info', 'cnc', 'בקיר המרכזי רק כותרת, לוגו ושלט בטיחות: ' + CATALOG[i.code].name, [i.id]); });
+      if (w === cwall) on.filter(function (i) { return ['T', 'L'].indexOf(CATALOG[i.code].group) < 0 && i.code !== 'Z06' && !(i.code === 'D01' && i.size === 'S') && !/^ttl-/.test(i.id); }).forEach(function (i) { add('info', 'cnc', 'בקיר המרכזי רק כותרת, לוגו ושלט בטיחות: ' + CATALOG[i.code].name, [i.id]); });
     });
     // R9 קירות נקיים 20–50%
     var wallTotal = 2 * (room.L + room.W), covered = 0;
@@ -738,6 +740,55 @@
     return 'Wall colours: walls ' + c('wall') + ', central wall behind the workbench ' + c('central') + (l.accentWall ? ', accent wall (' + l.accentWall + ' side) ' + c('accent') : '') + '. Floor: ' + ({ tile: 'light grey ceramic floor tiles', wood: 'light oak parquet', vinyl: 'grey-green vinyl', rubber: 'blue-grey rubber flooring' }[l.floor] || l.floor) + (FLOORS[l.floor] ? ' ' + FLOORS[l.floor][0] : '') + '.';
   }
 
+  /* שלט קבוע (אייל 13.12): "מרחב המייקרים" (T01) תמיד מעל לוח הבירץ' הראשי, ומשני צדדיו מוטיבים של מייקרים
+     (גלגלי שיניים D01 ופטיש D03, גודל S). מוסיף רק מה שחסר, לא מזיז שום דבר קיים */
+  function ensureTitleSign(room, items) {
+    var panel = items.filter(function (o) { return o.id === 'panel'; })[0];
+    if (!panel || !CATALOG.T01) return [];
+    var added = [], ps = itemSize(panel), pz = panel.z != null ? panel.z : RULES.panelBottom, wall = panel.wall;
+    var along = function (o) { return wall === 'S' || wall === 'N' ? o.x : o.y; };
+    var wallLen = wall === 'S' || wall === 'N' ? room.L : room.W;
+    var title = items.filter(function (o) { return o.code === 'T01'; })[0];
+    if (!title) {
+      var tc = CATALOG.T01, ts = room.H && room.H < 2.6 ? 'S' : 'M', tsc = tc.scales[ts] || 1;
+      var tp = onWall(room, wall, along(panel), tc.d);
+      title = { id: 'ttl', code: 'T01', x: round2(tp.x), y: round2(tp.y), rot: tp.rot, wall: wall, z: round2(pz + ps.h + 0.12), w: round2(tc.w * tsc), h: round2(tc.h * tsc), size: ts };
+      items.push(title); added.push(title);
+    }
+    var tt = along(title), tw = title.w || CATALOG.T01.w, tz = title.z != null ? title.z : pz + ps.h + 0.12, th = title.h || CATALOG.T01.h;
+    var ops = (room.openings || []).filter(function (o) { return o.wall === wall; });
+    RULES.titleMotifs.forEach(function (m) {
+      var code = m[0], c0 = CATALOG[code]; if (!c0) return;
+      if (items.some(function (o) { return o.code === code && o.wall === wall && Math.abs(along(o) - tt) < tw / 2 + 0.6; })) return;
+      var sc = c0.scales[m[1]] || 1, w = round2(c0.w * sc), h = round2(c0.h * sc);
+      var t = tt + m[2] * (tw / 2 + 0.12 + w / 2), z = round2(tz + th / 2 - h / 2);
+      if (t - w / 2 < 0.05 || t + w / 2 > wallLen - 0.05) return;
+      if (room.H && z + h > room.H - 0.05) z = round2(room.H - 0.05 - h);
+      var hit = ops.some(function (o) { var o0 = o.offset, o1 = o.offset + o.width, s0 = o.sill || 0, s1 = s0 + (o.height || 0); return t + w / 2 > o0 && t - w / 2 < o1 && z + h > s0 && z < s1; });
+      if (hit) return;
+      var q = onWall(room, wall, t, c0.d);
+      var it = { id: 'ttl-' + code, code: code, x: round2(q.x), y: round2(q.y), rot: q.rot, wall: wall, z: z, w: w, h: h, size: m[1] };
+      items.push(it); added.push(it);
+    });
+    return added;
+  }
+
+  /* לוח הכלים מסודר בקבוצות (אייל 13.12): כל סוג כלי במקום אחד, עם מסגרת ושם. band: top=למבוגר, mid=ציוד מגן, low=לילדים ליד שולחן העבודה */
+  var PEG_GROUPS = {
+    main: [
+      { key: 'drills', he: 'מקדחות · מבוגר בלבד', n: 2, band: 'top' },
+      { key: 'glasses', he: 'משקפי מגן', n: 6, band: 'mid' },
+      { key: 'earmuffs', he: 'אוזניות', n: 6, band: 'mid' },
+      { key: 'screwdrivers', he: 'מברגים', n: 6, band: 'low' },
+      { key: 'hammers', he: 'פטישים', n: 4, band: 'low' },
+      { key: 'files', he: 'פצירות', n: 4, band: 'low' }
+    ],
+    side: [
+      { key: 'clamps', he: 'מלחציים', n: 4, band: 'mid' },
+      { key: 'pliers', he: 'צבתות', n: 3, band: 'low' }
+    ]
+  };
+
   /* ---------- פרומפט להדמיה: ה-AI מלביש בלבד ----------
      קצר ומחייב: "רק חומרים ותאורה". רשימות פריטים ארוכות גרמו למודל לצייר מחדש את החדר (13.12) */
   function renderPrompt(room, items, style, look) {
@@ -746,7 +797,7 @@
     var mats = [
       'all carpentry furniture in light birch plywood (18 mm, clear lacquer) with planed pine frames',
       'child-size birch plywood chairs with CNC-cut side frames and a hand-hole in the backrest',
-      'the pegboard and the tools on it kept exactly as drawn',
+      'the birch pegboard as a tidy shadow board: tools hang in labelled groups exactly as drawn (drills together at the top, all safety glasses together, all ear muffs together, screwdrivers together, hammers together, files together), each group inside a thin engraved outline',
       has('printer') ? 'the black 3D printer on its birch cabinet' : '',
       has('cabinet') ? 'closed birch cabinets with engraved doors' : '',
       has('bins') ? 'the tall birch cubby unit with transparent clear-plastic pull-out boxes' : '',
@@ -760,6 +811,7 @@
       'Edit this image: turn this simple 3D render into a photorealistic photograph of the same school maker room for young children.',
       'Keep the exact same camera, framing, perspective and room shape, and every object in exactly the same position, size, count, orientation and colour. Do not add, remove, duplicate, move or resize anything. Empty walls stay empty and empty floor stays empty. Anything outside the room stays a plain light grey background.',
       'Only upgrade materials, textures and lighting: ' + mats + '.',
+      'Make it look like a real professional interior photograph: physically accurate light and soft shadows, real wood grain, fine material detail, natural colour, slight depth of field, no CGI or cartoon look.',
       lookPrompt(look) + ' Soft natural daylight from the windows that are drawn, realistic soft shadows, clean and tidy.',
       style ? 'Extra style notes (materials and light only, never layout): ' + style : ''
     ].filter(Boolean).join('\n');
@@ -856,7 +908,7 @@
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
+    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize
   };
