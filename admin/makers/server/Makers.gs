@@ -164,12 +164,12 @@ function mkRender_(body) {
   // סדר הייחוסים: קודם הסצנה (גיאומטריה מחייבת), אחר כך התמונה המקורית (חומרים, אור, הקשר)
   var urls = [mkHfUpload_(body.scene)];
   if (body.photo) urls.push(mkHfUpload_(body.photo));
-  var prompt = String(body.prompt || '') + '\nReference image 1 = exact geometry and camera (must be preserved). Reference image 2 = the real room photo (match walls, floor, windows and light).';
+  var prompt = String(body.prompt || '') + '\nReference image 1 = exact geometry, camera and the complete list of objects (must be preserved).' + (body.photo ? ' Reference image 2 = the real room photographed from the same camera: copy its wall finish, floor, ceiling, windows, curtains and light, but use the furniture of reference image 1 only.' : '');
   var payload = { prompt: prompt, aspect_ratio: body.aspect || '4:3' };
   if (/qwen-image/.test(model)) {
     // בלי "שיפור פרומפט" אוטומטי, כדי שהמודל לא ישכתב את הוראות הגיאומטריה
     payload.resolution = '2k'; payload.prompt_extend = false; payload.enable_thinking = false;
-    payload.negative_prompt = 'moved furniture, extra furniture, missing furniture, resized furniture, distorted proportions, changed camera angle, plants, flowers';
+    payload.negative_prompt = 'moved furniture, extra furniture, missing furniture, resized furniture, distorted proportions, changed camera angle, added shelves, added cubbies, wall mural, wall graphics, posters, extra signs, plants, flowers, toys, clutter';
   }
   payload[mkProp_('HF_IMAGES_FIELD', 'image_urls')] = urls;
   var r = UrlFetchApp.fetch(mkHfBase_() + '/' + model.replace(/^\//, ''), {

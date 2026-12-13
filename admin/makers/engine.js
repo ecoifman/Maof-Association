@@ -393,22 +393,7 @@
     if (placed.length < tables.length) notes.push('נכנסו רק ' + placed.length + ' שולחנות ישיבה מתוך ' + tables.length + ' עם מעברים של ' + RULES.tableGap + ' מ׳. לא נכנסו: ' + tables.slice(placed.length).map(function (c) { return CATALOG[c].name; }).join(', '));
     placed.forEach(function (c, ti) {
       var code = tables[ti], tc = CATALOG[code], gid = (tc.type === 'round' ? 'rt' : 'st') + ti;
-      items.push({ id: gid, code: code, x: c[0], y: c[1], rot: 0, group: gid });
-      if (tc.table) { // שולחן מלבני של ספק: 2 כיסאות בכל צד ארוך
-        [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q, j) {
-          var px = q[0] * tc.w / 4, py = q[1] * (tc.d / 2 + 0.1);
-          items.push({ id: gid + 'c' + j, code: prefs.chairCode, x: round2(c[0] + px), y: round2(c[1] + py), rot: q[1] < 0 ? 0 : 180, group: gid });
-        });
-        return;
-      }
-      var n2 = tc.type === 'square' ? Math.max(prefs.chairsPerRound, 2) : prefs.chairsPerRound;
-      for (var j = 0; j < n2; j++) {
-        var a, rr;
-        if (tc.type === 'square') { a = Math.PI / 2 * (j % 4) + (j >= 4 ? 0.35 : 0) - (n2 > 4 && j < 4 ? 0.35 : 0); rr = tc.w / 2 + 0.1; }
-        else { a = Math.PI * 2 * j / n2 + Math.PI / 4; rr = tc.w / 2 + 0.12; }
-        items.push({ id: gid + 'c' + j, code: prefs.chairCode, x: round2(c[0] + Math.cos(a) * rr), y: round2(c[1] + Math.sin(a) * rr),
-          rot: Math.round((Math.atan2(-Math.cos(a), -Math.sin(a)) * 180 / Math.PI + 360) % 360), group: gid });
-      }
+      tableGroup(code, c[0], c[1], prefs, gid).forEach(function (o) { items.push(o); });
     });
 
     // 4. פינה רכה: שטיח + פופים בפינה הרחוקה מהקיר המרכזי, לא מול דלת
@@ -732,20 +717,44 @@
     var b = bom(items).filter(function (r) { return !r.comfort; }).map(function (r) { return r.qty + '× ' + r.name; }).join(', ');
     return [
       'Photorealistic interior render of a school maker room for young children (kindergarten to grade 3).',
-      'STRICT: keep the exact camera, room geometry, furniture positions, sizes and proportions from the reference 3D image. Do not add, remove, move or resize furniture. Only apply materials, lighting and styling.',
+      'TASK: turn reference image 1 (a simple 3D scene) into a photograph of the SAME room. Every object in the photo must be one that is visible in reference image 1, in the same place, at the same size, seen from the same camera. Keep the walls, windows, door and empty areas exactly as they are.',
+      'Do NOT add anything that is not in reference image 1: no extra furniture, shelves, cubbies, wall murals, posters, signs, plants, toys or decorations. Empty walls stay empty walls; empty floor stays empty floor. Do not remove or move anything either.',
       'Room ' + room.L.toFixed(2) + ' × ' + room.W.toFixed(2) + ' m, ceiling ' + (room.H || 2.8).toFixed(2) + ' m. Furniture (true size): ' + b + '.',
       'Materials: light birch plywood 18mm surfaces with clear lacquer, planed pine frames, locking caster wheels on all tables.',
-      'Central wall: birch pegboard with slots, painted wall behind it in muted teal; tools hung symmetrically: 2 cordless drills in the top row (adult only), 6 safety glasses and 6 ear muffs in the middle row, small hammers, screwdrivers and files in the bottom row near the workbench; vises on both ends of the workbench.',
+      'Central wall: birch pegboard with slots on the painted wall; tools hung symmetrically: 2 cordless drills in the top row (adult only), 6 safety glasses and 6 ear muffs in the middle row, small hammers, screwdrivers and files in the bottom row near the workbench; vises on both ends of the workbench.',
       'Above the pegboard: the Maof logo with the Hebrew text "מרחב המייקרים"; another logo on the workbench front apron.',
       items.some(function (i) { return CATALOG[i.code].type === 'cabinet'; }) ? 'Closed birch cabinets with doors engraved with maker motifs (gears, tools), exactly where the reference shows them.' : '',
       items.some(function (i) { return CATALOG[i.code].type === 'printer'; }) ? 'A Bambu Lab P2S enclosed 3D printer with the AMS unit on top, standing on a closed birch base cabinet with engraved doors, exactly where the reference shows it.' : '',
       items.some(function (i) { return CATALOG[i.code].supplier; }) ? 'Supplier furniture in natural light wood (Montessori style), exact size and position as in the reference: ' + bom(items).filter(function (r) { return r.supplier; }).map(function (r) { return r.qty + '× ' + ({ Y1: 'free-standing wooden shadow-theatre frame with a white translucent screen', Y2: 'narrow tall wooden cubby unit with pull-out trays', Y3: 'closed wooden locker cube with 9 small doors (3×3)', Y4: 'low kids light table with a glowing white translucent top', Y5: 'low kids LEGO table on wheels with a baseplate top and storage rim', Y6: 'two caramel-rose magnetic wall strips (23×58 cm each) mounted at child height', Y7: 'wooden cut-out letters reading "READING CORNER" on the wall above the soft corner' }[r.code] || r.name); }).join(', ') + '.' : '',
       items.some(function (i) { return CATALOG[i.code].type === 'cnc'; }) ? 'CNC-cut birch plywood wall signage and maker decor (6–9 mm, natural birch with muted logo colours), exactly the shapes, sizes and positions shown on the walls of the reference: ' + bom(items).filter(function (r) { return CATALOG[r.code].type === 'cnc'; }).map(function (r) { return r.qty + '× ' + r.name.replace(' (CNC בירץ׳)', ''); }).join(', ') + '.' : '',
-      'Materials library shelf with removable drawers in muted red, pink, teal, yellow and blue.',
-      'Comfort layer: warm white walls, one accent mural wall with maker motifs (gears, robots, hammers) in the muted logo palette, floating birch shelves for student projects, Hebrew zone signs ("אזור עבודה", "ספריית חומרים", "תכנון ויצירה"), a soft corner with a rug and poufs. No plants or flowers. Natural daylight.',
-      look ? lookPrompt(look) : '',
+      items.some(function (i) { return CATALOG[i.code].type === 'shelf'; }) ? 'Materials library shelf with removable drawers in muted red, pink, teal, yellow and blue, exactly where the reference shows it.' : '',
+      items.some(function (i) { return CATALOG[i.code].type === 'rug'; }) ? 'Soft corner exactly where the reference shows it: a low-pile rug' + (items.some(function (i) { return CATALOG[i.code].type === 'pouf'; }) ? ' with fabric poufs in muted logo colours' : '') + '.' : '',
+      'Plain painted walls in the colours below (no murals or wall graphics), natural daylight from the windows that are visible in the reference, soft realistic shadows. No plants or flowers.',
+      lookPrompt(look),
       style ? 'Extra style notes: ' + style : ''
     ].filter(Boolean).join('\n');
+  }
+
+  /* שולחן ישיבה עם הכיסאות שלו סביבו (משמש בסידור האוטומטי ובגרירה מהגלריה) */
+  function tableGroup(code, x, y, prefs, gid) {
+    var tc = CATALOG[code], out = [{ id: gid, code: code, x: x, y: y, rot: 0, group: gid }];
+    prefs = Object.assign({ chairCode: '4.1', chairsPerRound: 2 }, prefs || {});
+    if (tc.table) { // שולחן מלבני של ספק: 2 כיסאות בכל צד ארוך
+      [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q, j) {
+        var px = q[0] * tc.w / 4, py = q[1] * (tc.d / 2 + 0.1);
+        out.push({ id: gid + 'c' + j, code: prefs.chairCode, x: round2(x + px), y: round2(y + py), rot: q[1] < 0 ? 0 : 180, group: gid });
+      });
+      return out;
+    }
+    var n2 = tc.type === 'square' ? Math.max(prefs.chairsPerRound, 2) : prefs.chairsPerRound;
+    for (var j = 0; j < n2; j++) {
+      var a, rr;
+      if (tc.type === 'square') { a = Math.PI / 2 * (j % 4) + (j >= 4 ? 0.35 : 0) - (n2 > 4 && j < 4 ? 0.35 : 0); rr = tc.w / 2 + 0.1; }
+      else { a = Math.PI * 2 * j / n2 + Math.PI / 4; rr = tc.w / 2 + 0.12; }
+      out.push({ id: gid + 'c' + j, code: prefs.chairCode, x: round2(x + Math.cos(a) * rr), y: round2(y + Math.sin(a) * rr),
+        rot: Math.round((Math.atan2(-Math.cos(a), -Math.sin(a)) * 180 / Math.PI + 360) % 360), group: gid });
+    }
+    return out;
   }
 
   /* ---------- חדר לדוגמה: חדר 1 (5.60 × 6.56) ---------- */
@@ -766,7 +775,7 @@
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, sampleRoom: sampleRoom,
+    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize
   };
