@@ -1,0 +1,150 @@
+/* תוכנית קומה (SVG) במטרים, עם גרירה, סיבוב ומידות. צפון למעלה. */
+const E = window.MakerEngine;
+const C = E.CATALOG;
+const M = 0.7; // שוליים למידות
+const COLORS = { bench: '#d9b98a', square: '#e8d2ad', round: '#e8d2ad', chair: '#c9a46c', shelf: '#b98d57', panel: '#0f766e', cart: '#b91c1c', rug: '#fde68a', pouf: '#f9a8d4' };
+const fmt = v => (Math.round(v * 100) / 100).toFixed(2);
+
+function sy(room, y) { return room.W - y; }
+
+function openingRect(room, o, t) {
+  // מלבן דק על הקיר לציור הפתח
+  t = t || 0.12;
+  if (o.wall === 'S') return [o.offset, sy(room, 0) - t / 2, o.width, t];
+  if (o.wall === 'N') return [o.offset, sy(room, room.W) - t / 2, o.width, t];
+  if (o.wall === 'W') return [-t / 2, sy(room, o.offset + o.width), t, o.width];
+  return [room.L - t / 2, sy(room, o.offset + o.width), t, o.width];
+}
+
+function itemShape(room, it) {
+  const c = C[it.code], col = COLORS[c.type] || '#ccc';
+  const w = it.w || c.w, d = it.d || c.d;
+  let inner;
+  if (c.type === 'round') inner = `<circle cx="0" cy="0" r="${w / 2}" fill="${col}" stroke="#7c5a2e" stroke-width="0.015"/>`;
+  else if (c.type === 'pouf') inner = `<circle cx="0" cy="0" r="${w / 2}" fill="${col}" stroke="#9d174d" stroke-width="0.01"/>`;
+  else {
+    inner = `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}" rx="0.02" fill="${col}" stroke="#7c5a2e" stroke-width="0.015" ${c.type === 'rug' ? 'fill-opacity="0.6" stroke-dasharray="0.05 0.04"' : ''}/>`;
+    if (c.type === 'chair') inner += `<rect x="${-w / 2}" y="${d / 2 - 0.06}" width="${w}" height="0.06" fill="#7c5a2e"/>`; // משענת מאחור
+    if (c.type === 'shelf') for (let i = 1; i < 4; i++) inner += `<line x1="${-w / 2 + w * i / 4}" y1="${-d / 2}" x2="${-w / 2 + w * i / 4}" y2="${d / 2}" stroke="#7c5a2e" stroke-width="0.01"/>`;
+  }
+  // ב-SVG ציר y הפוך: rot 0 = פונה צפונה (+y בתוכנית) = למעלה במסך
+  const rot = it.rot || 0; // rot 0 = פונה צפונה = למעלה במסך; SVG מסובב עם כיוון השעון
+  const lbl = c.type === 'chair' || c.type === 'pouf' ? '' : `<text x="0" y="0.04" font-size="0.14" text-anchor="middle" fill="#3b2a12" transform="rotate(${-rot})" style="pointer-events:none">${it.code}</text>`;
+  return `<g transform="translate(${it.x},${sy(room, it.y)}) rotate(${rot})">${inner}${lbl}</g>`;
+}
+
+function dimLine(x1, y1, x2, y2, text, off) {
+  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy), nx = -dy / len * off, ny = dx / len * off;
+  const ax = x1 + nx, ay = y1 + ny, bx = x2 + nx, by = y2 + ny, mx = (ax + bx) / 2, my = (ay + by) / 2;
+  const ang = Math.atan2(dy, dx) * 180 / Math.PI, a2 = ang > 90 || ang < -90 ? ang + 180 : ang;
+  return `<g class="dim" stroke="#64748b" stroke-width="0.008" fill="#334155">
+    <line x1="${x1}" y1="${y1}" x2="${ax}" y2="${ay}" stroke-dasharray="0.02 0.02"/><line x1="${x2}" y1="${y2}" x2="${bx}" y2="${by}" stroke-dasharray="0.02 0.02"/>
+    <line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}"/>
+    <circle cx="${ax}" cy="${ay}" r="0.02"/><circle cx="${bx}" cy="${by}" r="0.02"/>
+    <text x="${mx}" y="${my}" dy="-0.04" font-size="0.13" text-anchor="middle" stroke="none" transform="rotate(${a2} ${mx} ${my})">${text}</text></g>`;
+}
+
+/* מציג את התוכנית. opts: { selected, issues, editable, onSelect(id), onMove(id,x,y), onEnd() , printMode } */
+export function drawPlan(host, room, items, opts) {
+  opts = opts || {};
+  const bad = new Set();
+  (opts.issues || []).forEach(i => { if (i.level === 'error' || i.level === 'warn') i.ids.forEach(id => bad.add(id)); });
+  const vbW = room.L + 2 * M, vbH = room.W + 2 * M;
+  let s = `<svg class="plan" viewBox="${-M} ${-M} ${vbW} ${vbH}" xmlns="http://www.w3.org/2000/svg" font-family="Heebo,Arial">`;
+  // אריחי רצפה (עוזר לבדוק מול התמונות)
+  const tile = room.tile || 0;
+  s += `<rect x="0" y="0" width="${room.L}" height="${room.W}" fill="#f8fafc"/>`;
+  if (tile > 0.15) {
+    s += '<g stroke="#e2e8f0" stroke-width="0.006">';
+    for (let x = tile; x < room.L; x += tile) s += `<line x1="${x}" y1="0" x2="${x}" y2="${room.W}"/>`;
+    for (let y = tile; y < room.W; y += tile) s += `<line x1="0" y1="${sy(room, y)}" x2="${room.L}" y2="${sy(room, y)}"/>`;
+    s += '</g>';
+  }
+  // אזורי חובה: מול דלתות
+  (room.openings || []).filter(o => o.type === 'door').forEach(o => {
+    const z = E.doorZone(room, o);
+    s += `<rect x="${z.x0}" y="${sy(room, z.y1)}" width="${z.x1 - z.x0}" height="${z.y1 - z.y0}" fill="#fee2e2" fill-opacity="0.5" stroke="#fca5a5" stroke-width="0.008" stroke-dasharray="0.04 0.03"/>`;
+  });
+  (room.openings || []).forEach(o => { const r = E.obstacleRect(room, o); if (r) s += `<rect x="${r.x0}" y="${sy(room, r.y1)}" width="${r.x1 - r.x0}" height="${r.y1 - r.y0}" fill="#cbd5e1" stroke="#94a3b8" stroke-width="0.01"/><text x="${(r.x0 + r.x1) / 2}" y="${sy(room, (r.y0 + r.y1) / 2)}" font-size="0.11" text-anchor="middle" fill="#475569">${o.label || ''}</text>`; });
+  // קירות
+  const cw = opts.centralWall;
+  s += `<rect x="0" y="0" width="${room.L}" height="${room.W}" fill="none" stroke="#0f1f2e" stroke-width="0.1"/>`;
+  if (cw) {
+    const seg = { S: [0, room.W, room.L, room.W], N: [0, 0, room.L, 0], W: [0, 0, 0, room.W], E: [room.L, 0, room.L, room.W] }[cw];
+    s += `<line x1="${seg[0]}" y1="${seg[1]}" x2="${seg[2]}" y2="${seg[3]}" stroke="#5eada3" stroke-width="0.1"/>`;
+  }
+  // פתחים
+  (room.openings || []).forEach(o => {
+    const r = openingRect(room, o);
+    const col = o.type === 'door' ? '#fff' : o.type === 'window' ? '#bae6fd' : (o.sill || 0) > 1.0 || !o.depth ? '#e2e8f0' : '#94a3b8';
+    s += `<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" fill="${col}" stroke="#0f1f2e" stroke-width="0.012"/>`;
+    if (o.type === 'door') {
+      // קשת פתיחה
+      const p = { S: [o.offset, sy(room, 0), 1, -1], N: [o.offset, sy(room, room.W), 1, 1], W: [0, sy(room, o.offset), 1, -1], E: [room.L, sy(room, o.offset), -1, -1] }[o.wall];
+      const w = o.width;
+      if (o.wall === 'S' || o.wall === 'N') s += `<path d="M ${p[0]} ${p[1]} l 0 ${p[3] * w} A ${w} ${w} 0 0 ${o.wall === 'S' ? 1 : 0} ${p[0] + w} ${p[1]}" fill="none" stroke="#94a3b8" stroke-width="0.01"/>`;
+      else s += `<path d="M ${p[0]} ${p[1]} l ${p[2] * w} 0 A ${w} ${w} 0 0 ${o.wall === 'W' ? 0 : 1} ${p[0]} ${p[1] - w}" fill="none" stroke="#94a3b8" stroke-width="0.01"/>`;
+    }
+  });
+  // מידות חדר
+  s += dimLine(0, room.W, room.L, room.W, fmt(room.L) + ' מ׳', 0.35);
+  s += dimLine(0, room.W, 0, 0, fmt(room.W) + ' מ׳', -0.35);
+  // פריטים
+  items.filter(it => C[it.code]).sort((a, b) => (C[a.code].type === 'rug' ? -1 : 0) - (C[b.code].type === 'rug' ? -1 : 0)).forEach(it => {
+    s += `<g class="it${it.id === opts.selected ? ' sel' : ''}${bad.has(it.id) ? ' bad' : ''}" data-id="${it.id}">${itemShape(room, it)}</g>`;
+  });
+  // מרחקים לפריט הנבחר
+  const sel = items.find(i => i.id === opts.selected);
+  if (sel && !opts.printMode) {
+    const b = E.bbox(E.footprint(sel));
+    s += `<g opacity="0.9">` +
+      dimLine(0, sy(room, (b.y0 + b.y1) / 2), b.x0, sy(room, (b.y0 + b.y1) / 2), fmt(b.x0), 0) +
+      dimLine(b.x1, sy(room, (b.y0 + b.y1) / 2), room.L, sy(room, (b.y0 + b.y1) / 2), fmt(room.L - b.x1), 0) +
+      dimLine((b.x0 + b.x1) / 2, sy(room, b.y0), (b.x0 + b.x1) / 2, sy(room, 0), fmt(b.y0), 0) +
+      dimLine((b.x0 + b.x1) / 2, sy(room, room.W), (b.x0 + b.x1) / 2, sy(room, b.y1), fmt(room.W - b.y1), 0) + '</g>';
+  }
+  // שושנת רוחות
+  s += `<text x="${room.L + 0.35}" y="${-0.3}" font-size="0.16" text-anchor="middle" fill="#64748b">N ↑</text>`;
+  s += '</svg>';
+  host.innerHTML = s;
+  if (!opts.editable) return;
+
+  const svg = host.querySelector('svg');
+  const toRoom = ev => {
+    const pt = svg.createSVGPoint(); pt.x = ev.clientX; pt.y = ev.clientY;
+    const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    return { x: p.x, y: room.W - p.y };
+  };
+  let drag = null;
+  svg.addEventListener('pointerdown', ev => {
+    const g = ev.target.closest('.it');
+    if (!g) { opts.onSelect && opts.onSelect(null); return; }
+    const id = g.getAttribute('data-id'), it = items.find(i => i.id === id), p = toRoom(ev);
+    svg.querySelectorAll('.it.sel').forEach(n => n.classList.remove('sel')); g.classList.add('sel');
+    // גרירת שולחן מזיזה גם את הכיסאות שלו
+    const grp = it.group && C[it.code].type !== 'chair' && C[it.code].type !== 'pouf' ? items.filter(i => i.group === it.group || i.id === it.id) : [it];
+    if (it.group && (C[it.code].type === 'round' || C[it.code].type === 'square' || C[it.code].type === 'rug')) grp.splice(0, grp.length, ...items.filter(i => i.group === it.group || i.id === it.id));
+    drag = { id, moved: false, p0: p, orig: grp.map(i => ({ i, x: i.x, y: i.y, g: svg.querySelector('.it[data-id="' + i.id + '"] > g') })) };
+    svg.setPointerCapture(ev.pointerId);
+    ev.preventDefault();
+  });
+  svg.addEventListener('pointermove', ev => {
+    if (!drag) return;
+    const p = toRoom(ev), snap = v => Math.round(v * 20) / 20; // 5 ס"מ
+    const dx = snap(p.x - drag.p0.x), dy = snap(p.y - drag.p0.y);
+    if (dx || dy) drag.moved = true;
+    drag.orig.forEach(o => {
+      o.i.x = Math.round((o.x + dx) * 100) / 100; o.i.y = Math.round((o.y + dy) * 100) / 100;
+      if (o.g) o.g.setAttribute('transform', `translate(${o.i.x},${sy(room, o.i.y)}) rotate(${o.i.rot || 0})`);
+    });
+  });
+  const end = () => { if (drag) { const d = drag; drag = null; if (d.moved) opts.onEnd && opts.onEnd(d.id); else opts.onSelect && opts.onSelect(d.id); } };
+  svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+}
+
+/* מחזיר את ה-SVG כמחרוזת (לדוח) */
+export function planSvg(room, items, centralWall) {
+  const d = document.createElement('div');
+  drawPlan(d, room, items, { centralWall, printMode: true });
+  return d.innerHTML;
+}

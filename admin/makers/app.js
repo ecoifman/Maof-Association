@@ -1,0 +1,407 @@
+/* מודול "חדרי מייקרים" במערכת הניהול של מעוף.
+ * זרימה: תמונות → מידות (AI + אישור) → סידור לפי חוקים → תלת-ממד בזווית התמונה → הדמיה אוטומטית → דוח להדפסה. */
+import { drawPlan, planSvg } from './plan.js';
+import { createScene } from './scene.js';
+
+const E = window.MakerEngine, C = E.CATALOG;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const r2 = v => Math.round(v * 100) / 100;
+
+/* ---------- שרת (אותו Apps Script של מערכת הניהול) ---------- */
+let API_URL = 'https://script.google.com/macros/s/AKfycbwTm9c5HPEDwkrHTjZs1ge1SSTdgYDT_7JwNFS361rQENnLscxjyaT5Z6YMe3scof_MFA/exec';
+try { const q = new URLSearchParams(location.search); if (q.get('api')) API_URL = q.get('api'); } catch (e) {}
+const hubGet = k => { try { return JSON.parse(localStorage.getItem('maofhub_' + k)); } catch (e) { return null; } };
+async function api(action, data, timeoutMs) {
+  const token = hubGet('token');
+  if (!token) throw new Error('צריך להתחבר למערכת הניהול (חזרה לתפריט הראשי ← כניסה)');
+  const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), timeoutMs || 120000);
+  try {
+    const res = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action, token }, data || {})), redirect: 'follow', signal: ctrl.signal, cache: 'no-store' });
+    const txt = await res.text(); let r;
+    try { r = JSON.parse(txt); } catch (e) { throw new Error('תשובה לא תקינה מהשרת'); }
+    if (!r.ok) throw new Error(r.error === 'auth' ? 'פג תוקף ההתחברות — היכנסו שוב במערכת הניהול' : r.error === 'unknown action' || /unknown/i.test(r.error || '') ? 'השרת עוד לא מכיר את מודול המייקרים (צריך להוסיף את Makers.gs ל-Apps Script)' : (r.message || r.error || 'שגיאת שרת'));
+    return r;
+  } catch (e) { if (e.name === 'AbortError') throw new Error('השרת לא הגיב בזמן'); throw e; }
+  finally { clearTimeout(t); }
+}
+
+/* ---------- אחסון פרויקטים (בדפדפן) ---------- */
+const LSK = 'maofmk_';
+const store = {
+  index() { try { return JSON.parse(localStorage.getItem(LSK + 'index')) || { list: [], cur: null }; } catch (e) { return { list: [], cur: null }; } },
+  saveIndex(ix) { localStorage.setItem(LSK + 'index', JSON.stringify(ix)); },
+  load(id) { try { return JSON.parse(localStorage.getItem(LSK + 'p_' + id)); } catch (e) { return null; } },
+  save(p) {
+    p.updated = Date.now();
+    try { localStorage.setItem(LSK + 'p_' + p.id, JSON.stringify(p)); }
+    catch (e) { toast('האחסון בדפדפן מלא. ייצאו את הפרויקט לקובץ או מחקו תמונות.'); }
+    const ix = store.index(), row = ix.list.find(r => r.id === p.id);
+    if (row) row.name = p.name; else ix.list.push({ id: p.id, name: p.name });
+    ix.cur = p.id; store.saveIndex(ix);
+  },
+  remove(id) { localStorage.removeItem(LSK + 'p_' + id); const ix = store.index(); ix.list = ix.list.filter(r => r.id !== id); if (ix.cur === id) ix.cur = ix.list[0] && ix.list[0].id; store.saveIndex(ix); }
+};
+function newProject(sample) {
+  const room = sample ? E.sampleRoom() : { name: 'חדר חדש', L: 6, W: 7, H: 2.8, tile: 0.6, openings: [{ id: 'o1', wall: 'S', type: 'door', offset: 0.4, width: 0.9, sill: 0, height: 2.1, label: 'דלת' }] };
+  if (sample) room.tile = 0.6;
+  const p = { id: 'p' + Date.now().toString(36), name: room.name, room, photos: [], items: [], centralWall: null, prefs: {}, renders: [], estimate: null, style: '', sel: null };
+  relayout(p); return p;
+}
+function relayout(p) {
+  const res = E.autoLayout(p.room, p.prefs);
+  p.items = res.items; p.centralWall = res.centralWall; p.layoutNotes = res.notes;
+}
+
+let P = null, step = 'room', scene3 = null, photoSel = null;
+function save() { store.save(P); renderHeader(); }
+function toast(msg, ms) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; document.body.appendChild(d); setTimeout(() => d.remove(), ms || 3500); }
+
+/* ---------- כותרת ופרויקטים ---------- */
+function renderHeader() {
+  const ix = store.index();
+  $('projSel').innerHTML = ix.list.map(r => `<option value="${r.id}"${r.id === P.id ? ' selected' : ''}>${esc(r.name)}</option>`).join('');
+  $('pname').textContent = P.name + ' · ' + r2(P.room.L) + '×' + r2(P.room.W) + ' מ׳';
+  document.querySelectorAll('#steps button').forEach(b => b.classList.toggle('on', b.dataset.step === step));
+}
+$('projSel').onchange = e => { const p = store.load(e.target.value); if (p) { P = p; const ix = store.index(); ix.cur = p.id; store.saveIndex(ix); go('room'); } };
+$('projNew').onclick = () => { P = newProject(false); save(); go('room'); };
+$('projMore').onclick = () => {
+  const a = prompt('פעולות: 1 = ייצוא לקובץ, 2 = ייבוא מקובץ, 3 = שכפול, 4 = מחיקה, 5 = טעינת חדר 1 לדוגמה', '1');
+  if (a === '1') { const b = new Blob([JSON.stringify(P)], { type: 'application/json' }); const u = URL.createObjectURL(b); const l = document.createElement('a'); l.href = u; l.download = 'maker-room-' + P.name + '.json'; l.click(); }
+  else if (a === '2') $('jsonIn').click();
+  else if (a === '3') { P = JSON.parse(JSON.stringify(P)); P.id = 'p' + Date.now().toString(36); P.name += ' (עותק)'; save(); go(step); }
+  else if (a === '4' && confirm('למחוק את "' + P.name + '"?')) { store.remove(P.id); const ix = store.index(); P = ix.cur ? store.load(ix.cur) : newProject(true); save(); go('room'); }
+  else if (a === '5') { P = newProject(true); save(); go('room'); }
+};
+$('jsonIn').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const p = JSON.parse(await f.text()); p.id = 'p' + Date.now().toString(36); P = p; save(); go('room'); } catch (x) { toast('הקובץ לא תקין'); } e.target.value = ''; };
+document.querySelectorAll('#steps button').forEach(b => b.onclick = () => go(b.dataset.step));
+
+function go(s) { if (scene3) { scene3.dispose(); scene3 = null; } step = s; renderHeader(); ({ room: viewRoom, plan: viewPlan, '3d': view3d, render: viewRender, out: viewOut })[s](); window.scrollTo(0, 0); }
+
+/* ---------- תמונות ---------- */
+function resizeImage(src, max) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => { const s = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.82)); };
+    img.onerror = rej; img.src = src;
+  });
+}
+function videoFrames(file, n) {
+  return new Promise(res => {
+    const v = document.createElement('video'), url = URL.createObjectURL(file), out = [];
+    v.muted = true; v.playsInline = true; v.src = url;
+    v.onloadedmetadata = async () => {
+      for (let i = 0; i < n; i++) {
+        await new Promise(r => { v.onseeked = r; v.currentTime = v.duration * (0.1 + 0.8 * i / Math.max(1, n - 1)); });
+        const s = Math.min(1, 1280 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas');
+        c.width = Math.round(v.videoWidth * s); c.height = Math.round(v.videoHeight * s); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+        out.push(c.toDataURL('image/jpeg', 0.82));
+      }
+      URL.revokeObjectURL(url); res(out);
+    };
+    v.onerror = () => res(out);
+  });
+}
+$('fileIn').onchange = async e => {
+  const files = [...e.target.files]; e.target.value = '';
+  toast('מעבד ' + files.length + ' קבצים…');
+  for (const f of files) {
+    if (f.type.startsWith('video/')) { (await videoFrames(f, 4)).forEach((d, i) => P.photos.push({ id: 'ph' + Date.now().toString(36) + i, name: f.name + ' #' + (i + 1), data: d })); }
+    else { const d = await resizeImage(URL.createObjectURL(f), 1280); P.photos.push({ id: 'ph' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: f.name, data: d }); }
+  }
+  save(); go(step);
+};
+function photosHtml(selectable) {
+  return '<div class="photos">' + P.photos.map(ph => `<div class="ph${selectable && photoSel === ph.id ? ' on' : ''}" data-ph="${ph.id}"><img src="${ph.data}" alt=""><button class="x" data-del="${ph.id}" title="מחיקה">×</button>${ph.cam ? '<span class="pill" style="position:absolute;bottom:4px;right:4px">📷 מכויל</span>' : ''}</div>`).join('') + '</div>';
+}
+function bindPhotos(onPick) {
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = ev => { ev.stopPropagation(); P.photos = P.photos.filter(p => p.id !== b.dataset.del); save(); go(step); });
+  document.querySelectorAll('[data-ph]').forEach(d => d.onclick = () => onPick && onPick(d.dataset.ph));
+}
+
+/* ---------- שלב 1: החדר ---------- */
+function viewRoom() {
+  const R = P.room, est = P.estimate;
+  $('main').innerHTML = `<div class="grid">
+    <div>
+      <div class="card"><h2>תמונות החדר</h2>
+        <p class="hint">העלו 3–6 תמונות (או סרטון) מכל הפינות. ה-AI מעריך מהן את המידות לפי ייחוסים קבועים: רוחב דלת (90 ס״מ), גובה משקוף (2.10 מ׳), אריחי רצפה, שקעים וחלונות.</p>
+        ${photosHtml(false)}
+        <div class="drop" id="drop">+ העלאת תמונות / סרטון</div>
+        <div class="row" style="margin-top:10px"><button class="btn" id="est" ${P.photos.length ? '' : 'disabled'}>🔍 הערכת מידות מהתמונות (AI)</button><span class="hint" id="estSt"></span></div>
+        ${est ? `<div class="card" style="background:var(--soft);margin-top:10px;box-shadow:none"><b>הערכת ה-AI</b> <span class="pill ${est.confidence < 0.6 ? 'warn' : ''}">ביטחון ${Math.round((est.confidence || 0) * 100)}%</span><div class="hint" style="margin-top:4px;white-space:pre-wrap">${esc(est.notes || '')}</div><div class="hint" style="margin-top:4px">בדקו את המספרים בטופס ותקנו לפי הצורך. מדידה בסרט מדידה של קיר אחד משפרת הכל.</div></div>` : ''}
+      </div>
+    </div>
+    <div>
+      <div class="card"><h2>מידות ופתחים</h2>
+        <div class="f"><label>שם החדר / המוסד</label><input id="rName" value="${esc(P.name)}"></div>
+        <div class="f3">
+          <div class="f"><label>רוחב (מערב←מזרח) מ׳</label><input id="rL" type="number" step="0.01" value="${R.L}"></div>
+          <div class="f"><label>עומק (דרום←צפון) מ׳</label><input id="rW" type="number" step="0.01" value="${R.W}"></div>
+          <div class="f"><label>גובה תקרה מ׳</label><input id="rH" type="number" step="0.01" value="${R.H || 2.8}"></div>
+        </div>
+        <div class="f3">
+          <div class="f"><label>אריח רצפה מ׳</label><input id="rT" type="number" step="0.01" value="${R.tile || 0.6}"></div>
+          <div class="f"><label>קיר מרכזי</label><select id="rCW"><option value="">אוטומטי</option>${E.WALLS.map(w => `<option value="${w}"${R.centralWall === w ? ' selected' : ''}>${E.WALL_NAMES[w]}</option>`).join('')}</select></div>
+          <div class="f"><label>&nbsp;</label><button class="btn ghost" id="addO">+ פתח / מכשול</button></div>
+        </div>
+        <p class="hint">"מרחק" = מתחילת הקיר: בקירות צפון/דרום מהפינה המערבית (שמאל בתוכנית), בקירות מזרח/מערב מהפינה הדרומית (למטה).</p>
+        <table class="t"><thead><tr><th>קיר</th><th>סוג</th><th>תיאור</th><th>מרחק</th><th>רוחב</th><th>אדן</th><th>גובה</th><th>בולט</th><th></th></tr></thead><tbody>
+        ${(R.openings || []).map((o, i) => `<tr data-o="${i}">
+          <td><select data-k="wall">${E.WALLS.map(w => `<option${o.wall === w ? ' selected' : ''}>${w}</option>`).join('')}</select></td>
+          <td><select data-k="type">${[['door', 'דלת'], ['window', 'חלון'], ['obstacle', 'מכשול']].map(t => `<option value="${t[0]}"${o.type === t[0] ? ' selected' : ''}>${t[1]}</option>`).join('')}</select></td>
+          <td><input data-k="label" value="${esc(o.label || '')}" style="min-width:70px"></td>
+          ${['offset', 'width', 'sill', 'height', 'depth'].map(k => `<td><input data-k="${k}" type="number" step="0.05" value="${o[k] || 0}" style="width:62px"></td>`).join('')}
+          <td><button class="btn danger sm" data-rm="${i}">×</button></td></tr>`).join('')}
+        </tbody></table>
+        <div class="row" style="margin-top:12px"><button class="btn" id="toPlan">סידור לפי תקן מעוף ←</button></div>
+      </div>
+      <div class="card"><h3>תצוגה מקדימה</h3><div id="miniPlan"></div></div>
+    </div></div>`;
+  bindPhotos();
+  $('drop').onclick = () => $('fileIn').click();
+  const mini = () => drawPlan($('miniPlan'), P.room, [], { centralWall: E.pickCentralWall(P.room) });
+  mini();
+  const num = id => parseFloat($(id).value);
+  ['rL', 'rW', 'rH', 'rT'].forEach(id => $(id).oninput = () => { const v = num(id); if (v > 0) { P.room[{ rL: 'L', rW: 'W', rH: 'H', rT: 'tile' }[id]] = v; mini(); } });
+  $('rName').oninput = () => { P.name = P.room.name = $('rName').value; };
+  $('rCW').onchange = () => { P.room.centralWall = $('rCW').value || null; mini(); };
+  document.querySelectorAll('tr[data-o]').forEach(tr => tr.querySelectorAll('[data-k]').forEach(inp => inp.oninput = inp.onchange = () => {
+    const o = P.room.openings[+tr.dataset.o], k = inp.dataset.k;
+    o[k] = inp.type === 'number' ? parseFloat(inp.value) || 0 : inp.value; mini();
+  }));
+  document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { P.room.openings.splice(+b.dataset.rm, 1); save(); viewRoom(); });
+  $('addO').onclick = () => { P.room.openings.push({ id: E.uid('o'), wall: 'S', type: 'window', offset: 1, width: 1.2, sill: 0.9, height: 1.3, depth: 0, label: '' }); save(); viewRoom(); };
+  $('toPlan').onclick = () => { relayout(P); save(); go('plan'); };
+  $('est').onclick = estimate;
+}
+
+async function estimate() {
+  $('est').disabled = true; $('estSt').textContent = 'ה-AI מנתח את התמונות (עד דקה)…';
+  try {
+    const r = await api('mk_estimate', { images: P.photos.slice(0, 6).map(p => p.data) }, 150000);
+    const room = r.room || {};
+    ['L', 'W', 'H', 'tile'].forEach(k => { if (room[k] > 0) P.room[k] = r2(room[k]); });
+    if (Array.isArray(room.openings) && room.openings.length) P.room.openings = room.openings.map((o, i) => Object.assign({ id: 'o' + (i + 1), sill: 0, depth: 0, height: o.type === 'door' ? 2.1 : 1.2 }, o));
+    if (room.centralWall) P.room.centralWall = room.centralWall;
+    (r.cameras || []).forEach(c => { const ph = P.photos[c.photo]; if (ph) ph.cam = { x: c.x, y: c.y, h: c.h || 1.5, yaw: c.yaw || 0, pitch: c.pitch || 0, fov: c.fov || 60 }; });
+    P.estimate = { confidence: r.confidence, notes: r.notes };
+    relayout(P); save(); toast('המידות עודכנו. בדקו ותקנו לפני שממשיכים.'); viewRoom();
+  } catch (e) { $('estSt').textContent = e.message; $('est').disabled = false; }
+}
+
+/* ---------- שלב 2: תכנון ---------- */
+function viewPlan() {
+  const pr = Object.assign({ benchChairs: 4, chairCode: '4.1', roundCode: '3.1', roundTables: null, chairsPerRound: 2, softCorner: true, cart: false }, P.prefs);
+  $('main').innerHTML = `<div class="grid">
+    <div>
+      <div class="card"><h2>סידור לפי תקן מעוף</h2>
+        <div class="f3">
+          <div class="f"><label>שולחנות עגולים</label><select id="pT"><option value="">לפי השטח</option>${[1, 2, 3, 4].map(n => `<option${pr.roundTables === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div class="f"><label>כיסאות לשולחן</label><select id="pCR">${[2, 3, 4, 6].map(n => `<option${pr.chairsPerRound === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div class="f"><label>כיסאות בשולחן נגרים</label><select id="pBC">${[0, 2, 3, 4].map(n => `<option${pr.benchChairs === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div class="f"><label>שולחן עגול</label><select id="pRC"><option value="3.1"${pr.roundCode === '3.1' ? ' selected' : ''}>Ø1100</option><option value="3.2"${pr.roundCode === '3.2' ? ' selected' : ''}>Ø1200</option></select></div>
+          <div class="f"><label>כיסא</label><select id="pCC"><option value="4.1"${pr.chairCode === '4.1' ? ' selected' : ''}>מושב 300</option><option value="4.2"${pr.chairCode === '4.2' ? ' selected' : ''}>מושב 340</option></select></div>
+          <div class="f"><label>תוספות</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pSC"${pr.softCorner ? ' checked' : ''}> פינה רכה</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pCart"${pr.cart ? ' checked' : ''}> עגלת כלים</label></div>
+        </div>
+        <button class="btn" id="auto">↻ סידור אוטומטי מחדש</button>
+        ${(P.layoutNotes || []).length ? '<ul class="hint" style="padding-inline-start:18px">' + P.layoutNotes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>' : ''}
+      </div>
+      <div class="card"><h2>בדיקת חוקים</h2><ul class="issues" id="issues"></ul></div>
+      <div class="card"><h3>פריט נבחר</h3><div id="selBox" class="hint">לחצו על פריט בתוכנית. גוררים כדי להזיז (קפיצות של 5 ס״מ); שולחן זז עם הכיסאות שלו.</div>
+        <div class="row" style="margin-top:10px"><select id="addSel" style="flex:1">${Object.keys(C).map(k => `<option value="${k}">${k} · ${C[k].name}</option>`).join('')}</select><button class="btn ghost sm" id="addIt">+ הוספה</button></div>
+      </div>
+    </div>
+    <div class="plan-wrap"><div id="plan"></div></div></div>`;
+  const prefs = () => ({ roundTables: $('pT').value ? +$('pT').value : null, chairsPerRound: +$('pCR').value, benchChairs: +$('pBC').value, roundCode: $('pRC').value, chairCode: $('pCC').value, softCorner: $('pSC').checked, cart: $('pCart').checked });
+  ['pT', 'pCR', 'pBC', 'pRC', 'pCC', 'pSC', 'pCart'].forEach(id => $(id).onchange = () => { P.prefs = prefs(); relayout(P); save(); viewPlan(); });
+  $('auto').onclick = () => { P.prefs = prefs(); relayout(P); save(); viewPlan(); };
+  $('addIt').onclick = () => {
+    const code = $('addSel').value, it = { id: E.uid('u'), code, x: r2(P.room.L / 2), y: r2(P.room.W / 2), rot: 0 };
+    if (C[code].type === 'round' || C[code].type === 'square') it.group = it.id;
+    if (C[code].type === 'panel') { it.wall = P.centralWall || 'N'; Object.assign(it, { x: r2(P.room.L / 2), y: r2(P.room.W - 0.025), rot: 180, z: E.RULES.panelBottom }); }
+    P.items.push(it); P.sel = it.id; save(); paint();
+  };
+  paint();
+}
+function paint() {
+  const issues = E.validate(P.room, P.items);
+  drawPlan($('plan'), P.room, P.items, {
+    selected: P.sel, issues, editable: true, centralWall: P.centralWall,
+    onSelect: id => { P.sel = id; paint(); },
+    onEnd: id => { P.sel = id; snapWall(); save(); paint(); }
+  });
+  $('issues').innerHTML = issues.length ? issues.map((i, k) => `<li class="${i.level}" data-i="${k}">${i.level === 'error' ? '⛔' : i.level === 'warn' ? '⚠️' : 'ℹ️'} ${esc(i.msg)}</li>`).join('') : '<li class="ok">✅ כל החוקים מתקיימים</li>';
+  document.querySelectorAll('#issues [data-i]').forEach(li => li.onclick = () => { const i = issues[+li.dataset.i]; if (i.ids[0]) { P.sel = i.ids[0]; paint(); paintSel(); } });
+  paintSel();
+}
+function snapWall() {
+  // פריט קיר שנגרר: נצמד לקיר הקרוב
+  const it = P.items.find(i => i.id === P.sel); if (!it || !it.wall) return;
+  const c = C[it.code], d = { S: it.y, N: P.room.W - it.y, W: it.x, E: P.room.L - it.x };
+  const w = Object.keys(d).sort((a, b) => d[a] - d[b])[0];
+  const t = w === 'S' || w === 'N' ? it.x : it.y, p = { S: { x: t, y: c.d / 2, rot: 0 }, N: { x: t, y: P.room.W - c.d / 2, rot: 180 }, W: { x: c.d / 2, y: t, rot: 90 }, E: { x: P.room.L - c.d / 2, y: t, rot: 270 } }[w];
+  Object.assign(it, { x: r2(p.x), y: r2(p.y), rot: p.rot, wall: w });
+}
+function paintSel() {
+  const it = P.items.find(i => i.id === P.sel), box = $('selBox'); if (!box) return;
+  if (!it) { box.innerHTML = 'לחצו על פריט בתוכנית. גוררים כדי להזיז (קפיצות של 5 ס״מ); שולחן זז עם הכיסאות שלו.'; return; }
+  const c = C[it.code];
+  box.innerHTML = `<b style="color:var(--ink)">${esc(it.code)} · ${esc(c.name)}</b><div>${Math.round(c.w * 1000)}×${Math.round(c.d * 1000)} מ״מ, גובה ${Math.round(c.h * 1000)}</div>
+    <div class="f3" style="margin-top:6px"><div class="f"><label>X מ׳</label><input id="sx" type="number" step="0.05" value="${it.x}"></div><div class="f"><label>Y מ׳</label><input id="sy" type="number" step="0.05" value="${it.y}"></div>
+    ${c.type === 'panel' ? `<div class="f"><label>גובה תחתית מ׳</label><input id="sz" type="number" step="0.05" value="${it.z != null ? it.z : E.RULES.panelBottom}"></div>` : `<div class="f"><label>סיבוב°</label><input id="sr" type="number" step="15" value="${it.rot || 0}"></div>`}</div>
+    <div class="row"><button class="btn ghost sm" id="rot90">⟳ 90°</button>${c.type !== 'panel' ? `<select id="swap" style="width:auto">${Object.keys(C).filter(k => C[k].type === c.type).map(k => `<option${k === it.code ? ' selected' : ''}>${k}</option>`).join('')}</select>` : ''}<button class="btn danger sm" id="delIt">מחיקה</button></div>`;
+  const upd = () => { save(); paint(); };
+  $('sx').onchange = () => { it.x = r2(+$('sx').value); upd(); }; $('sy').onchange = () => { it.y = r2(+$('sy').value); upd(); };
+  if ($('sz')) $('sz').onchange = () => { it.z = r2(+$('sz').value); upd(); };
+  if ($('sr')) $('sr').onchange = () => { it.rot = ((+$('sr').value % 360) + 360) % 360; upd(); };
+  $('rot90').onclick = () => { it.rot = ((it.rot || 0) + 90) % 360; if (it.wall) delete it.wall; upd(); };
+  if ($('swap')) $('swap').onchange = () => { it.code = $('swap').value; upd(); };
+  $('delIt').onclick = () => { P.items = P.items.filter(i => i !== it && !(it.group && i.group === it.group && C[it.code].type !== 'chair' && C[i.code].type === 'chair')); P.sel = null; upd(); };
+}
+
+/* ---------- שלב 3: תלת-ממד ---------- */
+function view3d() {
+  const cam = (photoSel && (P.photos.find(p => p.id === photoSel) || {}).cam) || { x: r2(P.room.L / 2), y: 0.4, h: 1.5, yaw: 0, pitch: -8, fov: 60 };
+  $('main').innerHTML = `<div class="grid">
+    <div>
+      <div class="card"><h2>התאמה לזווית התמונה</h2>
+        <p class="hint">בחרו תמונה: היא תופיע שקופה מעל הסצנה. הזיזו את המצלמה עד שקווי הקירות, הדלת והחלונות מתיישרים. כך ההדמיה שומרת על פרופורציות אמיתיות מאותה זווית.</p>
+        ${photosHtml(true)}
+        <div class="row"><button class="btn ghost sm" id="orbit">🌐 מבט חופשי</button><button class="btn ghost sm" id="upl">+ תמונה</button></div>
+      </div>
+      <div class="card" id="camCard"><h3>מצלמה</h3>
+        ${[['x', 'מיקום X', 0, P.room.L, 0.05], ['y', 'מיקום Y', 0, P.room.W, 0.05], ['h', 'גובה עין', 0.5, 2.6, 0.05], ['yaw', 'כיוון מבט°', -180, 180, 1], ['pitch', 'הטיה°', -40, 30, 1], ['fov', 'זווית עדשה°', 30, 100, 1]].map(s => `<div class="sl"><span>${s[1]}</span><input type="range" id="c_${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}" value="${cam[s[0]]}"><span id="v_${s[0]}">${cam[s[0]]}</span></div>`).join('')}
+        <div class="sl"><span>שקיפות תמונה</span><input type="range" id="opac" min="0" max="1" step="0.05" value="0.45"><span></span></div>
+        <div class="row"><button class="btn" id="saveCam" ${photoSel ? '' : 'disabled'}>💾 שמירת המצלמה לתמונה</button></div>
+      </div>
+    </div>
+    <div><div id="three">${photoSel ? `<img class="overlay" id="ov" src="${(P.photos.find(p => p.id === photoSel) || {}).data}" style="opacity:.45">` : ''}</div>
+    <p class="hint">כל הגדלים בסצנה במטרים אמיתיים מהקטלוג. הקיר מאחורי שולחן הנגרים צבוע טורקיז מעומעם לפי התקן.</p></div></div>`;
+  const host = $('three');
+  scene3 = createScene(host);
+  const ph = P.photos.find(p => p.id === photoSel);
+  if (ph) {
+    const img = new Image(); img.onload = () => { host.style.aspectRatio = img.width + '/' + img.height; scene3.resize(); }; img.src = ph.data;
+  }
+  scene3.update(P.room, P.items, P.centralWall);
+  const readCam = () => { const c = {}; ['x', 'y', 'h', 'yaw', 'pitch', 'fov'].forEach(k => { c[k] = +$('c_' + k).value; $('v_' + k).textContent = c[k]; }); return c; };
+  if (photoSel) scene3.setCamera(cam); else scene3.setOrbit();
+  ['x', 'y', 'h', 'yaw', 'pitch', 'fov'].forEach(k => $('c_' + k).oninput = () => scene3.setCamera(readCam()));
+  $('opac').oninput = () => { if ($('ov')) $('ov').style.opacity = $('opac').value; };
+  $('orbit').onclick = () => { photoSel = null; view3d(); };
+  $('upl').onclick = () => $('fileIn').click();
+  $('saveCam').onclick = () => { const p = P.photos.find(x => x.id === photoSel); if (p) { p.cam = readCam(); save(); toast('המצלמה נשמרה לתמונה'); } };
+  bindPhotos(id => { photoSel = id; view3d(); });
+}
+
+/* ---------- שלב 4: הדמיה ---------- */
+function viewRender() {
+  if (!P.prompt) P.prompt = E.renderPrompt(P.room, P.items, P.style);
+  const errs = E.validate(P.room, P.items).filter(i => i.level === 'error');
+  $('main').innerHTML = `<div class="grid">
+    <div>
+      <div class="card"><h2>הדמיה אוטומטית</h2>
+        ${errs.length ? `<div class="issues"><li class="error">⛔ יש ${errs.length} שגיאות בתכנון. מומלץ לתקן לפני הדמיה.</li></div>` : ''}
+        <p class="hint">לכל תמונה מכוילת (📷) נשלחות לשרת התמונה המקורית והסצנה התלת-ממדית מאותה זווית. ה-AI (Higgsfield) מלביש חומרים, תאורה ועיצוב, בלי לשנות גדלים ומיקומים.</p>
+        ${photosHtml(true)}
+        <div class="f"><label>הערות סגנון (לא חובה)</label><input id="style" value="${esc(P.style || '')}" placeholder="למשל: תאורת בוקר, רצפה בהירה"></div>
+        <details><summary class="hint" style="cursor:pointer">הפרומפט שנשלח (נבנה מהתכנון)</summary><textarea class="prompt" id="prompt">${esc(P.prompt)}</textarea><button class="btn ghost sm" id="rebuild">↻ בנייה מחדש מהתכנון</button></details>
+        <div class="row" style="margin-top:10px"><button class="btn" id="go">✨ יצירת הדמיה ${photoSel ? 'לתמונה הנבחרת' : 'לכל התמונות המכוילות'}</button><span class="hint" id="rst"></span></div>
+      </div>
+    </div>
+    <div><div class="card"><h2>הדמיות</h2><div class="renders" id="renders"></div></div><div id="three" style="position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1"></div></div></div>`;
+  bindPhotos(id => { photoSel = photoSel === id ? null : id; viewRender(); });
+  $('style').onchange = () => { P.style = $('style').value; P.prompt = E.renderPrompt(P.room, P.items, P.style); $('prompt').value = P.prompt; save(); };
+  $('prompt').onchange = () => { P.prompt = $('prompt').value; save(); };
+  $('rebuild').onclick = () => { P.prompt = E.renderPrompt(P.room, P.items, P.style); $('prompt').value = P.prompt; save(); };
+  $('go').onclick = startRenders;
+  paintRenders();
+  P.renders.filter(r => r.status === 'pending').forEach(poll);
+}
+function paintRenders() {
+  const host = $('renders'); if (!host) return;
+  host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure>${r.url ? `<a href="${esc(r.url)}" target="_blank"><img src="${esc(r.url)}" alt=""></a>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
+    <figcaption><span>${r.status === 'pending' ? '⏳ בעבודה…' : r.status === 'done' ? '✅ ' + new Date(r.created).toLocaleString('he-IL') : '⛔ ' + esc(r.error || 'נכשל')}</span>
+    <span><label><input type="checkbox" data-pick="${r.id}"${r.inReport ? ' checked' : ''}> בדוח</label> <button data-rdel="${r.id}">🗑</button></span></figcaption></figure>`).join('') : '<p class="hint">עוד אין הדמיות.</p>';
+  host.querySelectorAll('[data-pick]').forEach(c => c.onchange = () => { P.renders.find(r => r.id === c.dataset.pick).inReport = c.checked; save(); });
+  host.querySelectorAll('[data-rdel]').forEach(b => b.onclick = () => { P.renders = P.renders.filter(r => r.id !== b.dataset.rdel); save(); paintRenders(); });
+}
+async function startRenders() {
+  const targets = photoSel ? P.photos.filter(p => p.id === photoSel) : P.photos.filter(p => p.cam);
+  if (!targets.length) { toast('אין תמונה מכוילת. כיילו מצלמה בשלב 3, או בחרו תמונה.'); return; }
+  $('go').disabled = true;
+  const sc = createScene($('three'));
+  sc.update(P.room, P.items, P.centralWall);
+  for (const ph of targets) {
+    sc.setCamera(ph.cam || { x: P.room.L / 2, y: 0.4, h: 1.5, yaw: 0, pitch: -8, fov: 60 });
+    await new Promise(r => setTimeout(r, 400));
+    const shot = sc.snapshot(1280);
+    const rec = { id: E.uid('r'), photoId: ph.id, scene: shot, status: 'pending', created: Date.now(), inReport: true };
+    P.renders.push(rec); P.lastScene = shot; save(); paintRenders();
+    try {
+      const r = await api('mk_render', { prompt: P.prompt, scene: shot, photo: ph.data, aspect: '4:3' }, 120000);
+      rec.request_id = r.request_id; save(); poll(rec);
+    } catch (e) { rec.status = 'error'; rec.error = e.message; save(); paintRenders(); }
+  }
+  sc.dispose();
+  if ($('go')) $('go').disabled = false;
+}
+const polling = new Set();
+async function poll(rec) {
+  if (polling.has(rec.id) || !rec.request_id) return; polling.add(rec.id);
+  for (let i = 0; i < 60 && rec.status === 'pending'; i++) {
+    await new Promise(r => setTimeout(r, 5000));
+    try {
+      const r = await api('mk_render_status', { request_id: rec.request_id }, 30000);
+      if (r.status === 'completed' && r.url) { rec.status = 'done'; rec.url = r.url; }
+      else if (/failed|nsfw|cancel/.test(r.status)) { rec.status = 'error'; rec.error = r.status; }
+    } catch (e) { if (i > 3) { rec.status = 'error'; rec.error = e.message; } }
+  }
+  if (rec.status === 'pending') { rec.status = 'error'; rec.error = 'עבר זמן רב מדי'; }
+  polling.delete(rec.id); save(); paintRenders();
+}
+
+/* ---------- שלב 5: פלט ---------- */
+function viewOut() {
+  const issues = E.validate(P.room, P.items), b = E.bom(P.items);
+  const renders = P.renders.filter(r => r.inReport && r.url);
+  const scene = P.lastScene;
+  $('main').innerHTML = `<div class="row noprint" style="justify-content:center;margin-bottom:12px"><button class="btn" id="print">🖨 הדפסה / שמירה כ-PDF</button><button class="btn ghost" id="snap">📸 צילום תלת-ממד עדכני</button></div>
+  <div class="report">
+    <div class="rh"><div><h1>תכנון מרחב מייקרים · ${esc(P.name)}</h1><div class="muted">${new Date().toLocaleDateString('he-IL')} · לפי תקן מעוף לחינוך</div></div><img src="assets/maof-logo.png" alt="מעוף לחינוך"></div>
+    <section class="two">
+      <div><h3>תוכנית קומה (מ׳)</h3>${planSvg(P.room, P.items, P.centralWall)}</div>
+      <div><h3>נתוני החדר</h3><table class="t"><tbody>
+        <tr><td>מידות</td><td class="ltr">${r2(P.room.L)} × ${r2(P.room.W)} m · H ${r2(P.room.H || 2.8)}</td></tr>
+        <tr><td>שטח</td><td>${r2(P.room.L * P.room.W)} מ״ר</td></tr>
+        <tr><td>קיר מרכזי</td><td>${esc(E.WALL_NAMES[P.centralWall] || '')}</td></tr>
+        <tr><td>מקור המידות</td><td>${P.estimate ? 'הערכת AI מתמונות (ביטחון ' + Math.round((P.estimate.confidence || 0) * 100) + '%), אושר ידנית' : 'הזנה ידנית'}</td></tr>
+        <tr><td>בדיקת חוקים</td><td>${issues.filter(i => i.level === 'error').length ? '⛔ ' + issues.filter(i => i.level === 'error').length + ' שגיאות' : '✅ תקין'}${issues.filter(i => i.level === 'warn').length ? ' · ⚠️ ' + issues.filter(i => i.level === 'warn').length + ' הערות' : ''}</td></tr>
+      </tbody></table>
+      ${issues.length ? '<ul class="issues" style="margin-top:8px">' + issues.map(i => `<li class="${i.level}">${esc(i.msg)}</li>`).join('') + '</ul>' : ''}
+      ${scene ? `<h3 style="margin-top:12px">סצנה בקנה מידה</h3><img class="full" src="${scene}" alt="">` : ''}</div>
+    </section>
+    ${renders.length ? `<section><h3>הדמיות</h3><div class="two">${renders.map(r => `<img class="full" src="${esc(r.url)}" alt="">`).join('')}</div></section>` : ''}
+    <section><h3>רשימת כמויות (קודי התמחור מבקשת הצעת המחיר)</h3><table class="t"><thead><tr><th>קוד</th><th>פריט</th><th>מידות (מ״מ)</th><th>כמות</th><th>הערה</th></tr></thead><tbody>
+      ${b.map(r => { const c = C[r.code]; return `<tr><td class="ltr">${r.comfort ? '—' : esc(r.code)}</td><td>${esc(r.name)}</td><td class="ltr">${Math.round(c.w * 1000)}×${Math.round(c.d * 1000)}×${Math.round(c.h * 1000)}</td><td>${r.qty}</td><td class="muted">${r.comfort ? 'שכבת נוחות, לא בבקשה להצעת מחיר' : r.optional ? 'אופציונלי' : ''}</td></tr>`; }).join('')}
+      <tr><td class="ltr">—</td><td>הובלה והתקנה</td><td></td><td>1</td><td></td></tr>
+    </tbody></table></section>
+  </div>`;
+  $('print').onclick = () => window.print();
+  $('snap').onclick = () => {
+    const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1'; document.body.appendChild(d);
+    const sc = createScene(d); sc.update(P.room, P.items, P.centralWall);
+    const ph = P.photos.find(p => p.cam); if (ph) sc.setCamera(ph.cam); else sc.setCamera({ x: P.room.L / 2, y: 0.3, h: 1.6, yaw: 0, pitch: -10, fov: 70 });
+    setTimeout(() => { P.lastScene = sc.snapshot(1280); sc.dispose(); save(); d.remove(); viewOut(); }, 500);
+  };
+}
+
+/* ---------- התחלה ---------- */
+(function init() {
+  const ix = store.index();
+  P = ix.cur && store.load(ix.cur);
+  if (!P) { P = newProject(true); save(); }
+  go('room');
+})();
