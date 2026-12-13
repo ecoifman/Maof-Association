@@ -129,18 +129,16 @@ function buildItem(it) {
     const tx = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.2), new THREE.MeshBasicMaterial({ map: textTex('מרחב המייקרים', 1100, 200, '#0f3d3a'), transparent: true }));
     tx.position.set(-0.45, z0 + h + 0.2, 0.0); g.add(tx);
   } else if (c.type === 'bins') {
-    // ארון נגרות עם תאים פתוחים וקופסאות צבעוניות נשלפות
-    const t = 0.018, cols = c.cols || 3, rows = c.rows || 4, base = 0.06, cw = (w - t) / cols, rh = (h - base - t) / rows;
-    g.add(box(w, base, d - 0.04, PINE, 0, 0, 0));
-    g.add(box(w, t, d, BIRCH, 0, base, 0)); g.add(box(w, t, d, BIRCH, 0, h - t, 0));
-    for (let i = 0; i <= cols; i++) g.add(box(t, h - base, d, BIRCH, -w / 2 + t / 2 + i * cw, base, 0));
-    g.add(box(w, h - base, 0.006, 0xd8c39d, 0, base, -d / 2 + 0.003));
-    let k = 0;
+    // כוורת נגרות עם קופסאות שקופות נשלפות
+    const t = 0.018, cols = c.cols || 4, rows = c.rows || 6, cw = (w - t) / cols, rh = (h - t) / rows;
+    g.add(box(w, t, d, BIRCH, 0, 0, 0)); g.add(box(w, t, d, BIRCH, 0, h - t, 0));
+    for (let i = 0; i <= cols; i++) g.add(box(t, h, d, BIRCH, -w / 2 + t / 2 + i * cw, 0, 0));
+    for (let j = 1; j < rows; j++) g.add(box(w, t, d, BIRCH, 0, j * rh, 0));
+    g.add(box(w, h, 0.006, 0xd8c39d, 0, 0, -d / 2 + 0.003));
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-      const x = -w / 2 + t + cw * (i + 0.5) - t / 2, y = base + t + j * rh + 0.01;
-      g.add(box(cw - 0.035, rh - 0.03, d - 0.05, LOGO_COLS[k++ % 5], x, y, 0.01));
-      g.add(box(0.08, 0.025, 0.01, 0xffffff, x, y + rh - 0.075, d / 2 - 0.01)); // ידית/תווית
-      if (j) g.add(box(cw - t, 0.008, d - 0.02, BIRCH, x, base + t + j * rh - 0.004, 0)); // מסילה
+      const x = -w / 2 + t + cw * (i + 0.5) - t / 2, y = j * rh + t + 0.005, bh = Math.min(rh - t - 0.03, 0.25);
+      const b = box(cw - 0.04, bh, d - 0.04, 0xdbeafe, x, y, 0.015, { transparent: true, opacity: 0.45, roughness: 0.15 }); b.castShadow = false; g.add(b);
+      g.add(box(0.07, 0.03, 0.006, 0xbfdbfe, x, y + bh - 0.06, d / 2 - 0.01, { transparent: true, opacity: 0.8 })); // ידית
     }
   } else if (c.type === 'cabinet') {
     // ארון בירץ' סגור: גוף, שתי דלתות עם חריטה, ידיות
