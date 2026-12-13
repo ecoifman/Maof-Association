@@ -83,3 +83,7 @@ textarea.prompt{min-height:180px;font-size:12px;direction:ltr;text-align:left}
 .gtile img{width:100%;aspect-ratio:4/3;object-fit:contain;background:#f3f4f6;border-radius:6px;pointer-events:none}
 .gtile small{color:var(--muted)}
 #three canvas{touch-action:none}
+
+.renders .pair{position:relative}
+.renders .pair .src3d{position:absolute;left:6px;bottom:6px;width:28%;border:2px solid #fff;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.3);opacity:.95}
+.renders .pair .src3d:hover{width:70%}
