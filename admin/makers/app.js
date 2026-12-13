@@ -202,7 +202,7 @@ function viewPlan() {
           <div class="f"><label>כיסאות לשולחן</label><select id="pCR">${[2, 3, 4, 6].map(n => `<option${pr.chairsPerRound === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>כיסאות בשולחן נגרים</label><select id="pBC">${[0, 2, 3, 4].map(n => `<option${pr.benchChairs === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>שולחן עגול</label><select id="pRC"><option value="3.1"${pr.roundCode === '3.1' ? ' selected' : ''}>Ø1100</option><option value="3.2"${pr.roundCode === '3.2' ? ' selected' : ''}>Ø1200</option></select></div>
-          <div class="f"><label>כיסא</label><select id="pCC"><option value="4.1"${pr.chairCode === '4.1' ? ' selected' : ''}>מושב 300</option><option value="4.2"${pr.chairCode === '4.2' ? ' selected' : ''}>מושב 340</option></select></div>
+          <div class="f"><label>כיסא</label><select id="pCC"><option value="4.1"${pr.chairCode === '4.1' ? ' selected' : ''}>מושב 300</option><option value="4.2"${pr.chairCode === '4.2' ? ' selected' : ''}>מושב 340</option><option value="Y8"${pr.chairCode === 'Y8' ? ' selected' : ''}>כיסא תלמיד (יאשה)</option></select></div>
           <div class="f"><label>תוספות</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pSC"${pr.softCorner ? ' checked' : ''}> פינה רכה</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pCart"${pr.cart ? ' checked' : ''}> עגלת כלים</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pPF"${pr.panelFull ? ' checked' : ''}> לוח תלייה מקיר לקיר</label></div>
         </div>
         <div class="row"><button class="btn" id="re">↻ סידור מחדש עם כל הפריטים</button><button class="btn ghost sm" id="auto">סידור בסיסי לפי התקן</button></div>
@@ -237,7 +237,7 @@ function collectExtras() {
   ['cabinet', 'printer', 'square'].forEach(t => T(t).forEach(i => extras.push(i.code)));
   T('shelf').slice(1).forEach(i => extras.push(i.code));
   T('cart').forEach(i => extras.push(i.code));
-  P.items.filter(i => C[i.code] && C[i.code].supplier).forEach(i => extras.push(i.code)); // ספקים (העץ של יאשה)
+  P.items.filter(i => C[i.code] && C[i.code].supplier && C[i.code].type !== 'chair').forEach(i => extras.push(i.code)); // ספקים (העץ של יאשה)
   const rounds = T('round');
   const out = { extras, roundTables: rounds.length, cart: false };
   if (rounds[0]) out.roundCode = rounds[0].code;
