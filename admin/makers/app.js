@@ -300,7 +300,8 @@ function viewPlan() {
     const sc = LS.score(P.room, lay.items, o), iss = E.validate(P.room, lay.items).filter(i => i.level !== 'info');
     return { c, res, lay, sc, iss };
   };
-  const dzReq = extra => Object.assign({ rulebook: DR.RULEBOOK, output: DR.OUTPUT, state: designState(), catalog: designCatalog(), palette: Object.keys(E.PALETTE).map(k => [k, E.PALETTE[k][1]]), floors: Object.keys(E.FLOORS).map(k => [k, E.FLOORS[k][1]]), prefKeys: E.PREF_KEYS, brief: ($('dzBrief') || {}).value || '' }, extra);
+  const dzRules = () => DR.RULEBOOK + (E.PEG_GROUPS ? '\n\n## Live engine data (always applied by the engine, do not add these items yourself)\n- Pegboard tool groups: ' + JSON.stringify(E.PEG_GROUPS) : '') + (E.RULES.titleMotifs ? '\n- Title sign T01 with motifs [code,size,side]: ' + JSON.stringify(E.RULES.titleMotifs) + ' are added automatically above the pegboard.' : '');
+  const dzReq = extra => Object.assign({ rulebook: dzRules(), output: DR.OUTPUT, state: designState(), catalog: designCatalog(), palette: Object.keys(E.PALETTE).map(k => [k, E.PALETTE[k][1]]), floors: Object.keys(E.FLOORS).map(k => [k, E.FLOORS[k][1]]), prefKeys: E.PREF_KEYS, brief: ($('dzBrief') || {}).value || '' }, extra);
   const dzPaint = () => {
     const out = $('dzOut'); if (!out || !designerRun) return;
     const sw = k => `<span title="${esc((E.PALETTE[k] || E.FLOORS[k] || [])[1] || k)}" style="display:inline-block;width:16px;height:16px;border-radius:4px;border:1px solid #0002;background:${(E.PALETTE[k] || E.FLOORS[k] || ['#fff'])[0]}"></span>`;
