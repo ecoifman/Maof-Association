@@ -45,3 +45,9 @@ assert.strictEqual(flat.metrics.find(x => x.key === 'contrast').score, 0, 'birch
 const crowd = L.items.concat([{ id: 'k1', code: '5.1', x: 1.3, y: 0.2, rot: 0, wall: 'S' }, { id: 'k2', code: '5.1', x: 0.2, y: 3.2, rot: 90, wall: 'W' }]);
 console.log('crowded safety:', LS.score(room, crowd, lo).metrics.find(x => x.key === 'safetyPoint').detail);
 console.log('OK layout-score', s.total, sb.total, op.before + '->' + op.after, b.score.total, rows.score.total);
+// ספר כללי העיצוב: כל קוד שמוזכר בו קיים בקטלוג
+const DR = require('../design-rules.js');
+const codes = DR.RULEBOOK.match(/\b[A-Z]\d{1,2}\b/g) || [];
+codes.forEach(c => assert.ok(E.CATALOG[c], 'rulebook code in catalog: ' + c));
+assert.ok(/60-30-10/.test(DR.RULEBOOK) && /מרחב המייקרים/.test(DR.RULEBOOK), 'rulebook core rules');
+console.log('OK design-rules', DR.VERSION, codes.length + ' codes');

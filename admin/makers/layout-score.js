@@ -17,7 +17,7 @@
     gather: 1.2,         // רדיוס שטח פתוח להתכנסות כל הקבוצה / הצגת פרויקטים (עיגול בקוטר 2.4 מ')
     tall: 1.2,           // פריט מעל גובה זה חוסם קו ראייה
     quietGap: 3.0,       // מרחק רצוי בין הפינה הרכה לשולחן הנגרים
-    weights: { circulation: 22, egress: 14, rules: 18, capacity: 15, workflow: 8, safetyPoint: 6, sightline: 9, open: 9, zoning: 7, balance: 3, daylight: 6, colorBalance: 6, contrast: 5 },
+    weights: { circulation: 22, egress: 14, rules: 18, capacity: 15, workflow: 8, safetyPoint: 6, sightline: 9, open: 9, zoning: 7, balance: 3, daylight: 6, colorBalance: 12, contrast: 8 },
     safetyClear: 1.0,    // מטר פנוי מול עמדת בטיחות (תקן המייקרספייס של קלגרי 2023)
     accentMax: 0.3,      // 60-30-10: עד 30% מהקירות והרצפה בצבע (השאר ניטרלי ועץ)
     neutrals: ['white', 'cream', 'grey', 'sand', 'birch'],
@@ -318,8 +318,10 @@
       var wallArea = function (w) { return E.wallLen(room, w) * H - (room.openings || []).filter(function (o) { return o.wall === w && o.type !== 'obstacle'; }).reduce(function (a, o) { return a + o.width * (o.height || 2.1); }, 0); };
       var total = room.L * room.W, colored = FLOOR_NEUTRAL[lk.floor] ? 0 : room.L * room.W, wallCols = {};
       E.WALLS.forEach(function (w) { var a = wallArea(w), k = w === cwall ? lk.central : w === lk.accentWall ? lk.accent : lk.wall; total += a; wallCols[w] = k; if (CFG.neutrals.indexOf(k) < 0) colored += a; });
-      var share = colored / total;
-      put('colorBalance', CFG.neutrals.indexOf(lk.wall) < 0 ? 0.2 : 1 - Math.max(0, share - CFG.accentMax) / 0.3, Math.round(share * 100) + '% מהקירות והרצפה צבעוניים (רצוי עד ' + Math.round(CFG.accentMax * 100) + '%)' + (CFG.neutrals.indexOf(lk.wall) < 0 ? '. צבע הקירות הכללי צריך להיות ניטרלי' : ''));
+      var share = colored / total, doorWalls = (room.openings || []).filter(function (o) { return o.type === 'door'; }).map(function (o) { return o.wall; });
+      var badAccent = lk.accentWall && (lk.accentWall === cwall || doorWalls.indexOf(lk.accentWall) >= 0);
+      if (badAccent) tips.push('קיר ההדגשה צריך להיות קיר צד, לא הקיר המרכזי ולא קיר הדלת');
+      put('colorBalance', (CFG.neutrals.indexOf(lk.wall) < 0 ? 0.2 : 1 - Math.max(0, share - CFG.accentMax) / 0.3) - (badAccent ? 0.4 : 0), Math.round(share * 100) + '% מהקירות והרצפה צבעוניים (רצוי עד ' + Math.round(CFG.accentMax * 100) + '%)' + (CFG.neutrals.indexOf(lk.wall) < 0 ? '. צבע הקירות הכללי צריך להיות ניטרלי' : ''));
       if (CFG.neutrals.indexOf(lk.wall) < 0) tips.push('קירות כלליים בצבע ניטרלי (לבן חם, קרם, אפור בהיר, חול), והצבע רק בקיר המרכזי או בקיר ההדגשה');
       else if (share > CFG.accentMax + 0.05) tips.push('יותר מדי צבע: לוותר על קיר ההדגשה או לבחור רצפה ניטרלית');
       var pal = E.PALETTE, cc = pal[lk.central] ? pal[lk.central][0] : null, de = cc ? deltaE(cc, pal.birch[0]) : null;

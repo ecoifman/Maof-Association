@@ -87,3 +87,5 @@ textarea.prompt{min-height:180px;font-size:12px;direction:ltr;text-align:left}
 .renders .pair{position:relative}
 .renders .pair .src3d{position:absolute;left:6px;bottom:6px;width:28%;border:2px solid #fff;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.3);opacity:.95}
 .renders .pair .src3d:hover{width:70%}
+
+.dzplan svg{width:100%;height:auto;max-height:300px}

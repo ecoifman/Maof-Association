@@ -17,10 +17,11 @@
 |---|---|
 | `engine.js` | קטלוג, חוקים, סידור אוטומטי, בדיקות, רשימת כמויות, פרומפט |
 | `layout-score.js` | ציון אדריכלי (מעברים מהדלת, יציאה מכל כיסא, קו ראייה לקיר המרכזי, שטח פתוח, הפרדה רועש/שקט, איזון, חלונות, קיבולת) ואופטימיזציה שמזיזה שולחנות ופינה רכה בלי להוסיף שגיאות. גם בטיחות ואזורים (בלי מעבר דרך אזור העבודה, עמדת מטף ועזרה ראשונה ליד הדלת עם מטר פנוי לפי תקן המייקרספייס של קלגרי 2023), צבע 60-30-10 וניגוד בין לוח הבירץ׳ לקיר המרכזי (ΔE), ויעדי תאורה בדוח (EN 12464-1). כללים בהשראת Merrell et al., SIGGRAPH 2011, במימוש עצמאי |
+| `design-rules.js` | ספר כללי העיצוב של הסוכן המעצב (תקן מעוף, אזורים, צבע 60-30-10, שילוט וקישוטים). נשלח ל-Claude בכל סבב, כך ששינוי כלל לא דורש פריסה של השרת |
 | `plan.js` | תוכנית קומה SVG עם מידות וגרירה |
 | `scene.js` | סצנת תלת-ממד ומצלמת תמונה |
 | `app.js` | ממשק, שמירה בדפדפן, קריאות לשרת |
-| `server/Makers.gs` | צד שרת ל-Apps Script: `mk_estimate`, `mk_render`, `mk_render_status`, `mk_config` |
+| `server/Makers.gs` | צד שרת ל-Apps Script: `mk_estimate`, `mk_design`, `mk_designer` (סוכן מעצב: קונספטים ושיפור), `mk_design_feedback` (אהבתי/לא אהבתי, נשמר ב-Script Property `MK_DESIGN_EXAMPLES`), `mk_render`, `mk_render_status`, `mk_config` |
 | `test/engine.test.js` | בדיקות למנוע: `node admin/makers/test/engine.test.js` |
 | `test/layout-score.test.js` | בדיקות לציון ולאופטימיזציה: `node admin/makers/test/layout-score.test.js` |
 

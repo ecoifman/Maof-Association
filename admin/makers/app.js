@@ -5,6 +5,8 @@ import { createScene, thumbnail } from './scene.js';
 
 const E = window.MakerEngine, C = E.CATALOG;
 const LS = window.MakerLayout; // ציון אדריכלי ואופטימיזציה (layout-score.js)
+const DR = window.MakerDesignRules; // ספר כללי העיצוב של הסוכן המעצב (design-rules.js)
+let designerRun = null; // תוצאות הסבב האחרון של הסוכן המעצב (לא נשמר)
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const r2 = v => Math.round(v * 100) / 100;
@@ -230,6 +232,11 @@ function viewPlan() {
         <p class="hint">"סידור מחדש" שומר את כל מה שהוספת (ארונות, מדפסת, שולחנות, כוורות) וממקם הכל מחדש לפי החוקים. "סידור בסיסי" מוחק תוספות.</p>
         ${(P.layoutNotes || []).length ? '<ul class="hint" style="padding-inline-start:18px">' + P.layoutNotes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>' : ''}
       </div>
+      ${LS && DR ? `<div class="card"><h2>🎨 סוכן מעצב</h2>
+        <p class="hint">הסוכן מציע 3 עיצובים שלמים לפי תקן מעוף וכללי עיצוב מרחבי למידה (אזורים, צבע 60-30-10, שילוט וקישוטים). כל עיצוב מסודר ומקבל ציון, והסוכן משפר אותו סבב אחד. סמנו 👍/👎 כדי שילמד מה אתם אוהבים.</p>
+        <textarea id="dzBrief" rows="2" style="width:100%" placeholder="כיוון לעיצוב (לא חובה), למשל: ים וחלל, הרבה מקום לעבודה בקבוצות, תקציב נמוך"></textarea>
+        <div class="row"><button class="btn" id="dzGo">🎨 עצב לי 3 הצעות</button><span class="hint" id="dzStat"></span></div>
+        <div id="dzOut"></div></div>` : ''}
       <div class="card"><h2>✍️ עיצוב בטקסט</h2>
         <p class="hint">כתבו מה לשנות, למשל: "תוסיף ארון מדפסת ושלט ספריית חומרים גדול, קיר ההדגשה בצד המזרחי בצהוב, רצפת פרקט, בלי פינה רכה". השינויים מוגבלים לקטלוג, לחוקי התקן ולבנק הצבעים והחומרים, והכל מסודר מחדש ונבדק.</p>
         <textarea id="dText" rows="3" style="width:100%" placeholder="מה לשנות בעיצוב?"></textarea>
@@ -281,6 +288,62 @@ function viewPlan() {
       toast('השינויים הוחלו');
     } catch (e) { b.disabled = false; b.textContent = '✨ החל שינויים'; toast('שגיאה: ' + e.message, 6000); }
   };
+  /* ---------- סוכן מעצב ---------- */
+  const dzBase = () => ({ items: P.items, prefs: Object.assign(prefs(), collectExtras()), look: P.look, material: P.material, notes: P.style });
+  const dzEval = c => {
+    const res = E.applyDesignOps(dzBase(), c.ops || []);
+    const lay = LS.bestLayout(P.room, res.state.prefs);
+    const o = { seatsWanted: LS.seatsWanted(P.room, res.state.prefs), look: res.state.look, centralWall: lay.centralWall };
+    const sc = LS.score(P.room, lay.items, o), iss = E.validate(P.room, lay.items).filter(i => i.level !== 'info');
+    return { c, res, lay, sc, iss };
+  };
+  const dzReq = extra => Object.assign({ rulebook: DR.RULEBOOK, output: DR.OUTPUT, state: designState(), catalog: designCatalog(), palette: Object.keys(E.PALETTE).map(k => [k, E.PALETTE[k][1]]), floors: Object.keys(E.FLOORS).map(k => [k, E.FLOORS[k][1]]), prefKeys: E.PREF_KEYS, brief: ($('dzBrief') || {}).value || '' }, extra);
+  const dzPaint = () => {
+    const out = $('dzOut'); if (!out || !designerRun) return;
+    const sw = k => `<span title="${esc((E.PALETTE[k] || E.FLOORS[k] || [])[1] || k)}" style="display:inline-block;width:16px;height:16px;border-radius:4px;border:1px solid #0002;background:${(E.PALETTE[k] || E.FLOORS[k] || ['#fff'])[0]}"></span>`;
+    out.innerHTML = designerRun.map((r, i) => { const l = E.lookOf(r.res.state.look); return `<div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:10px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="color:var(--ink)">${esc(r.c.name)}</b><b style="color:${r.sc.total >= 85 ? '#16a34a' : r.sc.total >= 70 ? '#d97706' : '#dc2626'}">${r.sc.total}/100${r.first != null && r.first !== r.sc.total ? ` <span class="hint">(היה ${r.first})</span>` : ''}</b></div>
+      <div class="hint" style="margin:4px 0">${esc(r.c.idea)}</div>
+      <div style="display:flex;gap:4px;align-items:center;font-size:12px">${sw(l.wall)} ${sw(l.central)} ${l.accentWall ? sw(l.accent) : ''} ${sw(l.floor)} <span class="hint">${l.accentWall ? 'קיר הדגשה: ' + esc(E.WALL_NAMES[l.accentWall]) : 'בלי קיר הדגשה'}</span></div>
+      <div class="dzplan" style="margin:6px 0;text-align:center">${planSvg(P.room, r.lay.items, r.lay.centralWall)}</div>
+      ${r.res.rejected.length ? `<div class="hint" style="color:#b45309">לא בוצע: ${esc(r.res.rejected.join('; '))}</div>` : ''}
+      ${r.iss.length ? `<div class="hint" style="color:#b45309">${r.iss.length} הערות בבדיקת החוקים</div>` : ''}
+      <div class="row"><button class="btn sm" data-dzpick="${i}">בחירת העיצוב</button><button class="btn ghost sm" data-dzfb="${i}" data-like="1" title="אהבתי">👍</button><button class="btn ghost sm" data-dzfb="${i}" data-like="0" title="לא אהבתי">👎</button></div></div>`; }).join('');
+    out.querySelectorAll('[data-dzpick]').forEach(b => b.onclick = () => {
+      const r = designerRun[+b.dataset.dzpick];
+      P.history = (P.history || []).slice(-9); P.history.push(snapshot());
+      P.prefs = r.res.state.prefs; P.look = r.res.state.look; P.material = r.res.state.material; P.style = r.res.state.notes;
+      P.items = r.lay.items; P.centralWall = r.lay.centralWall; P.layoutNotes = r.lay.notes; P.prompt = null;
+      P.lastDesign = { summary: r.c.name + ': ' + r.c.idea, applied: r.res.applied, rejected: r.res.rejected };
+      designerRun = null; save(); viewPlan(); toast('העיצוב "' + r.c.name + '" הוחל. אפשר לבטל עם "ביטול השינוי האחרון"');
+    });
+    out.querySelectorAll('[data-dzfb]').forEach(b => b.onclick = async () => {
+      const r = designerRun[+b.dataset.dzfb], liked = b.dataset.like === '1';
+      const comment = prompt(liked ? 'מה אהבת בעיצוב? (לא חובה)' : 'מה לא אהבת? (לא חובה)', '') || '';
+      try { const x = await api('mk_design_feedback', { liked, comment, concept: r.c }, 30000); toast('נשמר. הסוכן יתחשב בזה מהסבב הבא (' + x.count + ' דוגמאות)'); }
+      catch (e) { toast('שגיאה: ' + e.message, 6000); }
+    });
+  };
+  if ($('dzGo')) $('dzGo').onclick = async () => {
+    const b = $('dzGo'), st = $('dzStat'); b.disabled = true;
+    const step = t => { st.textContent = t; };
+    try {
+      step('הסוכן מציע קונספטים…');
+      const r1 = await api('mk_designer', dzReq({ mode: 'concepts', n: 3 }), 150000);
+      if (!(r1.concepts || []).length) throw new Error('הסוכן לא החזיר עיצובים');
+      step('מסדר ומדרג…');
+      let runs = r1.concepts.map(dzEval);
+      step('הסוכן משפר לפי הציון…');
+      const fb = runs.map(r => ({ name: r.c.name, idea: r.c.idea, ops: r.c.ops, score: r.sc.total, weak: r.sc.metrics.filter(m => m.score < 0.85).map(m => m.name + ': ' + m.detail), tips: r.sc.tips, rejected: r.res.rejected, issues: r.iss.map(i => i.msg), notes: r.lay.notes }));
+      try {
+        const r2 = await api('mk_designer', dzReq({ mode: 'refine', concepts: fb }), 150000);
+        (r2.concepts || []).forEach((c, i) => { if (!runs[i]) return; const e = dzEval(c); if (e.sc.total >= runs[i].sc.total) { e.first = runs[i].sc.total; runs[i] = e; } });
+      } catch (e) { toast('סבב השיפור נכשל, מוצגים העיצובים הראשונים: ' + e.message, 6000); }
+      designerRun = runs.sort((a, b2) => b2.sc.total - a.sc.total); step(''); dzPaint();
+    } catch (e) { step(''); toast('שגיאה: ' + e.message, 6000); }
+    b.disabled = false;
+  };
+  dzPaint();
   if ($('dUndo')) $('dUndo').onclick = () => { const h = P.history.pop(); Object.assign(P, h); P.lastDesign = null; P.prompt = null; save(); viewPlan(); toast('בוטל'); };
   $('bulkGo').onclick = () => {
     const ops = [...document.querySelectorAll('[data-bulk]')].filter(i => +i.value > 0).map(i => ({ op: 'add', code: i.getAttribute('data-bulk'), qty: +i.value }));
