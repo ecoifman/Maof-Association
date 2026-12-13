@@ -32,7 +32,9 @@
     // לוח תלייה בהתאמה אישית (רוחב לפי הזמנה), להשלמת קיר מקיר לקיר
     'X6': { type: 'panel', name: 'לוח תלייה בהתאמה (רוחב לפי הזמנה) 1200×', w: 1.0, d: 0.05, h: 1.2, extra: true },
     // פריטים נוספים (לא בבקשה להצעת המחיר הנוכחית). מידות משוערות, לעדכון
-    'P1': { type: 'printer', name: 'עמדת מדפסת תלת-ממד (שולחן בירץ׳ + מדפסת)', w: 0.8, d: 0.6, h: 1.1, deskH: 0.6, extra: true },
+    // ארון בסיס למדפסת Bambu Lab P2S Combo: מדפסת 392×406×478 + AMS 2 Pro מעליה (368×283×224) ≈ 702 מ"מ.
+    // בסיס בירץ' סגור 600×600×750: 10 ס"מ מרווח בכל צד, ~15 ס"מ מאחור לאוורור, גובה שמרחיק את המדפסת מהילדים.
+    'P1': { type: 'printer', name: 'ארון מדפסת תלת-ממד (בסיס בירץ׳ סגור + Bambu Lab P2S Combo)', w: 0.6, d: 0.6, h: 1.45, deskH: 0.75, extra: true },
     'K1': { type: 'cabinet', name: 'ארון בירץ׳ סגור עם דלתות וחריטה, גבוה', w: 1.0, d: 0.45, h: 2.0, extra: true },
     'K2': { type: 'cabinet', name: 'ארון בירץ׳ סגור עם דלתות וחריטה, חצי גובה', w: 1.0, d: 0.45, h: 1.0, extra: true },
     'A1': { type: 'cart', name: 'עגלת כלים Enduro YS-277', w: 0.84, d: 0.46, h: 0.96, optional: true },
@@ -529,7 +531,7 @@
       'Central wall: birch pegboard with slots, painted wall behind it in muted teal; tools hung symmetrically: 2 cordless drills in the top row (adult only), 6 safety glasses and 6 ear muffs in the middle row, small hammers, screwdrivers and files in the bottom row near the workbench; vises on both ends of the workbench.',
       'Above the pegboard: the Maof logo with the Hebrew text "מרחב המייקרים"; another logo on the workbench front apron.',
       items.some(function (i) { return CATALOG[i.code].type === 'cabinet'; }) ? 'Closed birch cabinets with doors engraved with maker motifs (gears, tools), exactly where the reference shows them.' : '',
-      items.some(function (i) { return CATALOG[i.code].type === 'printer'; }) ? 'A desktop 3D printer on a small birch table, exactly where the reference shows it.' : '',
+      items.some(function (i) { return CATALOG[i.code].type === 'printer'; }) ? 'A Bambu Lab P2S enclosed 3D printer with the AMS unit on top, standing on a closed birch base cabinet with engraved doors, exactly where the reference shows it.' : '',
       'Materials library shelf with removable drawers in muted red, pink, teal, yellow and blue.',
       'Comfort layer: warm white walls, one accent mural wall with maker motifs (gears, robots, hammers) in the muted logo palette, floating birch shelves for student projects, Hebrew zone signs ("אזור עבודה", "ספריית חומרים", "תכנון ויצירה"), a soft corner with a rug and poufs. No plants or flowers. Natural daylight.',
       style ? 'Extra style notes: ' + style : ''

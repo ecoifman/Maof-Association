@@ -123,18 +123,24 @@ function buildItem(it) {
       g.add(box(0.02, Math.min(0.25, h * 0.2), 0.02, 0x6b4f2a, s * 0.04, 0.06 + (h - 0.08) * 0.5 - 0.1, d / 2 + 0.01));
     });
   } else if (c.type === 'printer') {
-    const dh = c.deskH || 0.6;
-    g.add(box(w, 0.018, d, BIRCH, 0, dh - 0.018, 0));
-    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(p => g.add(box(0.05, dh - 0.018, 0.05, PINE, p[0] * (w / 2 - 0.04), 0, p[1] * (d / 2 - 0.04))));
-    g.add(box(w - 0.08, 0.018, d - 0.08, BIRCH, 0, 0.15, 0));
-    // מדפסת: מסגרת, מגש, ראש הדפסה וגליל חוט
-    const pw = 0.42, ph = 0.48;
-    g.add(box(pw, 0.06, pw, 0x1f2937, 0, dh, 0));
-    [-1, 1].forEach(s => g.add(box(0.03, ph, 0.03, 0x111827, s * (pw / 2 - 0.02), dh + 0.06, -pw / 2 + 0.05)));
-    g.add(box(pw, 0.03, 0.04, 0x111827, 0, dh + 0.06 + ph - 0.03, -pw / 2 + 0.05));
-    g.add(box(0.3, 0.008, 0.3, 0x9ca3af, 0, dh + 0.09, 0.02));
-    g.add(box(0.07, 0.06, 0.07, 0xf97316, 0.05, dh + 0.25, -pw / 2 + 0.09));
-    const sp = cyl(0.09, 0.06, 0x5eada3, -pw / 2 - 0.06, dh + 0.3, -0.1, 24); sp.rotation.z = Math.PI / 2; g.add(sp);
+    // בסיס: ארון בירץ' סגור עם שתי דלתות חרוטות
+    const dh = c.deskH || 0.75, t = 0.018;
+    g.add(box(w, dh - 0.06, d - 0.02, BIRCH, 0, 0.06, -0.01));
+    g.add(box(w - 0.04, 0.06, d - 0.06, 0xcfb58c, 0, 0, -0.02));
+    const tex = engraveTex(w / 2 - 0.01, dh - 0.08);
+    [-1, 1].forEach(s => {
+      const door = new THREE.Mesh(new THREE.BoxGeometry(w / 2 - 0.01, dh - 0.08, t), [mat(BIRCH), mat(BIRCH), mat(BIRCH), mat(BIRCH), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75 }), mat(BIRCH)]);
+      door.position.set(s * (w / 4), 0.06 + (dh - 0.08) / 2, d / 2 - t / 2); door.castShadow = true; g.add(door);
+      g.add(box(0.02, 0.12, 0.02, 0x6b4f2a, s * 0.04, dh - 0.25, d / 2 + 0.01));
+    });
+    // Bambu Lab P2S: 392×406×478, דלת זכוכית כהה, מסך; AMS 2 Pro מעליה 368×283×224
+    const pw = 0.392, pd = 0.406, ph = 0.478, z = -(d - pd) / 2 + 0.02 - 0.05; // נסוג אחורה, משאיר מקום לדלת
+    g.add(box(pw, ph, pd, 0x2b2f36, 0, dh, z));
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(pw - 0.06, ph - 0.12), new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.85 }));
+    glass.position.set(0, dh + ph / 2 + 0.02, z + pd / 2 + 0.002); g.add(glass);
+    g.add(box(0.09, 0.05, 0.01, 0x60a5fa, pw / 2 - 0.08, dh + 0.03, z + pd / 2 + 0.004));
+    g.add(box(0.368, 0.224, 0.283, 0x3b4048, 0, dh + ph, z));
+    g.add(box(0.34, 0.012, 0.25, 0x9ca3af, 0, dh + ph + 0.224, z));
   } else if (c.type === 'cart') {
     g.add(box(w, h - 0.1, d, 0xb91c1c, 0, 0.1, 0));
     for (let i = 0; i < 6; i++) g.add(box(w * 0.55, 0.01, 0.005, 0x9ca3af, -w * 0.18, 0.2 + i * 0.11, d / 2 + 0.003));
