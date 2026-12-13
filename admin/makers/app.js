@@ -193,7 +193,7 @@ async function estimate() {
 
 /* ---------- שלב 2: תכנון ---------- */
 function viewPlan() {
-  const pr = Object.assign({ benchChairs: 4, chairCode: '4.1', roundCode: '3.1', roundTables: null, chairsPerRound: 2, softCorner: true, cart: false }, P.prefs);
+  const pr = Object.assign({ benchChairs: 4, chairCode: '4.1', roundCode: '3.1', roundTables: null, chairsPerRound: 2, softCorner: true, cart: false, panelFull: false, extras: [] }, P.prefs);
   $('main').innerHTML = `<div class="grid">
     <div>
       <div class="card"><h2>סידור לפי תקן מעוף</h2>
@@ -203,9 +203,10 @@ function viewPlan() {
           <div class="f"><label>כיסאות בשולחן נגרים</label><select id="pBC">${[0, 2, 3, 4].map(n => `<option${pr.benchChairs === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>שולחן עגול</label><select id="pRC"><option value="3.1"${pr.roundCode === '3.1' ? ' selected' : ''}>Ø1100</option><option value="3.2"${pr.roundCode === '3.2' ? ' selected' : ''}>Ø1200</option></select></div>
           <div class="f"><label>כיסא</label><select id="pCC"><option value="4.1"${pr.chairCode === '4.1' ? ' selected' : ''}>מושב 300</option><option value="4.2"${pr.chairCode === '4.2' ? ' selected' : ''}>מושב 340</option></select></div>
-          <div class="f"><label>תוספות</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pSC"${pr.softCorner ? ' checked' : ''}> פינה רכה</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pCart"${pr.cart ? ' checked' : ''}> עגלת כלים</label></div>
+          <div class="f"><label>תוספות</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pSC"${pr.softCorner ? ' checked' : ''}> פינה רכה</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pCart"${pr.cart ? ' checked' : ''}> עגלת כלים</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pPF"${pr.panelFull ? ' checked' : ''}> לוח תלייה מקיר לקיר</label></div>
         </div>
-        <button class="btn" id="auto">↻ סידור אוטומטי מחדש</button>
+        <div class="row"><button class="btn" id="re">↻ סידור מחדש עם כל הפריטים</button><button class="btn ghost sm" id="auto">סידור בסיסי לפי התקן</button></div>
+        <p class="hint">"סידור מחדש" שומר את כל מה שהוספת (ארונות, מדפסת, שולחנות, כוורות) וממקם הכל מחדש לפי החוקים. "סידור בסיסי" מוחק תוספות.</p>
         ${(P.layoutNotes || []).length ? '<ul class="hint" style="padding-inline-start:18px">' + P.layoutNotes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>' : ''}
       </div>
       <div class="card"><h2>בדיקת חוקים</h2><ul class="issues" id="issues"></ul></div>
@@ -214,16 +215,32 @@ function viewPlan() {
       </div>
     </div>
     <div class="plan-wrap"><div id="plan"></div></div></div>`;
-  const prefs = () => ({ roundTables: $('pT').value ? +$('pT').value : null, chairsPerRound: +$('pCR').value, benchChairs: +$('pBC').value, roundCode: $('pRC').value, chairCode: $('pCC').value, softCorner: $('pSC').checked, cart: $('pCart').checked });
-  ['pT', 'pCR', 'pBC', 'pRC', 'pCC', 'pSC', 'pCart'].forEach(id => $(id).onchange = () => { P.prefs = prefs(); relayout(P); save(); viewPlan(); });
-  $('auto').onclick = () => { P.prefs = prefs(); relayout(P); save(); viewPlan(); };
+  const prefs = () => ({ roundTables: $('pT').value ? +$('pT').value : null, chairsPerRound: +$('pCR').value, benchChairs: +$('pBC').value, roundCode: $('pRC').value, chairCode: $('pCC').value, softCorner: $('pSC').checked, cart: $('pCart').checked, panelFull: $('pPF').checked, extras: collectExtras().extras });
+  ['pT', 'pCR', 'pBC', 'pRC', 'pCC', 'pSC', 'pCart', 'pPF'].forEach(id => $(id).onchange = () => { P.prefs = prefs(); relayout(P); save(); viewPlan(); });
+  $('auto').onclick = () => { P.prefs = Object.assign(prefs(), { extras: [] }); relayout(P); save(); viewPlan(); };
+  $('re').onclick = () => { P.prefs = Object.assign(prefs(), collectExtras()); relayout(P); save(); viewPlan(); toast('הסידור עודכן עם כל הפריטים'); };
   $('addIt').onclick = () => {
     const code = $('addSel').value, it = { id: E.uid('u'), code, x: r2(P.room.L / 2), y: r2(P.room.W / 2), rot: 0 };
     if (C[code].type === 'round' || C[code].type === 'square') it.group = it.id;
     if (C[code].type === 'panel') { it.wall = P.centralWall || 'N'; Object.assign(it, { x: r2(P.room.L / 2), y: r2(P.room.W - 0.025), rot: 180, z: E.RULES.panelBottom }); }
+    if (['cabinet', 'printer', 'shelf', 'cart'].includes(C[code].type)) { it.wall = 'S'; Object.assign(it, { y: r2(C[code].d / 2), rot: 0 }); }
     P.items.push(it); P.sel = it.id; save(); paint();
+    toast('נוסף. גררו למקום, או לחצו "סידור מחדש עם כל הפריטים"');
   };
   paint();
+}
+/* כל הפריטים שהמשתמש הוסיף מעבר לבסיס, כדי שסידור מחדש ישמור אותם */
+function collectExtras() {
+  const T = t => P.items.filter(i => C[i.code] && C[i.code].type === t);
+  const extras = [];
+  ['cabinet', 'printer', 'square'].forEach(t => T(t).forEach(i => extras.push(i.code)));
+  T('shelf').slice(1).forEach(i => extras.push(i.code));
+  T('cart').forEach(i => extras.push(i.code));
+  const rounds = T('round');
+  const out = { extras, roundTables: rounds.length, cart: false };
+  if (rounds[0]) out.roundCode = rounds[0].code;
+  if (P.items.some(i => C[i.code].type === 'panel' && i.id !== 'panel')) out.panelFull = true;
+  return out;
 }
 function paint() {
   const issues = E.validate(P.room, P.items);
@@ -277,7 +294,8 @@ function view3d() {
         <div class="row"><button class="btn" id="saveCam" ${photoSel ? '' : 'disabled'}>💾 שמירת המצלמה לתמונה</button></div>
       </div>
     </div>
-    <div><div id="three">${photoSel ? `<img class="overlay" id="ov" src="${(P.photos.find(p => p.id === photoSel) || {}).data}" style="opacity:.45">` : ''}</div>
+    <div><div class="row" style="margin-bottom:8px"><button class="btn" id="r3d">✨ הדמיה מהזווית הזו</button><span class="hint">שולח את התלת-ממד כפי שהוא מוצג עכשיו${photoSel ? ' יחד עם התמונה הנבחרת' : ''} ל-Higgsfield. הגדלים והמיקומים נשמרים.</span></div>
+    <div id="three">${photoSel ? `<img class="overlay" id="ov" src="${(P.photos.find(p => p.id === photoSel) || {}).data}" style="opacity:.45">` : ''}</div>
     <p class="hint">כל הגדלים בסצנה במטרים אמיתיים מהקטלוג. הקיר מאחורי שולחן הנגרים צבוע טורקיז מעומעם לפי התקן.</p></div></div>`;
   const host = $('three');
   scene3 = createScene(host);
@@ -292,6 +310,11 @@ function view3d() {
   $('opac').oninput = () => { if ($('ov')) $('ov').style.opacity = $('opac').value; };
   $('orbit').onclick = () => { photoSel = null; view3d(); };
   $('upl').onclick = () => $('fileIn').click();
+  $('r3d').onclick = async () => {
+    const shot = scene3.snapshot(1280), ph = P.photos.find(p => p.id === photoSel);
+    go('render');
+    await renderShot(shot, ph);
+  };
   $('saveCam').onclick = () => { const p = P.photos.find(x => x.id === photoSel); if (p) { p.cam = readCam(); save(); toast('המצלמה נשמרה לתמונה'); } };
   bindPhotos(id => { photoSel = id; view3d(); });
 }
@@ -304,11 +327,11 @@ function viewRender() {
     <div>
       <div class="card"><h2>הדמיה אוטומטית</h2>
         ${errs.length ? `<div class="issues"><li class="error">⛔ יש ${errs.length} שגיאות בתכנון. מומלץ לתקן לפני הדמיה.</li></div>` : ''}
-        <p class="hint">לכל תמונה מכוילת (📷) נשלחות לשרת התמונה המקורית והסצנה התלת-ממדית מאותה זווית. ה-AI (Higgsfield) מלביש חומרים, תאורה ועיצוב, בלי לשנות גדלים ומיקומים.</p>
+        <p class="hint">בלי תמונות: ההדמיה נוצרת ישירות מהתלת-ממד, במבט מהכניסה אל הקיר המרכזי. לזווית אחרת: בשלב 3 מסובבים את המבט ולוחצים "הדמיה מהזווית הזו".<br>לכל תמונה מכוילת (📷) נשלחות לשרת התמונה המקורית והסצנה התלת-ממדית מאותה זווית. ה-AI (Higgsfield) מלביש חומרים, תאורה ועיצוב, בלי לשנות גדלים ומיקומים.</p>
         ${photosHtml(true)}
         <div class="f"><label>הערות סגנון (לא חובה)</label><input id="style" value="${esc(P.style || '')}" placeholder="למשל: תאורת בוקר, רצפה בהירה"></div>
         <details><summary class="hint" style="cursor:pointer">הפרומפט שנשלח (נבנה מהתכנון)</summary><textarea class="prompt" id="prompt">${esc(P.prompt)}</textarea><button class="btn ghost sm" id="rebuild">↻ בנייה מחדש מהתכנון</button></details>
-        <div class="row" style="margin-top:10px"><button class="btn" id="go">✨ יצירת הדמיה ${photoSel ? 'לתמונה הנבחרת' : 'לכל התמונות המכוילות'}</button><span class="hint" id="rst"></span></div>
+        <div class="row" style="margin-top:10px"><button class="btn" id="go">✨ יצירת הדמיה ${photoSel ? 'לתמונה הנבחרת' : P.photos.some(p => p.cam) ? 'לכל התמונות המכוילות' : 'מהתלת-ממד'}</button><span class="hint" id="rst"></span></div>
       </div>
     </div>
     <div><div class="card"><h2>הדמיות</h2><div class="renders" id="renders"></div></div><div id="three" style="position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1"></div></div></div>`;
@@ -328,25 +351,35 @@ function paintRenders() {
   host.querySelectorAll('[data-pick]').forEach(c => c.onchange = () => { P.renders.find(r => r.id === c.dataset.pick).inReport = c.checked; save(); });
   host.querySelectorAll('[data-rdel]').forEach(b => b.onclick = () => { P.renders = P.renders.filter(r => r.id !== b.dataset.rdel); save(); paintRenders(); });
 }
+async function renderShot(shot, ph) {
+  const rec = { id: E.uid('r'), photoId: ph ? ph.id : null, scene: shot, status: 'pending', created: Date.now(), inReport: true };
+  P.renders.push(rec); P.lastScene = shot; save(); paintRenders();
+  try {
+    const r = await api('mk_render', { prompt: P.prompt || E.renderPrompt(P.room, P.items, P.style), scene: shot, photo: ph ? ph.data : null, aspect: '4:3' }, 120000);
+    rec.request_id = r.request_id; save(); poll(rec);
+  } catch (e) { rec.status = 'error'; rec.error = e.message; save(); paintRenders(); }
+}
 async function startRenders() {
-  const targets = photoSel ? P.photos.filter(p => p.id === photoSel) : P.photos.filter(p => p.cam);
-  if (!targets.length) { toast('אין תמונה מכוילת. כיילו מצלמה בשלב 3, או בחרו תמונה.'); return; }
+  // תמונות מכוילות → הדמיה לכל אחת מהזווית שלה. בלי תמונות → הדמיה מזווית ברירת מחדל (מהכניסה אל הקיר המרכזי)
+  let targets = photoSel ? P.photos.filter(p => p.id === photoSel) : P.photos.filter(p => p.cam);
+  const fromScene = !targets.length;
+  if (fromScene) targets = [null];
   $('go').disabled = true;
   const sc = createScene($('three'));
   sc.update(P.room, P.items, P.centralWall);
   for (const ph of targets) {
-    sc.setCamera(ph.cam || { x: P.room.L / 2, y: 0.4, h: 1.5, yaw: 0, pitch: -8, fov: 60 });
+    sc.setCamera((ph && ph.cam) || defaultCam());
     await new Promise(r => setTimeout(r, 400));
-    const shot = sc.snapshot(1280);
-    const rec = { id: E.uid('r'), photoId: ph.id, scene: shot, status: 'pending', created: Date.now(), inReport: true };
-    P.renders.push(rec); P.lastScene = shot; save(); paintRenders();
-    try {
-      const r = await api('mk_render', { prompt: P.prompt, scene: shot, photo: ph.data, aspect: '4:3' }, 120000);
-      rec.request_id = r.request_id; save(); poll(rec);
-    } catch (e) { rec.status = 'error'; rec.error = e.message; save(); paintRenders(); }
+    await renderShot(sc.snapshot(1280), ph && ph.cam ? ph : (ph || null));
   }
   sc.dispose();
   if ($('go')) $('go').disabled = false;
+}
+function defaultCam() {
+  // עומדים ליד הקיר שמול הקיר המרכזי ומסתכלים אליו
+  const R = P.room, cw = P.centralWall || 'N';
+  const pos = { N: { x: R.L / 2, y: 0.35, yaw: 0 }, S: { x: R.L / 2, y: R.W - 0.35, yaw: 180 }, E: { x: 0.35, y: R.W / 2, yaw: 90 }, W: { x: R.L - 0.35, y: R.W / 2, yaw: -90 } }[cw];
+  return Object.assign({ h: 1.6, pitch: -10, fov: 70 }, pos);
 }
 const polling = new Set();
 async function poll(rec) {
@@ -385,7 +418,7 @@ function viewOut() {
     </section>
     ${renders.length ? `<section><h3>הדמיות</h3><div class="two">${renders.map(r => `<img class="full" src="${esc(r.url)}" alt="">`).join('')}</div></section>` : ''}
     <section><h3>רשימת כמויות (קודי התמחור מבקשת הצעת המחיר)</h3><table class="t"><thead><tr><th>קוד</th><th>פריט</th><th>מידות (מ״מ)</th><th>כמות</th><th>הערה</th></tr></thead><tbody>
-      ${b.map(r => { const c = C[r.code]; return `<tr><td class="ltr">${r.comfort ? '—' : esc(r.code)}</td><td>${esc(r.name)}</td><td class="ltr">${Math.round(c.w * 1000)}×${Math.round(c.d * 1000)}×${Math.round(c.h * 1000)}</td><td>${r.qty}</td><td class="muted">${r.comfort ? 'שכבת נוחות, לא בבקשה להצעת מחיר' : r.optional ? 'אופציונלי' : ''}</td></tr>`; }).join('')}
+      ${b.map(r => `<tr><td class="ltr">${r.comfort ? '—' : esc(r.code)}</td><td>${esc(r.name)}</td><td class="ltr">${Math.round(r.w * 1000)}×${Math.round(r.d * 1000)}×${Math.round(r.h * 1000)}</td><td>${r.qty}</td><td class="muted">${r.comfort ? 'שכבת נוחות, לא בבקשה להצעת מחיר' : r.extra ? 'פריט נוסף, לא בבקשה להצעת המחיר הנוכחית' : r.optional ? 'אופציונלי' : ''}</td></tr>`).join('')}
       <tr><td class="ltr">—</td><td>הובלה והתקנה</td><td></td><td>1</td><td></td></tr>
     </tbody></table></section>
   </div>`;
@@ -393,7 +426,7 @@ function viewOut() {
   $('snap').onclick = () => {
     const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1'; document.body.appendChild(d);
     const sc = createScene(d); sc.update(P.room, P.items, P.centralWall);
-    const ph = P.photos.find(p => p.cam); if (ph) sc.setCamera(ph.cam); else sc.setCamera({ x: P.room.L / 2, y: 0.3, h: 1.6, yaw: 0, pitch: -10, fov: 70 });
+    const ph = P.photos.find(p => p.cam); sc.setCamera(ph ? ph.cam : defaultCam());
     setTimeout(() => { P.lastScene = sc.snapshot(1280); sc.dispose(); save(); d.remove(); viewOut(); }, 500);
   };
 }

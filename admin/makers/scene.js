@@ -49,6 +49,18 @@ function pegTex(w, h) {
   for (let i = 0; i < 9; i++) { const cx = w * (0.1 + i * 0.1); tool(cx, h * 0.82, 0.025, 0.16, i % 3 === 0 ? '#78350f' : i % 3 === 1 ? '#facc15' : '#6b7280'); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+function engraveTex(w, h) {
+  // חריטה על דלת: גלגל שיניים ומסגרת דקה
+  const px = 300, c = document.createElement('canvas'); c.width = Math.round(px * w); c.height = Math.round(px * h);
+  const x = c.getContext('2d'), W = c.width, H = c.height;
+  x.fillStyle = '#ecd8b6'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#a9875a'; x.lineWidth = 3; x.strokeRect(W * 0.1, H * 0.06, W * 0.8, H * 0.88);
+  const cx = W / 2, cy = H * 0.3, r = Math.min(W, H) * 0.18;
+  x.beginPath();
+  for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, rr = i % 2 ? r : r * 1.22; x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+  x.closePath(); x.stroke(); x.beginPath(); x.arc(cx, cy, r * 0.45, 0, Math.PI * 2); x.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 function floorTex(tile, L, W) {
   const px = 64, c = document.createElement('canvas'); c.width = px; c.height = px;
   const x = c.getContext('2d'); x.fillStyle = '#d9d6cf'; x.fillRect(0, 0, px, px); x.strokeStyle = '#b9b4aa'; x.lineWidth = 2; x.strokeRect(0, 0, px, px);
@@ -57,7 +69,7 @@ function floorTex(tile, L, W) {
 
 /* --- רהיטים, בקואורדינטות מקומיות: w לאורך X, d לאורך Z, חזית לכיוון +Z --- */
 function buildItem(it) {
-  const c = C[it.code], g = new THREE.Group(), w = it.w || c.w, d = it.d || c.d, h = c.h;
+  const c = C[it.code], g = new THREE.Group(), w = it.w || c.w, d = it.d || c.d, h = it.h || c.h;
   if (c.type === 'bench') {
     g.add(box(w, 0.018, d, BIRCH, 0, h - 0.018, 0));
     g.add(box(w, 0.12, 0.018, BIRCH, 0, h - 0.138, d / 2 - 0.009)); g.add(box(w, 0.12, 0.018, BIRCH, 0, h - 0.138, -d / 2 + 0.009));
@@ -94,11 +106,35 @@ function buildItem(it) {
     const z0 = it.z != null ? it.z : E.RULES.panelBottom;
     const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.018), [mat(BIRCH), mat(BIRCH), mat(BIRCH), mat(BIRCH), new THREE.MeshStandardMaterial({ map: pegTex(w, h), roughness: 0.8 }), mat(BIRCH)]);
     p.position.set(0, z0 + h / 2, 0); p.castShadow = true; g.add(p);
-    // לוגו + "מרחב המייקרים" מעל הלוח
+    if (it.id !== 'panel') return g; // לוגו + "מרחב המייקרים" רק מעל הלוח הראשי
     const lg = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.22), new THREE.MeshBasicMaterial({ map: getLogoTex(), transparent: true }));
     lg.position.set(0.55, z0 + h + 0.2, 0.0); g.add(lg);
     const tx = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.2), new THREE.MeshBasicMaterial({ map: textTex('מרחב המייקרים', 1100, 200, '#0f3d3a'), transparent: true }));
     tx.position.set(-0.45, z0 + h + 0.2, 0.0); g.add(tx);
+  } else if (c.type === 'cabinet') {
+    // ארון בירץ' סגור: גוף, שתי דלתות עם חריטה, ידיות
+    const t = 0.018;
+    g.add(box(w, h - 0.06, d - 0.02, BIRCH, 0, 0.06, -0.01));
+    g.add(box(w - 0.04, 0.06, d - 0.06, 0xcfb58c, 0, 0, -0.02));
+    const tex = engraveTex(w / 2 - 0.01, h - 0.08);
+    [-1, 1].forEach(s => {
+      const door = new THREE.Mesh(new THREE.BoxGeometry(w / 2 - 0.01, h - 0.08, t), [mat(BIRCH), mat(BIRCH), mat(BIRCH), mat(BIRCH), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75 }), mat(BIRCH)]);
+      door.position.set(s * (w / 4), 0.06 + (h - 0.08) / 2, d / 2 - t / 2); door.castShadow = true; g.add(door);
+      g.add(box(0.02, Math.min(0.25, h * 0.2), 0.02, 0x6b4f2a, s * 0.04, 0.06 + (h - 0.08) * 0.5 - 0.1, d / 2 + 0.01));
+    });
+  } else if (c.type === 'printer') {
+    const dh = c.deskH || 0.6;
+    g.add(box(w, 0.018, d, BIRCH, 0, dh - 0.018, 0));
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(p => g.add(box(0.05, dh - 0.018, 0.05, PINE, p[0] * (w / 2 - 0.04), 0, p[1] * (d / 2 - 0.04))));
+    g.add(box(w - 0.08, 0.018, d - 0.08, BIRCH, 0, 0.15, 0));
+    // מדפסת: מסגרת, מגש, ראש הדפסה וגליל חוט
+    const pw = 0.42, ph = 0.48;
+    g.add(box(pw, 0.06, pw, 0x1f2937, 0, dh, 0));
+    [-1, 1].forEach(s => g.add(box(0.03, ph, 0.03, 0x111827, s * (pw / 2 - 0.02), dh + 0.06, -pw / 2 + 0.05)));
+    g.add(box(pw, 0.03, 0.04, 0x111827, 0, dh + 0.06 + ph - 0.03, -pw / 2 + 0.05));
+    g.add(box(0.3, 0.008, 0.3, 0x9ca3af, 0, dh + 0.09, 0.02));
+    g.add(box(0.07, 0.06, 0.07, 0xf97316, 0.05, dh + 0.25, -pw / 2 + 0.09));
+    const sp = cyl(0.09, 0.06, 0x5eada3, -pw / 2 - 0.06, dh + 0.3, -0.1, 24); sp.rotation.z = Math.PI / 2; g.add(sp);
   } else if (c.type === 'cart') {
     g.add(box(w, h - 0.1, d, 0xb91c1c, 0, 0.1, 0));
     for (let i = 0; i < 6; i++) g.add(box(w * 0.55, 0.01, 0.005, 0x9ca3af, -w * 0.18, 0.2 + i * 0.11, d / 2 + 0.003));

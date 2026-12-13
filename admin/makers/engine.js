@@ -29,6 +29,12 @@
     '6.2': { type: 'panel', name: 'לוח תלייה 1000×2400', w: 2.4, d: 0.05, h: 1.0 },
     '6.3': { type: 'panel', name: 'לוח תלייה 1000×2200', w: 2.2, d: 0.05, h: 1.0 },
     '6.4': { type: 'panel', name: 'לוח תלייה 1000×2000', w: 2.0, d: 0.05, h: 1.0 },
+    // לוח תלייה בהתאמה אישית (רוחב לפי הזמנה), להשלמת קיר מקיר לקיר
+    'X6': { type: 'panel', name: 'לוח תלייה בהתאמה (רוחב לפי הזמנה) 1200×', w: 1.0, d: 0.05, h: 1.2, extra: true },
+    // פריטים נוספים (לא בבקשה להצעת המחיר הנוכחית). מידות משוערות, לעדכון
+    'P1': { type: 'printer', name: 'עמדת מדפסת תלת-ממד (שולחן בירץ׳ + מדפסת)', w: 0.8, d: 0.6, h: 1.1, deskH: 0.6, extra: true },
+    'K1': { type: 'cabinet', name: 'ארון בירץ׳ סגור עם דלתות וחריטה, גבוה', w: 1.0, d: 0.45, h: 2.0, extra: true },
+    'K2': { type: 'cabinet', name: 'ארון בירץ׳ סגור עם דלתות וחריטה, חצי גובה', w: 1.0, d: 0.45, h: 1.0, extra: true },
     'A1': { type: 'cart', name: 'עגלת כלים Enduro YS-277', w: 0.84, d: 0.46, h: 0.96, optional: true },
     // שכבת נוחות (תקן מעוף), ללא קוד תמחור בבקשה להצעת מחיר
     'C1': { type: 'rug', name: 'שטיח לפינה רכה', w: 2.0, d: 1.4, h: 0.01, comfort: true },
@@ -70,6 +76,17 @@
     if (cur < len) out.push([cur, len]);
     return out.filter(function (s) { return s[1] - s[0] > 0.05; });
   }
+  /* קטעים פנויים לפריט שתופס את טווח הגבהים [z0,z1] על הקיר (למשל לוח תלייה) */
+  function freeSegmentsZ(room, wall, z0, z1) {
+    var len = wallLen(room, wall), out = [], cur = 0;
+    (room.openings || []).filter(function (o) {
+      var oz0 = o.sill || 0, oz1 = oz0 + (o.height || 2.1);
+      return o.wall === wall && Math.min(z1, oz1) - Math.max(z0, oz0) > 0.01;
+    }).map(function (o) { return [o.offset, o.offset + o.width]; }).sort(function (a, b) { return a[0] - b[0]; })
+      .forEach(function (sp) { if (sp[0] > cur) out.push([cur, sp[0]]); cur = Math.max(cur, sp[1]); });
+    if (cur < len) out.push([cur, len]);
+    return out.filter(function (q) { return q[1] - q[0] > 0.05; });
+  }
   function longestFree(room, wall, h) {
     return freeSegments(room, wall, h).reduce(function (b, s) { return !b || s[1] - s[0] > b[1] - b[0] ? s : b; }, null);
   }
@@ -83,6 +100,7 @@
     return { x: room.L - d, y: t, rot: 270 };
   }
 
+  function itemSize(it) { var c = CATALOG[it.code]; return { w: it.w || c.w, d: it.d || c.d, h: it.h || c.h }; }
   /* טביעת רגל במבט על: מלבן מיושר לצירים [x0,y0,x1,y1] או עיגול */
   function footprint(it) {
     var c = CATALOG[it.code], w = it.w || c.w, d = it.d || c.d;
@@ -154,7 +172,7 @@
 
   /* ---------- סידור אוטומטי לפי תקן מעוף ---------- */
   function autoLayout(room, prefs) {
-    prefs = Object.assign({ benchChairs: 4, chairCode: '4.1', roundCode: '3.1', roundTables: null, chairsPerRound: 2, softCorner: true, cart: false }, prefs || {});
+    prefs = Object.assign({ benchChairs: 4, chairCode: '4.1', roundCode: '3.1', roundTables: null, chairsPerRound: 2, softCorner: true, cart: false, panelFull: false, extras: [] }, prefs || {});
     var items = [], notes = [];
     var cw = pickCentralWall(room);
     notes.push('קיר מרכזי: ' + WALL_NAMES[cw]);
@@ -168,6 +186,29 @@
     if (panelCode) {
       var pp = onWall(room, cw, mid, CATALOG[panelCode].d);
       items.push({ id: 'panel', code: panelCode, x: pp.x, y: pp.y, rot: pp.rot, wall: cw, z: RULES.panelBottom });
+      if (prefs.panelFull) {
+        // משלימים לוחות משני הצדדים עד סוף הקטע הפנוי בגובה הלוח (דלת/חלון/לוח מחיק עוצרים)
+        var z0 = RULES.panelBottom, z1 = z0 + CATALOG[panelCode].h, pw = CATALOG[panelCode].w, gap = 0.02;
+        var zs = freeSegmentsZ(room, cw, z0, z1).filter(function (q) { return q[0] <= mid - pw / 2 + 0.01 && q[1] >= mid + pw / 2 - 0.01; })[0];
+        if (zs) {
+          var k = 0;
+          [[-1, mid - pw / 2 - gap, zs[0] + 0.03], [1, mid + pw / 2 + gap, zs[1] - 0.03]].forEach(function (side) {
+            var dir = side[0], edge = side[1], limit = side[2];
+            while (Math.abs(limit - edge) >= 0.3) {
+              var wdt = Math.min(2.4, Math.abs(limit - edge));
+              // רק לוחות באותו גובה כמו הלוח הראשי, כדי שהשורה תהיה רציפה
+              var std = ['6.1', '6.2', '6.3', '6.4'].filter(function (c) { return CATALOG[c].h === CATALOG[panelCode].h && Math.abs(CATALOG[c].w - wdt) < 0.005; })[0];
+              var code = std || 'X6', w2 = std ? CATALOG[std].w : Math.floor(wdt * 100) / 100;
+              var c2 = edge + dir * w2 / 2, q = onWall(room, cw, c2, CATALOG[code].d);
+              var it = { id: 'panel' + (++k), code: code, x: q.x, y: q.y, rot: q.rot, wall: cw, z: RULES.panelBottom };
+              if (code === 'X6') { it.w = w2; it.h = CATALOG[panelCode].h; }
+              items.push(it);
+              edge += dir * (w2 + gap);
+            }
+          });
+          if (k) notes.push('נוספו ' + k + ' לוחות תלייה להשלמת הקיר המרכזי');
+        }
+      }
     } else notes.push('אין בקיר המרכזי קטע פנוי של 2.2 מ׳ ללוח תלייה');
     if (benchCode) {
       var bp = onWall(room, cw, mid, CATALOG[benchCode].d);
@@ -214,56 +255,117 @@
     });
     if (!shelfPlaced) notes.push('לא נמצא קיר פנוי לספריית החומרים (כוורת 1.6 מ׳ לפחות)');
 
-    // 3. שולחנות עגולים בשטח הפתוח
+    // 2ב. פריטי קיר נוספים שהמשתמש הוסיף (ארונות, מדפסת, כוורות, עגלה): צמודים לקיר, קרוב לפינות, לא מול דלת/חלון
+    var doorBlocks = (room.openings || []).filter(function (o) { return o.type === 'door'; }).map(function (o) { return doorZone(room, o); })
+      .concat((room.openings || []).map(function (o) { return obstacleRect(room, o); }).filter(Boolean));
+    var benchIt = items.filter(function (i) { return i.id === 'bench'; })[0];
+    function viseZones() {
+      if (!benchIt) return [];
+      var bb = bbox(footprint(benchIt)), v = RULES.viseClear;
+      return benchIt.rot % 180 === 0 ? [{ x0: bb.x0 - v, y0: bb.y0, x1: bb.x0, y1: bb.y1 }, { x0: bb.x1, y0: bb.y0, x1: bb.x1 + v, y1: bb.y1 }]
+        : [{ x0: bb.x0, y0: bb.y0 - v, x1: bb.x1, y1: bb.y0 }, { x0: bb.x0, y0: bb.y1, x1: bb.x1, y1: bb.y1 + v }];
+    }
+    function placeOnWall(code, id) {
+      var c = CATALOG[code], walls = adjacent(cw).concat([opposite(cw), cw]), best = null;
+      walls.forEach(function (w, wi) {
+        var len = wallLen(room, w);
+        freeSegments(room, w, c.h).forEach(function (sg) {
+          for (var t = sg[0] + c.w / 2; t <= sg[1] - c.w / 2 + 1e-9; t += 0.05) {
+            var p = onWall(room, w, t, c.d), cand = { id: id, code: code, x: round2(p.x), y: round2(p.y), rot: p.rot, wall: w };
+            var fp = footprint(cand), nx = { S: [0, 1], N: [0, -1], W: [1, 0], E: [-1, 0] }[w];
+            // אזור עבודה מול הפריט (0.7 מ׳) חייב להיות פנוי
+            var front = { x0: fp.x0 + Math.min(0, nx[0]) * 0.7 + (nx[0] > 0 ? fp.x1 - fp.x0 : 0), y0: fp.y0 + Math.min(0, nx[1]) * 0.7 + (nx[1] > 0 ? fp.y1 - fp.y0 : 0), x1: 0, y1: 0 };
+            front = nx[0] ? { x0: nx[0] > 0 ? fp.x1 : fp.x0 - 0.7, x1: nx[0] > 0 ? fp.x1 + 0.7 : fp.x0, y0: fp.y0, y1: fp.y1 } : { y0: nx[1] > 0 ? fp.y1 : fp.y0 - 0.7, y1: nx[1] > 0 ? fp.y1 + 0.7 : fp.y0, x0: fp.x0, x1: fp.x1 };
+            var bad = items.some(function (o) { return o.code !== 'C1' && CATALOG[o.code].type !== 'panel' && (overlapArea(inflate(bbox(footprint(o)), 0.02), fp) > 0 || overlapArea(bbox(footprint(o)), front) > 0.01); }) ||
+              doorBlocks.some(function (b) { return overlapArea(b, fp) > 0 || overlapArea(b, front) > 0.05; }) ||
+              viseZones().some(function (v) { return overlapArea(v, fp) > 0; }) ||
+              // לא מסתירים לוח תלייה
+              items.some(function (o) {
+                if (CATALOG[o.code].type !== 'panel' || o.wall !== w) return false;
+                var sz = itemSize(o), ot = w === 'S' || w === 'N' ? o.x : o.y;
+                return c.h > (o.z != null ? o.z : RULES.panelBottom) && Math.min(t + c.w / 2, ot + sz.w / 2) - Math.max(t - c.w / 2, ot - sz.w / 2) > 0;
+              });
+            if (bad) continue;
+            var corner = Math.min(t - c.w / 2, len - t - c.w / 2); // צמוד לפינה או לפריט אחר עדיף
+            var neighbor = items.some(function (o) { return o.wall === w && CATALOG[o.code].type !== 'panel' && rectGap(bbox(footprint(o)), fp) < 0.06; });
+            var score = wi * 10 + (neighbor ? 0 : Math.min(corner, 3));
+            if (!best || score < best.score) best = { score: score, it: cand };
+          }
+        });
+      });
+      if (best) { items.push(best.it); return true; }
+      notes.push('לא נמצא מקום על הקירות ל' + c.name); return false;
+    }
+    var extras = (prefs.extras || []).slice(), tableExtras = [];
+    // גבוהים קודם (פחות מקומות מתאימים), אחר כך נמוכים
+    extras.filter(function (c) { return CATALOG[c] && CATALOG[c].type === 'square'; }).forEach(function (c) { tableExtras.push(c); });
+    extras.filter(function (c) { return CATALOG[c] && ['cabinet', 'shelf', 'printer', 'cart'].indexOf(CATALOG[c].type) >= 0; })
+      .sort(function (a, b) { return CATALOG[b].h - CATALOG[a].h; })
+      .forEach(function (c, i) { placeOnWall(c, 'x' + i + '-' + c.replace('.', '')); });
+
+    // 3. שולחנות ישיבה (עגולים + מרובעים שנוספו) בשטח הפתוח
     var area = room.L * room.W;
     var nTables = prefs.roundTables != null ? prefs.roundTables : area < 25 ? 1 : area < 50 ? 2 : 3;
-    var rc = CATALOG[prefs.roundCode], groupR = rc.w / 2 + RULES.chairDepth;
+    var tables = [];
+    for (var ti0 = 0; ti0 < nTables; ti0++) tables.push(prefs.roundCode);
+    tableExtras.forEach(function (c) { tables.push(c); });
+    function groupR(code) { var c = CATALOG[code]; return (c.type === 'round' ? c.w / 2 : c.w / 2 * 1.15) + RULES.chairDepth; }
     // אזור אסור: שולחן הנגרים + כיסאות + מעבר
     var benchBand = 0.6 + 0.3 + 0.35 / 2 + RULES.aisle;
     var zone = { x0: 0, y0: 0, x1: room.L, y1: room.W };
     if (cw === 'N') zone.y1 -= benchBand; else if (cw === 'S') zone.y0 += benchBand; else if (cw === 'W') zone.x0 += benchBand; else zone.x1 -= benchBand;
-    var fixedBlocks = (room.openings || []).filter(function (o) { return o.type === 'door'; }).map(function (o) { return doorZone(room, o); })
-      .concat((room.openings || []).map(function (o) { return obstacleRect(room, o); }).filter(Boolean));
+    var fixedBlocks = doorBlocks;
     var blockers = items.map(footprint).map(bbox).concat(fixedBlocks);
-    var cands = [];
-    for (var x = zone.x0 + groupR + RULES.wallGapChairs; x <= zone.x1 - groupR - RULES.wallGapChairs + 1e-9; x += 0.1)
-      for (var y = zone.y0 + groupR + RULES.wallGapChairs; y <= zone.y1 - groupR - RULES.wallGapChairs + 1e-9; y += 0.1) {
-        var g = { circle: true, x: round2(x), y: round2(y), r: groupR };
-        if (!blockers.some(function (b) { return fpGap(g, b) < 0.5; })) cands.push([round2(x), round2(y)]);
-      }
-    var cx = (zone.x0 + zone.x1) / 2, cy = (zone.y0 + zone.y1) / 2, minD = 2 * groupR + RULES.tableGap;
-    function greedy(first, n) {
-      var pl = [first];
-      while (pl.length < n) {
-        var best = null;
-        cands.forEach(function (c) {
-          if (pl.some(function (p) { return Math.hypot(p[0] - c[0], p[1] - c[1]) < minD; })) return;
-          var s = -Math.min.apply(null, pl.map(function (p) { return Math.hypot(p[0] - c[0], p[1] - c[1]); })); // הכי קרוב שאפשר: משאיר שטח פתוח
-          if (!best || s > best.s) best = { s: s, c: c };
+    // מול פריטי קיר משאירים 0.7 מ׳ פנויים
+    items.forEach(function (o) { if (o.wall && CATALOG[o.code].type !== 'panel') blockers.push(inflate(bbox(footprint(o)), 0.2)); });
+    var candCache = {};
+    function candsFor(r) {
+      if (candCache[r]) return candCache[r];
+      var out = [];
+      for (var x = zone.x0 + r + RULES.wallGapChairs; x <= zone.x1 - r - RULES.wallGapChairs + 1e-9; x += 0.1)
+        for (var y = zone.y0 + r + RULES.wallGapChairs; y <= zone.y1 - r - RULES.wallGapChairs + 1e-9; y += 0.1) {
+          var g = { circle: true, x: round2(x), y: round2(y), r: r };
+          if (!blockers.some(function (b) { return fpGap(g, b) < 0.5; })) out.push([round2(x), round2(y)]);
+        }
+      return (candCache[r] = out);
+    }
+    var cx = (zone.x0 + zone.x1) / 2, cy = (zone.y0 + zone.y1) / 2;
+    function greedy(first) {
+      var pl = [{ c: first, r: groupR(tables[0]) }];
+      for (var k2 = 1; k2 < tables.length; k2++) {
+        var r = groupR(tables[k2]), best = null;
+        candsFor(r).forEach(function (c) {
+          if (pl.some(function (p) { return Math.hypot(p.c[0] - c[0], p.c[1] - c[1]) < p.r + r + RULES.tableGap; })) return;
+          var s2 = -Math.min.apply(null, pl.map(function (p) { return Math.hypot(p.c[0] - c[0], p.c[1] - c[1]); }));
+          if (!best || s2 > best.s) best = { s: s2, c: c };
         });
         if (!best) break;
-        pl.push(best.c);
+        pl.push({ c: best.c, r: r });
       }
       return pl;
     }
     var placed = [];
-    if (nTables > 0 && cands.length) {
+    if (tables.length && candsFor(groupR(tables[0])).length) {
       var bestSet = null;
-      cands.filter(function (c, i) { return i % 2 === 0; }).forEach(function (c) {
-        var pl = greedy(c, nTables);
-        var mx = pl.reduce(function (a, p) { return a + p[0]; }, 0) / pl.length, my = pl.reduce(function (a, p) { return a + p[1]; }, 0) / pl.length;
-        var score = pl.length * 100 - Math.hypot(mx - cx, my - cy); // קודם כמה שיותר שולחנות, אחר כך מרוכזים במרכז האזור
+      candsFor(groupR(tables[0])).filter(function (c, i) { return i % 2 === 0; }).forEach(function (c) {
+        var pl = greedy(c);
+        var mx = pl.reduce(function (a, p) { return a + p.c[0]; }, 0) / pl.length, my = pl.reduce(function (a, p) { return a + p.c[1]; }, 0) / pl.length;
+        var score = pl.length * 100 - Math.hypot(mx - cx, my - cy);
         if (!bestSet || score > bestSet.score) bestSet = { score: score, pl: pl };
       });
-      placed = bestSet.pl;
+      placed = bestSet.pl.map(function (p) { return p.c; });
     }
-    if (placed.length < nTables) notes.push('נכנסו רק ' + placed.length + ' שולחנות עגולים מתוך ' + nTables + ' עם מעברים של ' + RULES.tableGap + ' מ׳');
+    if (placed.length < tables.length) notes.push('נכנסו רק ' + placed.length + ' שולחנות ישיבה מתוך ' + tables.length + ' עם מעברים של ' + RULES.tableGap + ' מ׳');
     placed.forEach(function (c, ti) {
-      items.push({ id: 'rt' + ti, code: prefs.roundCode, x: c[0], y: c[1], rot: 0, group: 'rt' + ti });
-      for (var j = 0; j < prefs.chairsPerRound; j++) {
-        var a = Math.PI * 2 * j / prefs.chairsPerRound + Math.PI / 4, rr = rc.w / 2 + 0.12;
-        items.push({ id: 'rt' + ti + 'c' + j, code: prefs.chairCode, x: round2(c[0] + Math.cos(a) * rr), y: round2(c[1] + Math.sin(a) * rr),
-          rot: Math.round((Math.atan2(-Math.cos(a), -Math.sin(a)) * 180 / Math.PI + 360) % 360), group: 'rt' + ti });
+      var code = tables[ti], tc = CATALOG[code], gid = (tc.type === 'square' ? 'st' : 'rt') + ti;
+      items.push({ id: gid, code: code, x: c[0], y: c[1], rot: 0, group: gid });
+      var n2 = tc.type === 'square' ? Math.max(prefs.chairsPerRound, 2) : prefs.chairsPerRound;
+      for (var j = 0; j < n2; j++) {
+        var a, rr;
+        if (tc.type === 'square') { a = Math.PI / 2 * (j % 4) + (j >= 4 ? 0.35 : 0) - (n2 > 4 && j < 4 ? 0.35 : 0); rr = tc.w / 2 + 0.1; }
+        else { a = Math.PI * 2 * j / n2 + Math.PI / 4; rr = tc.w / 2 + 0.12; }
+        items.push({ id: gid + 'c' + j, code: prefs.chairCode, x: round2(c[0] + Math.cos(a) * rr), y: round2(c[1] + Math.sin(a) * rr),
+          rot: Math.round((Math.atan2(-Math.cos(a), -Math.sin(a)) * 180 / Math.PI + 360) % 360), group: gid });
       }
     });
 
@@ -293,7 +395,7 @@
     }
 
     // 5. עגלת כלים (רק לפי בקשה): ליד קצה שולחן הנגרים
-    if (prefs.cart) {
+    if (prefs.cart && (prefs.extras || []).indexOf('A1') < 0) {
       var bench = items.filter(function (i) { return i.id === 'bench'; })[0];
       if (bench) {
         var along = cw === 'S' || cw === 'N', cc = CATALOG.A1, half = CATALOG[bench.code].w / 2 + RULES.viseClear + cc.w / 2;
@@ -371,9 +473,12 @@
       if (top < RULES.adultRow + 0.2) add('warn', 'panel', 'הלוח נמוך מדי: אין שורה עליונה לכלים של מבוגר מעל ' + RULES.adultRow + ' מ׳', ['panel']);
       if (room.H && top > room.H - 0.25) add('warn', 'panel', 'אין מקום ללוגו "מרחב המייקרים" מעל הלוח (תקרה ' + room.H + ' מ׳)', ['panel']);
       var pa = panel.wall === 'S' || panel.wall === 'N' ? panel.x : panel.y;
-      wallSpans(room, panel.wall).forEach(function (s) {
-        var o = s[2], z0 = panel.z || RULES.panelBottom, z1 = z0 + pc.h, oz0 = o.sill || 0, oz1 = oz0 + (o.height || 2.1);
-        if (Math.min(pa + pc.w / 2, s[1]) - Math.max(pa - pc.w / 2, s[0]) > 0.02 && Math.min(z1, oz1) - Math.max(z0, oz0) > 0.02) add('error', 'panel', 'לוח התלייה עולה על ' + (o.label || o.type), ['panel']);
+      items.filter(function (i) { return CATALOG[i.code].type === 'panel' && i.wall; }).forEach(function (pn) {
+        var sz = itemSize(pn), pt = pn.wall === 'S' || pn.wall === 'N' ? pn.x : pn.y;
+        wallSpans(room, pn.wall).forEach(function (s) {
+          var o = s[2], z0 = pn.z != null ? pn.z : RULES.panelBottom, z1 = z0 + sz.h, oz0 = o.sill || 0, oz1 = oz0 + (o.height || 2.1);
+          if (Math.min(pt + sz.w / 2, s[1]) - Math.max(pt - sz.w / 2, s[0]) > 0.02 && Math.min(z1, oz1) - Math.max(z0, oz0) > 0.02) add('error', 'panel', 'לוח התלייה עולה על ' + (o.label || o.type), [pn.id]);
+        });
       });
       if (bench && (bench.wall !== panel.wall || Math.abs((bench.wall === 'S' || bench.wall === 'N' ? bench.x : bench.y) - pa) > 0.3)) add('warn', 'spec', 'שולחן הנגרים צריך לעמוד מתחת ללוח התלייה', ['bench', 'panel']);
     }
@@ -393,7 +498,7 @@
     if (!items.some(function (i) { return CATALOG[i.code].type === 'round' || CATALOG[i.code].type === 'square'; })) add('warn', 'spec', 'חסרים שולחנות ישיבה');
     // R9 קירות נקיים 20–50%
     var wallTotal = 2 * (room.L + room.W), covered = 0;
-    items.forEach(function (it) { if (it.wall && CATALOG[it.code].h >= 0.9) covered += CATALOG[it.code].w; });
+    items.forEach(function (it) { if (it.wall && itemSize(it).h >= 0.9) covered += itemSize(it).w; });
     (room.openings || []).forEach(function (o) { covered += o.width; });
     var free = 1 - covered / wallTotal;
     if (free < RULES.freeWallMin) add('info', 'walls', 'רק ' + Math.round(free * 100) + '% מהקירות נקיים (מומלץ 20–50%)');
@@ -403,9 +508,14 @@
   /* ---------- רשימת כמויות ---------- */
   function bom(items) {
     var m = {};
-    items.forEach(function (it) { var c = CATALOG[it.code]; if (!c) return; m[it.code] = m[it.code] || { code: it.code, name: c.name, qty: 0, comfort: !!c.comfort, optional: !!c.optional }; m[it.code].qty++; });
+    items.forEach(function (it) {
+      var c = CATALOG[it.code]; if (!c) return;
+      var k = it.code === 'X6' ? 'X6:' + itemSize(it).w : it.code; // לוח בהתאמה: שורה לכל רוחב
+      m[k] = m[k] || { code: it.code, name: c.name + (it.code === 'X6' ? Math.round(itemSize(it).w * 1000) : ''), qty: 0, comfort: !!c.comfort, optional: !!c.optional, extra: !!c.extra, w: itemSize(it).w, d: itemSize(it).d, h: itemSize(it).h };
+      m[k].qty++;
+    });
     var order = Object.keys(CATALOG);
-    return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return order.indexOf(a.code) - order.indexOf(b.code); });
+    return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return order.indexOf(a.code) - order.indexOf(b.code) || a.w - b.w; });
   }
 
   /* ---------- פרומפט להדמיה: ה-AI מלביש בלבד ---------- */
@@ -418,6 +528,8 @@
       'Materials: light birch plywood 18mm surfaces with clear lacquer, planed pine frames, locking caster wheels on all tables.',
       'Central wall: birch pegboard with slots, painted wall behind it in muted teal; tools hung symmetrically: 2 cordless drills in the top row (adult only), 6 safety glasses and 6 ear muffs in the middle row, small hammers, screwdrivers and files in the bottom row near the workbench; vises on both ends of the workbench.',
       'Above the pegboard: the Maof logo with the Hebrew text "מרחב המייקרים"; another logo on the workbench front apron.',
+      items.some(function (i) { return CATALOG[i.code].type === 'cabinet'; }) ? 'Closed birch cabinets with doors engraved with maker motifs (gears, tools), exactly where the reference shows them.' : '',
+      items.some(function (i) { return CATALOG[i.code].type === 'printer'; }) ? 'A desktop 3D printer on a small birch table, exactly where the reference shows it.' : '',
       'Materials library shelf with removable drawers in muted red, pink, teal, yellow and blue.',
       'Comfort layer: warm white walls, one accent mural wall with maker motifs (gears, robots, hammers) in the muted logo palette, floating birch shelves for student projects, Hebrew zone signs ("אזור עבודה", "ספריית חומרים", "תכנון ויצירה"), a soft corner with a rug and poufs. No plants or flowers. Natural daylight.',
       style ? 'Extra style notes: ' + style : ''
@@ -444,6 +556,6 @@
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
     autoLayout: autoLayout, validate: validate, bom: bom, renderPrompt: renderPrompt, sampleRoom: sampleRoom,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
-    obstacleRect: obstacleRect, wallLen: wallLen, uid: uid
+    obstacleRect: obstacleRect, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize
   };
 });

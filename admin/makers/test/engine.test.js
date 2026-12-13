@@ -23,3 +23,14 @@ console.log('small:', s.centralWall, s.notes, E.bom(s.items));
 assert.strictEqual(s.centralWall, 'N');
 console.log('BOM:', E.bom(L.items));
 console.log('OK');
+// v2: פריטים נוספים, לוח מקיר לקיר
+const L2 = E.autoLayout(room, { panelFull: true, extras: ['K1', 'K2', 'P1', '2.1'] });
+console.log('v2 notes:', L2.notes);
+L2.items.filter(i => /panel|^x|^st/.test(i.id)).forEach(i => console.log(i.id, i.code, i.x, i.y, i.rot, i.w || ''));
+const v2 = E.validate(room, L2.items);
+console.log('v2 validation:', v2.map(x => x.level + ' ' + x.msg));
+assert.ok(L2.items.filter(i => E.CATALOG[i.code].type === 'panel').length >= 2, 'extra panels');
+assert.ok(L2.items.find(i => i.code === 'K1') && L2.items.find(i => i.code === 'P1'), 'extras placed');
+assert.strictEqual(v2.filter(x => x.level === 'error').length, 0, 'v2 no errors');
+console.log('BOM2:', E.bom(L2.items).map(r => r.code + ' ' + r.name + ' ×' + r.qty).join(' | '));
+console.log('OK2');

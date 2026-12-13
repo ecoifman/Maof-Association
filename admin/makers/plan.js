@@ -2,7 +2,7 @@
 const E = window.MakerEngine;
 const C = E.CATALOG;
 const M = 0.7; // שוליים למידות
-const COLORS = { bench: '#d9b98a', square: '#e8d2ad', round: '#e8d2ad', chair: '#c9a46c', shelf: '#b98d57', panel: '#0f766e', cart: '#b91c1c', rug: '#fde68a', pouf: '#f9a8d4' };
+const COLORS = { bench: '#d9b98a', square: '#e8d2ad', round: '#e8d2ad', chair: '#c9a46c', shelf: '#b98d57', panel: '#0f766e', cart: '#b91c1c', cabinet: '#c8a06a', printer: '#94a3b8', rug: '#fde68a', pouf: '#f9a8d4' };
 const fmt = v => (Math.round(v * 100) / 100).toFixed(2);
 
 function sy(room, y) { return room.W - y; }
@@ -25,6 +25,8 @@ function itemShape(room, it) {
   else {
     inner = `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}" rx="0.02" fill="${col}" stroke="#7c5a2e" stroke-width="0.015" ${c.type === 'rug' ? 'fill-opacity="0.6" stroke-dasharray="0.05 0.04"' : ''}/>`;
     if (c.type === 'chair') inner += `<rect x="${-w / 2}" y="${d / 2 - 0.06}" width="${w}" height="0.06" fill="#7c5a2e"/>`; // משענת מאחור
+    if (c.type === 'cabinet') inner += `<line x1="0" y1="${-d / 2}" x2="0" y2="${d / 2}" stroke="#7c5a2e" stroke-width="0.012"/>`;
+    if (c.type === 'printer') inner += `<rect x="-0.22" y="-0.22" width="0.44" height="0.44" fill="#334155" rx="0.03"/>`;
     if (c.type === 'shelf') for (let i = 1; i < 4; i++) inner += `<line x1="${-w / 2 + w * i / 4}" y1="${-d / 2}" x2="${-w / 2 + w * i / 4}" y2="${d / 2}" stroke="#7c5a2e" stroke-width="0.01"/>`;
   }
   // ב-SVG ציר y הפוך: rot 0 = פונה צפונה (+y בתוכנית) = למעלה במסך
