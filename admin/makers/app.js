@@ -209,6 +209,18 @@ function viewPlan() {
         <p class="hint">"סידור מחדש" שומר את כל מה שהוספת (ארונות, מדפסת, שולחנות, כוורות) וממקם הכל מחדש לפי החוקים. "סידור בסיסי" מוחק תוספות.</p>
         ${(P.layoutNotes || []).length ? '<ul class="hint" style="padding-inline-start:18px">' + P.layoutNotes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>' : ''}
       </div>
+      <div class="card"><h2>✍️ עיצוב בטקסט</h2>
+        <p class="hint">כתבו מה לשנות, למשל: "תוסיף ארון מדפסת ושלט ספריית חומרים גדול, קיר ההדגשה בצד המזרחי בצהוב, רצפת פרקט, בלי פינה רכה". השינויים מוגבלים לקטלוג, לחוקי התקן ולבנק הצבעים והחומרים, והכל מסודר מחדש ונבדק.</p>
+        <textarea id="dText" rows="3" style="width:100%" placeholder="מה לשנות בעיצוב?"></textarea>
+        <div class="row"><button class="btn" id="dGo">✨ החל שינויים</button>${(P.history || []).length ? '<button class="btn ghost sm" id="dUndo">↶ ביטול השינוי האחרון</button>' : ''}</div>
+        <div id="dOut">${P.lastDesign ? designOutHtml(P.lastDesign) : ''}</div>
+      </div>
+      <div class="card"><h3>➕ הוספה מרובה וסידור אוטומטי</h3>
+        <details><summary class="hint" style="cursor:pointer">בחירת פריטים מהקטלוג (${Object.keys(C).filter(bulkable).length})</summary>
+          <div style="max-height:260px;overflow:auto;margin-top:6px">${Object.keys(C).filter(bulkable).map(k => `<label style="display:flex;gap:6px;align-items:center;font-size:13px;color:var(--ink);margin:2px 0"><input type="number" min="0" max="10" value="0" data-bulk="${k}" style="width:52px"> <span class="ltr" style="min-width:34px">${k}</span> ${esc(C[k].name)}</label>`).join('')}</div>
+          <div class="row"><button class="btn" id="bulkGo">הוספה וסידור מחדש</button></div>
+        </details>
+      </div>
       <div class="card"><h2>בדיקת חוקים</h2><ul class="issues" id="issues"></ul></div>
       <div class="card"><h3>פריט נבחר</h3><div id="selBox" class="hint">לחצו על פריט בתוכנית. גוררים כדי להזיז (קפיצות של 5 ס״מ); שולחן זז עם הכיסאות שלו.</div>
         <div class="row" style="margin-top:10px"><select id="addSel" style="flex:1">${Object.keys(C).map(k => `<option value="${k}">${k} · ${C[k].name}</option>`).join('')}</select><button class="btn ghost sm" id="addIt">+ הוספה</button></div>
@@ -219,6 +231,31 @@ function viewPlan() {
   ['pT', 'pCR', 'pBC', 'pRC', 'pCC', 'pSC', 'pCart', 'pPF'].forEach(id => $(id).onchange = () => { P.prefs = prefs(); relayout(P); save(); viewPlan(); });
   $('auto').onclick = () => { P.prefs = Object.assign(prefs(), { extras: [] }); relayout(P); save(); viewPlan(); };
   $('re').onclick = () => { P.prefs = Object.assign(prefs(), collectExtras()); relayout(P); save(); viewPlan(); toast('הסידור עודכן עם כל הפריטים'); };
+  const snapshot = () => JSON.parse(JSON.stringify({ items: P.items, prefs: P.prefs, look: P.look || null, material: P.material || 'birch', style: P.style || '', centralWall: P.centralWall, layoutNotes: P.layoutNotes }));
+  const applyOps = (ops, summary) => {
+    P.history = (P.history || []).slice(-9); P.history.push(snapshot());
+    const res = E.applyDesignOps({ items: P.items, prefs: Object.assign(prefs(), collectExtras()), look: P.look, material: P.material, notes: P.style }, ops);
+    P.prefs = res.state.prefs; P.look = res.state.look; P.material = res.state.material; P.style = res.state.notes;
+    if (res.relayout) relayout(P);
+    P.prompt = null; P.lastDesign = { summary, applied: res.applied, rejected: res.rejected };
+    save(); viewPlan();
+  };
+  $('dGo').onclick = async () => {
+    const text = $('dText').value.trim(); if (!text) return;
+    const b = $('dGo'); b.disabled = true; b.textContent = 'חושב…';
+    try {
+      const r = await api('mk_design', { text, state: designState(), catalog: designCatalog(), palette: Object.keys(E.PALETTE).map(k => [k, E.PALETTE[k][1]]), floors: Object.keys(E.FLOORS).map(k => [k, E.FLOORS[k][1]]), prefKeys: E.PREF_KEYS }, 90000);
+      if (!r.ok) throw new Error(r.message || r.error);
+      applyOps(r.ops || [], r.summary || '');
+      toast('השינויים הוחלו');
+    } catch (e) { b.disabled = false; b.textContent = '✨ החל שינויים'; toast('שגיאה: ' + e.message, 6000); }
+  };
+  if ($('dUndo')) $('dUndo').onclick = () => { const h = P.history.pop(); Object.assign(P, h); P.lastDesign = null; P.prompt = null; save(); viewPlan(); toast('בוטל'); };
+  $('bulkGo').onclick = () => {
+    const ops = [...document.querySelectorAll('[data-bulk]')].filter(i => +i.value > 0).map(i => ({ op: 'add', code: i.getAttribute('data-bulk'), qty: +i.value }));
+    if (!ops.length) return toast('לא נבחרו פריטים');
+    applyOps(ops, 'הוספה מרובה');
+  };
   $('addIt').onclick = () => {
     const code = $('addSel').value, it = { id: E.uid('u'), code, x: r2(P.room.L / 2), y: r2(P.room.W / 2), rot: 0 };
     if (E.isTable(code)) it.group = it.id;
@@ -230,6 +267,17 @@ function viewPlan() {
   };
   paint();
 }
+/* עיצוב בטקסט: מה שנשלח ל-AI ואיך מציגים את התוצאה */
+const bulkable = k => { const c = C[k]; return !c.comfort && c.type !== 'chair' && c.type !== 'bench' && !(c.type === 'panel' && !c.extra); };
+function designCatalog() { return Object.keys(C).map(k => { const c = C[k]; return { code: k, name: c.name, type: c.type, w: c.w, d: c.d, h: c.h, sizes: c.scales ? Object.keys(c.scales) : undefined, group: c.group, supplier: c.supplier, fixedBySpec: c.type === 'bench' || (c.type === 'panel' && !c.extra) || undefined }; }); }
+function designState() {
+  return { room: { L: P.room.L, W: P.room.W, H: P.room.H, openings: (P.room.openings || []).map(o => ({ wall: o.wall, type: o.type, label: o.label, offset: o.offset, width: o.width })) }, centralWall: P.centralWall,
+    items: E.bom(P.items, P.material).map(r => ({ code: r.code, name: r.name, qty: r.qty, size: r.size || undefined })), prefs: P.prefs, look: E.lookOf(P.look), material: P.material || 'birch', notes: P.style || '' };
+}
+function designOutHtml(d) {
+  return `${d.summary ? `<p style="margin:8px 0 4px">${esc(d.summary)}</p>` : ''}<ul class="issues">${d.applied.map(a => `<li class="ok">✓ ${esc(a)}</li>`).join('')}${d.rejected.map(a => `<li class="warn">✗ ${esc(a)}</li>`).join('')}</ul>`;
+}
+
 /* כל הפריטים שהמשתמש הוסיף מעבר לבסיס, כדי שסידור מחדש ישמור אותם */
 function collectExtras() {
   const T = t => P.items.filter(i => C[i.code] && C[i.code].type === t);
@@ -361,7 +409,7 @@ function view3d() {
   if (ph) {
     const img = new Image(); img.onload = () => { host.style.aspectRatio = img.width + '/' + img.height; scene3.resize(); }; img.src = ph.data;
   }
-  scene3.update(P.room, P.items, P.centralWall);
+  scene3.update(P.room, P.items, P.centralWall, P.look);
   const readCam = () => { const c = {}; ['x', 'y', 'h', 'yaw', 'pitch', 'fov'].forEach(k => { c[k] = +$('c_' + k).value; $('v_' + k).textContent = c[k]; }); return c; };
   if (photoSel) scene3.setCamera(cam); else scene3.setOrbit();
   ['x', 'y', 'h', 'yaw', 'pitch', 'fov'].forEach(k => $('c_' + k).oninput = () => scene3.setCamera(readCam()));
@@ -379,7 +427,7 @@ function view3d() {
 
 /* ---------- שלב 4: הדמיה ---------- */
 function viewRender() {
-  if (!P.prompt) P.prompt = E.renderPrompt(P.room, P.items, P.style);
+  if (!P.prompt) P.prompt = E.renderPrompt(P.room, P.items, P.style, P.look);
   const errs = E.validate(P.room, P.items).filter(i => i.level === 'error');
   $('main').innerHTML = `<div class="grid">
     <div>
@@ -394,9 +442,9 @@ function viewRender() {
     </div>
     <div><div class="card"><h2>הדמיות</h2><div class="renders" id="renders"></div></div><div id="three" style="position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1"></div></div></div>`;
   bindPhotos(id => { photoSel = photoSel === id ? null : id; viewRender(); });
-  $('style').onchange = () => { P.style = $('style').value; P.prompt = E.renderPrompt(P.room, P.items, P.style); $('prompt').value = P.prompt; save(); };
+  $('style').onchange = () => { P.style = $('style').value; P.prompt = E.renderPrompt(P.room, P.items, P.style, P.look); $('prompt').value = P.prompt; save(); };
   $('prompt').onchange = () => { P.prompt = $('prompt').value; save(); };
-  $('rebuild').onclick = () => { P.prompt = E.renderPrompt(P.room, P.items, P.style); $('prompt').value = P.prompt; save(); };
+  $('rebuild').onclick = () => { P.prompt = E.renderPrompt(P.room, P.items, P.style, P.look); $('prompt').value = P.prompt; save(); };
   $('go').onclick = startRenders;
   paintRenders();
   P.renders.filter(r => r.status === 'pending').forEach(poll);
@@ -413,7 +461,7 @@ async function renderShot(shot, ph) {
   const rec = { id: E.uid('r'), photoId: ph ? ph.id : null, scene: shot, status: 'pending', created: Date.now(), inReport: true };
   P.renders.push(rec); P.lastScene = shot; save(); paintRenders();
   try {
-    const r = await api('mk_render', { prompt: P.prompt || E.renderPrompt(P.room, P.items, P.style), scene: shot, photo: ph ? ph.data : null, aspect: '4:3' }, 120000);
+    const r = await api('mk_render', { prompt: P.prompt || E.renderPrompt(P.room, P.items, P.style, P.look), scene: shot, photo: ph ? ph.data : null, aspect: '4:3' }, 120000);
     rec.request_id = r.request_id; save(); poll(rec);
   } catch (e) { rec.status = 'error'; rec.error = e.message; save(); paintRenders(); }
 }
@@ -424,7 +472,7 @@ async function startRenders() {
   if (fromScene) targets = [null];
   $('go').disabled = true;
   const sc = createScene($('three'));
-  sc.update(P.room, P.items, P.centralWall);
+  sc.update(P.room, P.items, P.centralWall, P.look);
   for (const ph of targets) {
     sc.setCamera((ph && ph.cam) || defaultCam());
     await new Promise(r => setTimeout(r, 400));
@@ -485,7 +533,7 @@ function viewOut() {
   $('print').onclick = () => window.print();
   $('snap').onclick = () => {
     const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1'; document.body.appendChild(d);
-    const sc = createScene(d); sc.update(P.room, P.items, P.centralWall);
+    const sc = createScene(d); sc.update(P.room, P.items, P.centralWall, P.look);
     const ph = P.photos.find(p => p.cam); sc.setCamera(ph ? ph.cam : defaultCam());
     setTimeout(() => { P.lastScene = sc.snapshot(1280); sc.dispose(); save(); d.remove(); viewOut(); }, 500);
   };

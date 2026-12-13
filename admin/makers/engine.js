@@ -672,8 +672,63 @@
     return { rows: rows, markup: markup, vat: vat, vatExempt: exempt, subtotal: sub, vatAmount: exempt ? 0 : Math.round(sub * vat), total: exempt ? sub : Math.round(sub * (1 + vat)), cost: Math.round(costSum), profit: Math.round(sub - costSum), missing: rows.filter(function (r) { return r.cost == null; }).length };
   }
 
+  /* ---------- עיצוב בטקסט: פעולות מובנות שה-AI מחזיר, מוגבלות לקטלוג, לחוקים ולבנק החומרים ---------- */
+  // בנק הצבעים: צבעי הלוגו המעומעמים + ניטרליים (מספריית ה-CNC והאפיון)
+  var PALETTE = { white: ['#f6f1e9', 'לבן חם'], cream: ['#efe6d6', 'קרם'], grey: ['#d9d6cf', 'אפור בהיר'], teal: ['#8fbfb8', 'טורקיז מעומעם'], tealDeep: ['#5e9e9c', 'טורקיז עמוק'],
+    red: ['#c46a55', 'אדום מעומעם'], pink: ['#c56b8e', 'ורוד מעומעם'], yellow: ['#d8b062', 'צהוב מעומעם'], blue: ['#4d6c9c', 'כחול מעומעם'], sand: ['#e4d3b4', 'חול'], birch: ['#e9d3b0', 'בירץ׳'] };
+  var FLOORS = { tile: ['#d9d6cf', 'אריחים אפורים (קיים)'], wood: ['#c9a87c', 'פרקט עץ בהיר'], vinyl: ['#b8c4c2', 'PVC אפור-ירוק'], rubber: ['#7a8b99', 'גומי כחול-אפור'] };
+  var LOOK_DEFAULT = { wall: 'white', central: 'teal', accentWall: null, accent: 'yellow', floor: 'tile' };
+  var PREF_KEYS = { roundTables: 'int', chairsPerRound: 'int', benchChairs: 'int', roundCode: ['3.1', '3.2'], chairCode: ['4.1', '4.2', 'Y8'], softCorner: 'bool', cart: 'bool', panelFull: 'bool' };
+  function lookOf(look) { return Object.assign({}, LOOK_DEFAULT, look || {}); }
+  function applyDesignOps(state, ops) {
+    // state: { items, prefs, look, material, notes }. מחזיר state חדש + מה בוצע/נדחה. סידור מחדש נעשה אחר כך בצד הלקוח
+    var st = { items: state.items.slice(), prefs: Object.assign({ extras: [], sizes: {} }, state.prefs), look: lookOf(state.look), material: state.material || 'birch', notes: state.notes || '' };
+    st.prefs.extras = (st.prefs.extras || []).slice(); st.prefs.sizes = Object.assign({}, st.prefs.sizes);
+    var applied = [], rejected = [], relayout = false;
+    (ops || []).forEach(function (o) {
+      try {
+        if (o.op === 'add') {
+          var c = CATALOG[o.code]; if (!c) throw 'קוד לא בקטלוג: ' + o.code;
+          if (['bench', 'panel'].indexOf(c.type) >= 0 && !c.extra) throw c.name + ': הקיר המרכזי נקבע לפי התקן, לא מוסיפים ידנית';
+          if (c.type === 'round') { st.prefs.roundTables = (st.prefs.roundTables != null ? st.prefs.roundTables : st.items.filter(function (i) { return CATALOG[i.code] && CATALOG[i.code].type === 'round'; }).length) + (o.qty || 1); st.prefs.roundCode = o.code; }
+          else for (var q = 0; q < Math.min(o.qty || 1, 10); q++) st.prefs.extras.push(o.code);
+          if (c.scales && o.size && c.scales[o.size]) st.prefs.sizes[o.code] = o.size;
+          applied.push('נוסף: ' + (o.qty > 1 ? o.qty + '× ' : '') + c.name + (o.size ? ' (' + o.size + ')' : '')); relayout = true;
+        } else if (o.op === 'remove') {
+          var c2 = CATALOG[o.code]; if (!c2) throw 'קוד לא בקטלוג: ' + o.code;
+          if (c2.type === 'bench' || (c2.type === 'panel' && !c2.extra)) throw 'שולחן הנגרים ולוח התלייה הם חובה לפי התקן';
+          if (c2.type === 'round') st.prefs.roundTables = Math.max(0, (st.prefs.roundTables != null ? st.prefs.roundTables : st.items.filter(function (i) { return i.code === o.code; }).length) - (o.qty || 99));
+          var n = o.qty || 99; st.prefs.extras = st.prefs.extras.filter(function (x) { if (x === o.code && n > 0) { n--; return false; } return true; });
+          if (c2.type === 'cart') st.prefs.cart = false;
+          if (c2.type === 'rug' || c2.type === 'pouf') st.prefs.softCorner = false;
+          applied.push('הוסר: ' + c2.name); relayout = true;
+        } else if (o.op === 'pref') {
+          var t = PREF_KEYS[o.key]; if (!t) throw 'הגדרה לא מוכרת: ' + o.key;
+          var v = t === 'int' ? Math.max(0, Math.min(12, parseInt(o.value, 10) || 0)) : t === 'bool' ? !!o.value : (t.indexOf(String(o.value)) >= 0 ? String(o.value) : null);
+          if (v === null) throw 'ערך לא חוקי ל-' + o.key;
+          st.prefs[o.key] = v; applied.push('הגדרה: ' + o.key + ' = ' + v); relayout = true;
+        } else if (o.op === 'look') {
+          if (o.key === 'floor') { if (!FLOORS[o.value]) throw 'רצפה לא בבנק החומרים: ' + o.value; st.look.floor = o.value; applied.push('רצפה: ' + FLOORS[o.value][1]); }
+          else if (o.key === 'accentWall') { if (o.value && WALLS.indexOf(o.value) < 0) throw 'קיר לא מוכר: ' + o.value; st.look.accentWall = o.value || null; applied.push(o.value ? 'קיר הדגשה: ' + WALL_NAMES[o.value] : 'בלי קיר הדגשה'); }
+          else if (['wall', 'central', 'accent'].indexOf(o.key) >= 0) { if (!PALETTE[o.value]) throw 'צבע לא בבנק החומרים: ' + o.value; st.look[o.key] = o.value; applied.push({ wall: 'צבע קירות', central: 'צבע הקיר המרכזי', accent: 'צבע קיר ההדגשה' }[o.key] + ': ' + PALETTE[o.value][1]); }
+          else throw 'מאפיין עיצוב לא מוכר: ' + o.key;
+        } else if (o.op === 'material') {
+          if (!MATERIALS[o.value]) throw 'חומר לא מוכר: ' + o.value; st.material = o.value; applied.push('חומר נגרות: ' + MATERIALS[o.value]);
+        } else if (o.op === 'note') {
+          var txt = String(o.text || '').slice(0, 300); if (!txt) throw 'הערה ריקה';
+          st.notes = (st.notes ? st.notes + '; ' : '') + txt; applied.push('הערת עיצוב להדמיה: ' + txt);
+        } else throw 'פעולה לא מוכרת: ' + o.op;
+      } catch (e) { rejected.push(typeof e === 'string' ? e : (e && e.message) || String(e)); }
+    });
+    return { state: st, applied: applied, rejected: rejected, relayout: relayout };
+  }
+  function lookPrompt(look) {
+    var l = lookOf(look), c = function (k) { return PALETTE[l[k]] ? PALETTE[l[k]][0] + ' (' + l[k] + ')' : l[k]; };
+    return 'Wall colours: walls ' + c('wall') + ', central wall behind the workbench ' + c('central') + (l.accentWall ? ', accent wall (' + l.accentWall + ' side) ' + c('accent') : '') + '. Floor: ' + (FLOORS[l.floor] ? FLOORS[l.floor][1] + ' ' + FLOORS[l.floor][0] : l.floor) + '.';
+  }
+
   /* ---------- פרומפט להדמיה: ה-AI מלביש בלבד ---------- */
-  function renderPrompt(room, items, style) {
+  function renderPrompt(room, items, style, look) {
     var b = bom(items).filter(function (r) { return !r.comfort; }).map(function (r) { return r.qty + '× ' + r.name; }).join(', ');
     return [
       'Photorealistic interior render of a school maker room for young children (kindergarten to grade 3).',
@@ -688,6 +743,7 @@
       items.some(function (i) { return CATALOG[i.code].type === 'cnc'; }) ? 'CNC-cut birch plywood wall signage and maker decor (6–9 mm, natural birch with muted logo colours), exactly the shapes, sizes and positions shown on the walls of the reference: ' + bom(items).filter(function (r) { return CATALOG[r.code].type === 'cnc'; }).map(function (r) { return r.qty + '× ' + r.name.replace(' (CNC בירץ׳)', ''); }).join(', ') + '.' : '',
       'Materials library shelf with removable drawers in muted red, pink, teal, yellow and blue.',
       'Comfort layer: warm white walls, one accent mural wall with maker motifs (gears, robots, hammers) in the muted logo palette, floating birch shelves for student projects, Hebrew zone signs ("אזור עבודה", "ספריית חומרים", "תכנון ויצירה"), a soft corner with a rug and poufs. No plants or flowers. Natural daylight.',
+      look ? lookPrompt(look) : '',
       style ? 'Extra style notes: ' + style : ''
     ].filter(Boolean).join('\n');
   }
@@ -710,7 +766,7 @@
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, TOOLS_KIT: TOOLS_KIT, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, sampleRoom: sampleRoom,
+    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, sampleRoom: sampleRoom,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize
   };

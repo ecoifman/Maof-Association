@@ -21,6 +21,7 @@ function makersRoute(body, user) {
   try {
     switch (body.action) {
       case 'mk_estimate': return mkEstimate_(body);
+      case 'mk_design': return mkDesign_(body);
       case 'mk_render': return mkRender_(body);
       case 'mk_render_status': return mkRenderStatus_(body);
       case 'mk_config': return mkConfig_();
@@ -84,6 +85,41 @@ function mkEstimate_(body) {
   var j = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
   var parsed = JSON.parse(j);
   return { ok: true, room: parsed.room, cameras: parsed.cameras || [], confidence: parsed.confidence, notes: parsed.notes };
+}
+
+/* ---------- עיצוב בטקסט: Claude מתרגם בקשה חופשית לפעולות מובנות. הלקוח מאמת מול הקטלוג והחוקים ומסדר מחדש ---------- */
+var MK_DESIGN_PROMPT = [
+  'You are the design assistant of a maker-room planning tool for "מעוף לחינוך" (Maof). The user writes a free-text request in Hebrew.',
+  'Translate it into a JSON object: {"ops":[...],"summary":"<one or two short Hebrew sentences describing what you changed and anything you could not do>"}.',
+  'Allowed ops (nothing else, no geometry: the rules engine places everything):',
+  '- {"op":"add","code":"<catalog code>","qty":1,"size":"S|M|L (only for items that have sizes)"}',
+  '- {"op":"remove","code":"<catalog code>","qty":<optional>}',
+  '- {"op":"pref","key":"<one of prefKeys>","value":<value>}  e.g. roundTables, chairsPerRound, benchChairs, softCorner(true/false), cart(true/false), panelFull(true/false), chairCode, roundCode',
+  '- {"op":"look","key":"wall|central|accent|accentWall|floor","value":"<palette key, floor key, or wall letter N/E/S/W/null for accentWall>"}',
+  '- {"op":"material","value":"pine|birch"}  (carpentry material: solid pine or birch)',
+  '- {"op":"note","text":"<short English style note for the photoreal render, only for things not covered above, e.g. lighting, mood; never furniture>"}',
+  'Rules: use ONLY codes from the catalog, palette keys and floor keys given below. Never add or remove items marked fixedBySpec (central workbench and pegboard). If the user asks for something outside the catalog or bank, do not invent it: say so in the summary.',
+  'Wall letters: S = y=0 side, N = far side, W = x=0 side, E = x=L side; the central wall is given. The door wall is the entrance.',
+  'Return ONLY the JSON object.'
+].join('\n');
+
+function mkDesign_(body) {
+  var key = mkProp_('ANTHROPIC_API_KEY');
+  if (!key) return { ok: false, error: 'config', message: 'חסר ANTHROPIC_API_KEY ב-Script Properties' };
+  var text = String(body.text || '').slice(0, 2000);
+  if (!text) return { ok: false, error: 'input', message: 'לא נכתבה בקשה' };
+  var ctx = 'CATALOG: ' + JSON.stringify(body.catalog || []) + '\nPALETTE: ' + JSON.stringify(body.palette || []) + '\nFLOORS: ' + JSON.stringify(body.floors || []) +
+    '\nPREF KEYS: ' + JSON.stringify(body.prefKeys || {}) + '\nCURRENT STATE: ' + JSON.stringify(body.state || {}) + '\n\nUSER REQUEST (Hebrew): ' + text;
+  var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+    payload: JSON.stringify({ model: mkProp_('MK_CLAUDE_MODEL', 'claude-sonnet-5-5'), max_tokens: 2000, system: MK_DESIGN_PROMPT, messages: [{ role: 'user', content: ctx }] })
+  });
+  var code = res.getResponseCode(), txt = res.getContentText();
+  if (code !== 200) return { ok: false, error: 'ai', message: 'Claude ' + code + ': ' + txt.slice(0, 300) };
+  var out = JSON.parse(txt), t2 = (out.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('');
+  var parsed = JSON.parse(t2.slice(t2.indexOf('{'), t2.lastIndexOf('}') + 1));
+  return { ok: true, ops: (parsed.ops || []).slice(0, 40), summary: String(parsed.summary || '').slice(0, 600) };
 }
 
 /* ---------- הדמיה (Higgsfield) ---------- */

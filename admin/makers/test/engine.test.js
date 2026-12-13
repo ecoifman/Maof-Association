@@ -91,3 +91,15 @@ const p6 = E.pricing(L6.items, { tools: false });
 assert.strictEqual(p6.rows.find(r => r.code === 'D02').cost, 17.7, 'cnc cost by size');
 assert.strictEqual(p6.rows.find(r => r.code === 'T01').unit, Math.round(145 * 1.18 * 1.8), 'cnc 145 + 80%');
 console.log('OK11');
+// עיצוב בטקסט
+const D = E.applyDesignOps({ items: L.items, prefs: { roundTables: 2 }, look: null }, [
+  { op: 'add', code: 'P1' }, { op: 'add', code: 'Z01', size: 'L' }, { op: 'add', code: 'XX9' }, { op: 'remove', code: '1.1' },
+  { op: 'look', key: 'central', value: 'blue' }, { op: 'look', key: 'accentWall', value: 'E' }, { op: 'look', key: 'wall', value: '#ff0000' },
+  { op: 'pref', key: 'roundTables', value: 1 }, { op: 'material', value: 'pine' }, { op: 'note', text: 'more daylight' }]);
+console.log('design applied', D.applied, 'rejected', D.rejected);
+assert.ok(D.state.prefs.extras.includes('P1') && D.state.prefs.sizes.Z01 === 'L');
+assert.strictEqual(D.rejected.length, 3, 'unknown code, bench removal, off-palette colour rejected');
+assert.strictEqual(D.state.look.central, 'blue'); assert.strictEqual(D.state.prefs.roundTables, 1); assert.strictEqual(D.state.material, 'pine');
+const L7 = E.autoLayout(room, D.state.prefs); assert.ok(L7.items.find(i => i.code === 'P1') && L7.items.find(i => i.code === 'Z01').size === 'L');
+assert.ok(/blue/.test(E.renderPrompt(room, L7.items, '', D.state.look)));
+console.log('OK12');

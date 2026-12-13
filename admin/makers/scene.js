@@ -66,9 +66,9 @@ function engraveTex(w, h) {
   x.closePath(); x.stroke(); x.beginPath(); x.arc(cx, cy, r * 0.45, 0, Math.PI * 2); x.stroke();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-function floorTex(tile, L, W) {
+function floorTex(tile, L, W, base) {
   const px = 64, c = document.createElement('canvas'); c.width = px; c.height = px;
-  const x = c.getContext('2d'); x.fillStyle = '#d9d6cf'; x.fillRect(0, 0, px, px); x.strokeStyle = '#b9b4aa'; x.lineWidth = 2; x.strokeRect(0, 0, px, px);
+  const x = c.getContext('2d'); x.fillStyle = base || '#d9d6cf'; x.fillRect(0, 0, px, px); x.strokeStyle = 'rgba(0,0,0,0.12)'; x.lineWidth = 2; x.strokeRect(0, 0, px, px);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(L / tile, W / tile); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
@@ -234,18 +234,19 @@ export function createScene(host) {
   (function loop() { if (!alive) return; requestAnimationFrame(loop); if (mode === 'orbit') controls.update(); renderer.render(scene, camera); })();
   function dispose() { alive = false; controls.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); }
 
-  function update(room, items, centralWall) {
+  function update(room, items, centralWall, look) {
+    const lk = E.lookOf(look), col = k => new THREE.Color((E.PALETTE[lk[k]] || [lk[k]])[0]).getHex();
     room0 = room;
     scene.remove(roomGroup); roomGroup = new THREE.Group(); scene.add(roomGroup);
     const L = room.L, W = room.W, H = room.H || 2.8;
     // רצפה ותקרה
-    const fm = new THREE.MeshStandardMaterial({ map: floorTex(room.tile || 0.6, L, W), roughness: 0.9 });
+    const fm = new THREE.MeshStandardMaterial({ map: floorTex(lk.floor === 'tile' ? (room.tile || 0.6) : 0.3, L, W, (E.FLOORS[lk.floor] || E.FLOORS.tile)[0]), roughness: 0.9 });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(L, W), fm); floor.rotation.x = -Math.PI / 2; floor.position.set(L / 2, 0, -W / 2); floor.receiveShadow = true; roomGroup.add(floor);
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(L, W), mat(0xffffff, { emissive: 0xe8e8e8, emissiveIntensity: 0.6 })); ceil.rotation.x = Math.PI / 2; ceil.position.set(L / 2, H, -W / 2); roomGroup.add(ceil);
     // קירות (פונים פנימה, כך שבמבט מבחוץ הם שקופים)
     E.WALLS.forEach(wl => {
       const f = wallFrame(room, wl), len = E.wallLen(room, wl);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(len, H), mat(wl === centralWall ? TEAL : WALL));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(len, H), mat(wl === centralWall ? col('central') : wl === lk.accentWall ? col('accent') : col('wall')));
       const mid = P(f.o[0] + f.dir[0] * len / 2, f.o[1] + f.dir[1] * len / 2, H / 2);
       m.position.copy(mid); m.lookAt(mid.clone().add(new THREE.Vector3(f.n[0], 0, -f.n[1]))); m.receiveShadow = true; roomGroup.add(m);
       (room.openings || []).filter(o => o.wall === wl).forEach(o => {
