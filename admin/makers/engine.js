@@ -609,14 +609,21 @@
   var FLAT_COSTS = { panel: 2000, cart: 1500 };
   var SUPPLIER_DISCOUNT = { 'העץ של יאשה': 0.2 };
   var DELIVERY = { ta: { name: 'הובלה והתקנה (עד תל אביב)', cost: 4000 }, bs: { name: 'הובלה והתקנה (באר שבע)', cost: 6000 } };
-  function siteCost(price, supplier, vat) { return Math.round(price * (1 - (SUPPLIER_DISCOUNT[supplier] || 0)) / (1 + vat) * 100) / 100; }
-  function stdCost(r, vat) {
+  /* מעוף היא עמותה: לא מזדכה על מע״מ ולא מוסיפה מע״מ ללקוח (אייל 13.12). לכן העלות = מה שמשלמים בפועל כולל מע״מ:
+     מחיר אתר (כולל מע״מ) פחות הנחה; מחירי ספקים "לפני מע״מ" × 1.18. exempt=false מחזיר את המודל העסקי (עלות ללא מע״מ, מע״מ ללקוח) */
+  function siteCost(price, supplier, vat, exempt) { return Math.round(price * (1 - (SUPPLIER_DISCOUNT[supplier] || 0)) / (exempt ? 1 : 1 + vat) * 100) / 100; }
+  function stdCost(r, vat, exempt) {
+    var c = CATALOG[r.code], g = exempt ? 1 + vat : 1, net = stdCostNet(r, vat, exempt);
+    if (net == null) return null;
+    return c.type === 'chair' && !c.supplier ? net : Math.round(net * g * 100) / 100;
+  }
+  function stdCostNet(r, vat, exempt) {
     var c = CATALOG[r.code];
     if (r.material) return RFQ_COSTS[c.type][r.material];
     if (c.costs) return c.costs[r.size || 'M'];
     if (c.type === 'panel') return Math.round(FLAT_COSTS.panel * (r.code === 'X6' ? r.w / 2.4 : 1));
     if (c.type === 'cart') return FLAT_COSTS.cart;
-    if (c.type === 'chair' && !c.supplier) return siteCost(CATALOG.Y8.price, CATALOG.Y8.supplier, vat);
+    if (c.type === 'chair' && !c.supplier) return siteCost(CATALOG.Y8.price, CATALOG.Y8.supplier, vat, exempt);
     return null;
   }
   // רכש (פריטי ספק, עגלה, כיסאות שנקנים): פער 30% ולא יותר; ייצור עצמי (נגרות): רווח הפרויקט
@@ -643,10 +650,10 @@
   var VAT = 0.18;
   function pricing(items, opts) {
     opts = opts || {};
-    var markup = opts.markup != null ? opts.markup : 80, costs = opts.costs || {}, vat = opts.vat != null ? opts.vat : VAT;
+    var markup = opts.markup != null ? opts.markup : 80, costs = opts.costs || {}, vat = opts.vat != null ? opts.vat : VAT, exempt = opts.vatExempt !== false, gross = exempt ? 1 + vat : 1;
     var rows = bom(items, opts.material).filter(function (r) { return !r.comfort || costs[r.code] != null; }).map(function (r) {
-      var key = r.key, manual = costs[key] != null ? costs[key] : costs[r.code], std = stdCost(r, vat);
-      var cost = manual != null && manual !== '' ? Number(manual) : std != null ? std : r.price ? siteCost(r.price, r.supplier, vat) : null;
+      var key = r.key, manual = costs[key] != null ? costs[key] : costs[r.code], std = stdCost(r, vat, exempt);
+      var cost = manual != null && manual !== '' ? Number(manual) : std != null ? std : r.price ? siteCost(r.price, r.supplier, vat, exempt) : null;
       var mk = isPurchased(r.code) ? Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX) : markup;
       var unit = cost != null ? Math.round(cost * (1 + mk / 100)) : null;
       if (CATALOG[r.code].type === 'printer') r = Object.assign({}, r, { name: r.name + ' · המדפסת עצמה לא כלולה' });
@@ -654,14 +661,15 @@
     });
     // אבזור וכלים: שורה אחת, רכש (פער 30% לכל היותר)
     if (opts.tools !== false) {
-      var tc = opts.toolsCost != null ? Number(opts.toolsCost) : TOOLS_KIT.cost, tm = Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX), tu = Math.round(tc * (1 + tm / 100));
+      var tc = opts.toolsCost != null ? Number(opts.toolsCost) : Math.round(TOOLS_KIT.cost * gross), tm = Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX), tu = Math.round(tc * (1 + tm / 100));
       rows.push({ key: 'TLS', code: 'TLS', name: TOOLS_KIT.name, qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: true, markup: tm, cost: tc, costSrc: opts.toolsCost != null ? 'manual' : 'std', unit: tu, total: tu, costTotal: tc });
     }
     // הובלה והתקנה: לפי אזור, מחיר ללקוח בלי רווח נוסף; אזור אחר = סכום ידני
     var dv = opts.delivery && (DELIVERY[opts.delivery] || (opts.deliveryCost != null ? { name: 'הובלה והתקנה' + (opts.deliveryName ? ' (' + opts.deliveryName + ')' : ''), cost: Number(opts.deliveryCost) } : null));
+    if (dv && DELIVERY[opts.delivery]) dv = { name: dv.name, cost: Math.round(dv.cost * gross) };
     if (dv) rows.push({ key: 'DLV', code: 'DLV', name: dv.name, qty: 1, w: 0, d: 0, h: 0, delivery: true, markup: 0, cost: dv.cost, costSrc: 'std', unit: dv.cost, total: dv.cost, costTotal: dv.cost });
     var sub = rows.reduce(function (a, r) { return a + (r.total || 0); }, 0), costSum = rows.reduce(function (a, r) { return a + (r.costTotal || 0); }, 0);
-    return { rows: rows, markup: markup, vat: vat, subtotal: sub, vatAmount: Math.round(sub * vat), total: Math.round(sub * (1 + vat)), cost: Math.round(costSum), profit: Math.round(sub - costSum), missing: rows.filter(function (r) { return r.cost == null; }).length };
+    return { rows: rows, markup: markup, vat: vat, vatExempt: exempt, subtotal: sub, vatAmount: exempt ? 0 : Math.round(sub * vat), total: exempt ? sub : Math.round(sub * (1 + vat)), cost: Math.round(costSum), profit: Math.round(sub - costSum), missing: rows.filter(function (r) { return r.cost == null; }).length };
   }
 
   /* ---------- פרומפט להדמיה: ה-AI מלביש בלבד ---------- */
