@@ -44,7 +44,9 @@ const store = {
 };
 /* עדכון פרויקטים ישנים: לפחות 6 כיסאות סביב שולחן עגול (בקשת אייל, 13.12) — הכיסאות מתווספים בסידור הבא */
 function migrate(p) {
-  if (!p || p.v >= 2) return p;
+  if (!p) return p;
+  if (p.v === 2 && p.room && p.items) { E.ensureTitleSign(p.room, p.items); p.v = 3; return p; } // שלט קבוע מעל הלוח (13.12)
+  if (p.v >= 2) return p;
   p.prefs = p.prefs || {};
   if ((p.prefs.chairsPerRound || 0) < 6) p.prefs.chairsPerRound = 6;
   p.v = 2;
@@ -56,6 +58,7 @@ function migrate(p) {
     const fresh = E.tableGroup(t.code, t.x, t.y, Object.assign({}, p.prefs, { chairCode: code }), t.group).slice(1);
     p.items = p.items.filter(i => !chairs.includes(i)).concat(fresh);
   });
+  if (p.room && p.items) { E.ensureTitleSign(p.room, p.items); p.v = 3; }
   return p;
 }
 function newProject(sample) {

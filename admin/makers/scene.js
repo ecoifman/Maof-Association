@@ -40,19 +40,40 @@ function textTex(text, w, h, color, bg) {
   x.fillText(text, w / 2, h / 2);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-function pegTex(w, h) {
-  // לוח בירץ' עם חריצים וצלליות כלים בסידור סימטרי
+function pegTex(w, h, kind) {
+  // לוח בירץ' מסודר בקבוצות (shadow board): כל סוג כלי במקום אחד, בתוך מסגרת חרוטה עם שם (אייל 13.12)
   const px = 400, c = document.createElement('canvas'); c.width = Math.round(px * w); c.height = Math.round(px * h);
-  const x = c.getContext('2d'), W = c.width, H = c.height;
+  const x = c.getContext('2d'), W = c.width, H = c.height, P = v => v * px;
   x.fillStyle = '#ecd8b6'; x.fillRect(0, 0, W, H);
-  x.fillStyle = '#b8996b';
-  for (let i = 0.075; i < w; i += 0.075) for (let j = 0.1; j < h; j += 0.1) x.fillRect(i * px - 6, j * px - 1.2, 12, 2.4);
-  const tool = (cx, cy, tw, th, col) => { x.fillStyle = col; x.fillRect((cx - tw / 2) * px, (cy - th / 2) * px, tw * px, th * px); };
-  const top = h - 0.12; // שורה עליונה (למבוגר): 2 מברגות
-  [w * 0.3, w * 0.7].forEach(cx => { tool(cx, h - top + 0.02, 0.2, 0.16, '#1f2937'); tool(cx + 0.05, h - top + 0.13, 0.05, 0.12, '#f59e0b'); });
-  for (let i = 0; i < 6; i++) { const cx = w * (0.12 + i * 0.152); tool(cx - 0.03, h * 0.5, 0.11, 0.05, '#60a5fa'); tool(cx + 0.06, h * 0.5, 0.06, 0.12, '#ef4444'); }
-  for (let i = 0; i < 9; i++) { const cx = w * (0.1 + i * 0.1); tool(cx, h * 0.82, 0.025, 0.16, i % 3 === 0 ? '#78350f' : i % 3 === 1 ? '#facc15' : '#6b7280'); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  x.fillStyle = '#c9ad80';
+  for (let i = 0.075; i < w; i += 0.075) for (let j = 0.1; j < h; j += 0.1) x.fillRect(P(i) - 6, P(j) - 1.2, 12, 2.4);
+  const k = h / 1.2, bands = { top: [0.03 * k, 0.32 * k], mid: [0.37 * k, 0.72 * k], low: [0.77 * k, 1.17 * k] };
+  const groups = (E.PEG_GROUPS && E.PEG_GROUPS[kind === 'side' ? 'side' : 'main']) || [];
+  const R = (cx, cy, tw, th, col) => { x.fillStyle = col; x.fillRect(P(cx - tw / 2), P(cy - th / 2), P(tw), P(th)); };
+  const draw = {
+    drills: (cx, cy) => { R(cx, cy - 0.04, 0.17, 0.07, '#1f2937'); R(cx + 0.065, cy - 0.04, 0.03, 0.05, '#374151'); R(cx - 0.02, cy + 0.04, 0.045, 0.12, '#f59e0b'); R(cx - 0.02, cy + 0.11, 0.07, 0.03, '#1f2937'); },
+    glasses: (cx, cy) => { x.strokeStyle = '#2563eb'; x.lineWidth = P(0.008); x.fillStyle = 'rgba(147,197,253,.55)'; [-1, 1].forEach(s2 => { x.beginPath(); x.ellipse(P(cx + s2 * 0.03), P(cy), P(0.026), P(0.02), 0, 0, Math.PI * 2); x.fill(); x.stroke(); }); x.beginPath(); x.moveTo(P(cx - 0.006), P(cy - 0.005)); x.lineTo(P(cx + 0.006), P(cy - 0.005)); x.stroke(); },
+    earmuffs: (cx, cy) => { x.strokeStyle = '#b91c1c'; x.lineWidth = P(0.012); x.beginPath(); x.arc(P(cx), P(cy), P(0.045), Math.PI * 1.05, Math.PI * 1.95); x.stroke(); x.fillStyle = '#dc2626'; [-1, 1].forEach(s2 => { x.beginPath(); x.ellipse(P(cx + s2 * 0.045), P(cy + 0.01), P(0.018), P(0.03), 0, 0, Math.PI * 2); x.fill(); }); },
+    screwdrivers: (cx, cy, i) => { R(cx, cy + 0.05, 0.007, 0.1, '#9ca3af'); R(cx, cy - 0.03, 0.026, 0.08, ['#c46a55', '#d8b062', '#5e9e9c', '#4d6c9c', '#c56b8e', '#c46a55'][i % 6]); },
+    hammers: (cx, cy) => { R(cx, cy + 0.03, 0.022, 0.2, '#a16207'); R(cx, cy - 0.075, 0.1, 0.035, '#374151'); },
+    files: (cx, cy) => { R(cx, cy - 0.06, 0.022, 0.07, '#78350f'); R(cx, cy + 0.05, 0.014, 0.15, '#6b7280'); },
+    clamps: (cx, cy) => { x.strokeStyle = '#ea580c'; x.lineWidth = P(0.014); x.beginPath(); x.moveTo(P(cx + 0.03), P(cy - 0.07)); x.lineTo(P(cx - 0.03), P(cy - 0.07)); x.lineTo(P(cx - 0.03), P(cy + 0.07)); x.lineTo(P(cx + 0.03), P(cy + 0.07)); x.stroke(); R(cx + 0.02, cy, 0.008, 0.12, '#6b7280'); },
+    pliers: (cx, cy) => { x.strokeStyle = '#dc2626'; x.lineWidth = P(0.014); x.beginPath(); x.moveTo(P(cx), P(cy - 0.04)); x.lineTo(P(cx - 0.025), P(cy + 0.08)); x.moveTo(P(cx), P(cy - 0.04)); x.lineTo(P(cx + 0.025), P(cy + 0.08)); x.stroke(); R(cx, cy - 0.07, 0.016, 0.06, '#4b5563'); }
+  };
+  Object.keys(bands).forEach(band => {
+    const gs = groups.filter(g => g.band === band); if (!gs.length) return;
+    const [y0, y1] = bands[band], margin = 0.04, gap = 0.05, tot = gs.reduce((a, g) => a + Math.max(g.n, 2), 0);
+    let gx = margin; const avail = w - 2 * margin - gap * (gs.length - 1);
+    gs.forEach(g => {
+      const gw = avail * Math.max(g.n, 2) / tot;
+      x.strokeStyle = '#a9875a'; x.lineWidth = 3; x.beginPath(); if (x.roundRect) x.roundRect(P(gx), P(y0), P(gw), P(y1 - y0), 10); else x.rect(P(gx), P(y0), P(gw), P(y1 - y0)); x.stroke();
+      x.fillStyle = '#7c5a2e'; x.font = `bold ${Math.round(P(0.045 * Math.max(k, 0.8)))}px Rubik, Arial, sans-serif`; x.textAlign = 'center'; x.direction = 'rtl'; x.fillText(g.he, P(gx + gw / 2), P(y0 + 0.05 * k));
+      const cy = (y0 + 0.075 * k + y1) / 2, step = gw / g.n;
+      for (let i = 0; i < g.n; i++) (draw[g.key] || (() => {}))(gx + step * (i + 0.5), cy, i);
+      gx += gw + gap;
+    });
+  });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 function engraveTex(w, h) {
   // חריטה על דלת: גלגל שיניים ומסגרת דקה
@@ -121,7 +142,7 @@ function buildItem(it) {
     for (let j = 0; j < 2; j++) for (let i = 0; i < cols; i++) g.add(box(cw - 0.04, rh - 0.05, d - 0.06, LOGO_COLS[k++ % 5], -w / 2 + t + cw * (i + 0.5) - t / 2, j * rh + t + 0.01, 0.02));
   } else if (c.type === 'panel') {
     const z0 = it.z != null ? it.z : E.RULES.panelBottom;
-    const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.018), [mat(BIRCH), mat(BIRCH), mat(BIRCH), mat(BIRCH), new THREE.MeshStandardMaterial({ map: pegTex(w, h), roughness: 0.8 }), mat(BIRCH)]);
+    const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.018), [mat(BIRCH), mat(BIRCH), mat(BIRCH), mat(BIRCH), new THREE.MeshStandardMaterial({ map: pegTex(w, h, it.id === 'panel' ? 'main' : 'side'), roughness: 0.8 }), mat(BIRCH)]);
     p.position.set(0, z0 + h / 2, 0); p.castShadow = true; g.add(p);
     if (it.id !== 'panel' || it.hasT01) return g; // לוגו + "מרחב המייקרים" רק מעל הלוח הראשי, ורק אם אין כותרת CNC
     const lg = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.22), new THREE.MeshBasicMaterial({ map: getLogoTex(), transparent: true }));

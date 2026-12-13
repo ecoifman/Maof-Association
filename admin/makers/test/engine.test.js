@@ -126,3 +126,17 @@ console.log('OK12');
   assert.strictEqual(pr.rows.find(x => x.code === 'K3').cost, 4720, 'K3 priced like the library shelf');
   console.log('OK14 printer cabinet, soft corner, K3');
 }
+
+// OK15: שלט קבוע מעל הלוח + מוטיבים, ובלי כפילות בהרצה חוזרת
+(function () {
+  const room = E.sampleRoom(), L = E.autoLayout(room, {});
+  const t = L.items.filter(i => i.code === 'T01'), g = L.items.filter(i => i.id === 'ttl-D01'), h = L.items.filter(i => i.id === 'ttl-D03');
+  if (t.length !== 1 || g.length !== 1 || h.length !== 1) throw new Error('OK15 title sign set missing');
+  const p = L.items.find(i => i.id === 'panel');
+  if (!(t[0].z > p.z + 1.2)) throw new Error('OK15 title not above panel');
+  const again = E.ensureTitleSign(room, L.items);
+  if (again.length) throw new Error('OK15 duplicated sign');
+  if (E.validate(room, L.items).some(i => /ttl-/.test((i.ids || []).join(',')))) throw new Error('OK15 motif flagged');
+  if (!E.PEG_GROUPS.main.some(g => g.key === 'earmuffs')) throw new Error('OK15 peg groups');
+  console.log('OK15 title sign + motifs, peg groups');
+})();
