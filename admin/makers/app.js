@@ -270,10 +270,12 @@ function paintSel() {
   box.innerHTML = `<b style="color:var(--ink)">${esc(it.code)} · ${esc(c.name)}</b><div>${Math.round(c.w * 1000)}×${Math.round(c.d * 1000)} מ״מ, גובה ${Math.round(c.h * 1000)}</div>${c.supplier ? `<div>${esc(c.supplier)}${c.price ? ' · ' + c.price + ' ₪' : ''} · <a href="${esc(c.url)}" target="_blank" rel="noopener">דף המוצר</a></div>${c.img ? `<img src="${esc(c.img)}" alt="" style="max-width:140px;max-height:110px;margin-top:6px;border-radius:6px">` : ''}${c.dimGuess ? `<div style="color:#b45309">⚠️ ${esc(c.dimGuess)}</div>` : ''}` : ''}
     <div class="f3" style="margin-top:6px"><div class="f"><label>X מ׳</label><input id="sx" type="number" step="0.05" value="${it.x}"></div><div class="f"><label>Y מ׳</label><input id="sy" type="number" step="0.05" value="${it.y}"></div>
     ${c.type === 'panel' || c.wallMount ? `<div class="f"><label>גובה תחתית מ׳</label><input id="sz" type="number" step="0.05" value="${it.z != null ? it.z : (c.z != null ? c.z : E.RULES.panelBottom)}"></div>` : `<div class="f"><label>סיבוב°</label><input id="sr" type="number" step="15" value="${it.rot || 0}"></div>`}</div>
+    ${E.hasMaterial(it.code) ? `<div class="f"><label>חומר</label><select id="smat"><option value="">ברירת מחדל של הפרויקט (${E.MATERIALS[P.material || 'birch']})</option>${Object.keys(E.MATERIALS).map(k => `<option value="${k}"${it.material === k ? ' selected' : ''}>${E.MATERIALS[k]}</option>`).join('')}</select></div>` : ''}
     <div class="row"><button class="btn ghost sm" id="rot90">⟳ 90°</button>${c.type !== 'panel' ? `<select id="swap" style="width:auto">${Object.keys(C).filter(k => C[k].type === c.type).map(k => `<option${k === it.code ? ' selected' : ''}>${k}</option>`).join('')}</select>` : ''}<button class="btn danger sm" id="delIt">מחיקה</button></div>`;
   const upd = () => { save(); paint(); };
   $('sx').onchange = () => { it.x = r2(+$('sx').value); upd(); }; $('sy').onchange = () => { it.y = r2(+$('sy').value); upd(); };
   if ($('sz')) $('sz').onchange = () => { it.z = r2(+$('sz').value); upd(); };
+  if ($('smat')) $('smat').onchange = () => { if ($('smat').value) it.material = $('smat').value; else delete it.material; upd(); };
   if ($('sr')) $('sr').onchange = () => { it.rot = ((+$('sr').value % 360) + 360) % 360; upd(); };
   $('rot90').onclick = () => { it.rot = ((it.rot || 0) + 90) % 360; if (it.wall) delete it.wall; upd(); };
   if ($('swap')) $('swap').onchange = () => { it.code = $('swap').value; upd(); };
@@ -285,13 +287,15 @@ const ils = v => v == null ? '—' : '₪' + Math.round(v).toLocaleString('he-IL
 function paintPricing() {
   const box = $('priceCard'); if (!box) return;
   P.costs = P.costs || {}; if (P.markup == null) P.markup = 30;
-  const pr = E.pricing(P.items, { markup: P.markup, costs: P.costs });
+  if (!P.material) P.material = 'birch';
+  const pr = E.pricing(P.items, { markup: P.markup, costs: P.costs, material: P.material });
   box.innerHTML = `<h2>תמחור להצעת מחיר</h2>
-    <p class="hint">עלות = מחיר האתר של הספק פחות מע״מ (${Math.round(pr.vat * 100)}%), או עלות שהזנתם ידנית (ללא מע״מ). מחיר ללקוח = עלות + אחוז רווח. הטבלה הזו פנימית ולא מודפסת בדוח.</p>
-    <div class="row"><div class="f" style="max-width:160px"><label>אחוז רווח</label><input id="mk" type="number" min="0" step="1" value="${P.markup}"></div></div>
+    <p class="hint">עלות = מחירון נגרות לפי חומר (שולחן נגרים, שולחן עגול, ספרייה), מחיר האתר של הספק פחות מע״מ (${Math.round(pr.vat * 100)}%), או עלות שהזנתם ידנית (ללא מע״מ). מחיר ללקוח = עלות + אחוז רווח. הטבלה הזו פנימית ולא מודפסת בדוח.</p>
+    <div class="row"><div class="f" style="max-width:160px"><label>אחוז רווח</label><input id="mk" type="number" min="0" step="1" value="${P.markup}"></div>
+      <div class="f" style="max-width:200px"><label>חומר נגרות (ברירת מחדל)</label><select id="mat">${Object.keys(E.MATERIALS).map(k => `<option value="${k}"${P.material === k ? ' selected' : ''}>${E.MATERIALS[k]}</option>`).join('')}</select></div></div>
     <table class="t"><thead><tr><th>קוד</th><th>פריט</th><th>כמות</th><th>עלות ליח׳ (ללא מע״מ)</th><th>מחיר ללקוח ליח׳</th><th>סה״כ</th></tr></thead><tbody>
     ${pr.rows.map(r => `<tr><td class="ltr">${esc(r.code)}</td><td>${esc(r.name)}${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">↗</a>` : ''}</td><td>${r.qty}</td>
-      <td><input data-cost="${esc(r.key)}" type="number" min="0" step="1" style="width:110px" value="${r.cost != null ? r.cost : ''}" placeholder="${r.cost == null ? 'חסר מחיר' : ''}">${r.costSrc === 'site' ? ' <span class="muted" title="מחיר האתר ' + r.price + ' ₪ כולל מע״מ">אתר</span>' : ''}</td>
+      <td><input data-cost="${esc(r.key)}" type="number" min="0" step="1" style="width:110px" value="${r.cost != null ? r.cost : ''}" placeholder="${r.cost == null ? 'חסר מחיר' : ''}">${r.costSrc === 'std' ? ' <span class="muted">מחירון</span>' : ''}${r.costSrc === 'site' ? ' <span class="muted" title="מחיר האתר ' + r.price + ' ₪ כולל מע״מ">אתר</span>' : ''}</td>
       <td class="ltr">${ils(r.unit)}</td><td class="ltr">${ils(r.total)}</td></tr>`).join('')}
     </tbody><tfoot>
       <tr><td></td><td colspan="4"><b>סה״כ ללא מע״מ</b></td><td class="ltr"><b>${ils(pr.subtotal)}</b></td></tr>
@@ -301,12 +305,13 @@ function paintPricing() {
     </tfoot></table>
     ${pr.missing ? `<p class="hint" style="color:#b45309">⚠️ ל-${pr.missing} פריטים אין עדיין מחיר. הזינו עלות, או השלימו אותה במסך ההצעה.</p>` : ''}
     <div class="row"><button class="btn" id="toQuote">💰 צור הצעת מחיר במערכת</button><span class="hint">נפתח מסך "הצעת מחיר חדשה" עם כל פריטי החדר. שם בוחרים ליד ושולחים כרגיל.</span></div>`;
+  $('mat').onchange = () => { P.material = $('mat').value; save(); paintPricing(); };
   $('mk').onchange = () => { P.markup = Math.max(0, +$('mk').value || 0); save(); paintPricing(); };
   box.querySelectorAll('[data-cost]').forEach(inp => inp.onchange = () => {
     const k = inp.getAttribute('data-cost'); if (inp.value === '') delete P.costs[k]; else P.costs[k] = +inp.value; save(); paintPricing();
   });
   $('toQuote').onclick = () => {
-    const items = pr.rows.map(r => ({ code: r.code === 'X6' ? 'X6-' + Math.round(r.w * 1000) : r.code, name: r.name, desc: (r.supplier ? r.supplier + ' · ' : '') + Math.round(r.w * 100) + '×' + Math.round(r.d * 100) + '×' + Math.round(r.h * 100) + ' ס״מ',
+    const items = pr.rows.map(r => ({ code: (r.code === 'X6' ? 'X6-' + Math.round(r.w * 1000) : r.code) + (r.material ? '-' + r.material : ''), name: r.name, desc: (r.supplier ? r.supplier + ' · ' : '') + Math.round(r.w * 100) + '×' + Math.round(r.d * 100) + '×' + Math.round(r.h * 100) + ' ס״מ',
       qty: r.qty, price: r.unit || 0, unit: 'יח׳', makers: true, cost: r.cost || 0, costCurrency: 'ILS', fx: 1, markupPct: P.markup }));
     localStorage.setItem('maofmk_quoteDraft', JSON.stringify({ items, subject: 'הצעת מחיר: מרחב מייקרים · ' + P.name, note: 'תכנון לפי תקן מעוף לחינוך. חדר ' + r2(P.room.L) + '×' + r2(P.room.W) + ' מ׳.', at: Date.now() }));
     location.href = '../?makersQuote=1';

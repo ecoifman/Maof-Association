@@ -553,16 +553,21 @@
   }
 
   /* ---------- רשימת כמויות ---------- */
-  function bom(items) {
+  /* עלויות נגרות (אייל, 13.12): ש״ח ליחידה ללא מע״מ, לפי חומר. חל על כל המידות של אותו סוג */
+  var MATERIALS = { pine: 'אורן', birch: 'בירץ׳' };
+  var RFQ_COSTS = { bench: { pine: 2700, birch: 4000 }, round: { pine: 2500, birch: 4000 }, shelf: { pine: 2500, birch: 4000 } };
+  function hasMaterial(code) { var c = CATALOG[code]; return !!c && !!RFQ_COSTS[c.type]; }
+  function bom(items, defMaterial) {
     var m = {};
     items.forEach(function (it) {
       var c = CATALOG[it.code]; if (!c) return;
-      var k = it.code === 'X6' ? 'X6:' + itemSize(it).w : it.code; // לוח בהתאמה: שורה לכל רוחב
-      m[k] = m[k] || { code: it.code, name: c.name + (it.code === 'X6' ? Math.round(itemSize(it).w * 1000) : ''), qty: 0, comfort: !!c.comfort, optional: !!c.optional, extra: !!c.extra, supplier: c.supplier || '', price: c.price || null, url: c.url || '', dimGuess: c.dimGuess || '', w: itemSize(it).w, d: itemSize(it).d, h: itemSize(it).h };
+      var mat = hasMaterial(it.code) ? (it.material || defMaterial || 'birch') : '';
+      var k = (it.code === 'X6' ? 'X6:' + itemSize(it).w : it.code) + (mat ? ':' + mat : ''); // לוח בהתאמה: שורה לכל רוחב; שורה לכל חומר
+      m[k] = m[k] || { code: it.code, key: k, material: mat, name: c.name + (it.code === 'X6' ? Math.round(itemSize(it).w * 1000) : '') + (mat ? ' · ' + MATERIALS[mat] : ''), qty: 0, comfort: !!c.comfort, optional: !!c.optional, extra: !!c.extra, supplier: c.supplier || '', price: c.price || null, url: c.url || '', dimGuess: c.dimGuess || '', w: itemSize(it).w, d: itemSize(it).d, h: itemSize(it).h };
       m[k].qty++;
     });
     var order = Object.keys(CATALOG);
-    return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return order.indexOf(a.code) - order.indexOf(b.code) || a.w - b.w; });
+    return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return order.indexOf(a.code) - order.indexOf(b.code) || a.w - b.w || (a.material > b.material ? 1 : -1); });
   }
 
   /* ---------- תמחור: עלות (ללא מע״מ) + אחוז רווח ----------
@@ -571,11 +576,11 @@
   function pricing(items, opts) {
     opts = opts || {};
     var markup = opts.markup != null ? opts.markup : 30, costs = opts.costs || {}, vat = opts.vat != null ? opts.vat : VAT;
-    var rows = bom(items).filter(function (r) { return !r.comfort || costs[r.code] != null; }).map(function (r) {
-      var key = r.code === 'X6' ? 'X6:' + r.w : r.code, manual = costs[key] != null ? costs[key] : costs[r.code];
-      var cost = manual != null && manual !== '' ? Number(manual) : r.price ? Math.round(r.price / (1 + vat) * 100) / 100 : null;
+    var rows = bom(items, opts.material).filter(function (r) { return !r.comfort || costs[r.code] != null; }).map(function (r) {
+      var key = r.key, manual = costs[key] != null ? costs[key] : costs[r.code], std = r.material ? RFQ_COSTS[CATALOG[r.code].type][r.material] : null;
+      var cost = manual != null && manual !== '' ? Number(manual) : std != null ? std : r.price ? Math.round(r.price / (1 + vat) * 100) / 100 : null;
       var unit = cost != null ? Math.round(cost * (1 + markup / 100)) : null;
-      return Object.assign({}, r, { key: key, cost: cost, costSrc: manual != null && manual !== '' ? 'manual' : r.price ? 'site' : '', unit: unit, total: unit != null ? unit * r.qty : null, costTotal: cost != null ? cost * r.qty : null });
+      return Object.assign({}, r, { key: key, cost: cost, costSrc: manual != null && manual !== '' ? 'manual' : std != null ? 'std' : r.price ? 'site' : '', unit: unit, total: unit != null ? unit * r.qty : null, costTotal: cost != null ? cost * r.qty : null });
     });
     var sub = rows.reduce(function (a, r) { return a + (r.total || 0); }, 0), costSum = rows.reduce(function (a, r) { return a + (r.costTotal || 0); }, 0);
     return { rows: rows, markup: markup, vat: vat, subtotal: sub, vatAmount: Math.round(sub * vat), total: Math.round(sub * (1 + vat)), cost: Math.round(costSum), profit: Math.round(sub - costSum), missing: rows.filter(function (r) { return r.cost == null; }).length };
@@ -618,7 +623,7 @@
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, renderPrompt: renderPrompt, sampleRoom: sampleRoom,
+    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, sampleRoom: sampleRoom,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize
   };
