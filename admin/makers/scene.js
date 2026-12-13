@@ -94,10 +94,22 @@ function buildItem(it) {
     [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(p => g.add(box(0.07, h - 0.16, 0.07, PINE, p[0] * (f - 0.035), 0.06, p[1] * (f - 0.035))));
     wheels(g, [[-f + 0.035, -f + 0.035], [f - 0.035, -f + 0.035], [-f + 0.035, f - 0.035], [f - 0.035, f - 0.035]]);
   } else if (c.type === 'chair') {
-    const s = c.seat || 0.3;
-    [-1, 1].forEach(i => g.add(box(0.018, h, 0.33, BIRCH, i * (w / 2 - 0.009), 0, 0)));
-    g.add(box(w - 0.036, 0.018, 0.3, BIRCH, 0, s - 0.018, 0.01));
-    g.add(box(w - 0.036, 0.2, 0.018, BIRCH, 0, h - 0.22, -0.15));
+    // לפי ה-RFQ: 2 מסגרות צד מחיתוך CNC (רגל קדמית, רגל אחורית עד המשענת, קושרות), מושב 300×300, משענת 300×200 עם חור אחיזה
+    const s = c.seat || 0.3, dd = Math.min(d, 0.35), leg = 0.04, t = 0.018;
+    [-1, 1].forEach(i => {
+      const x = i * (w / 2 - t / 2);
+      g.add(box(t, s - t, leg, BIRCH, x, 0, dd / 2 - leg / 2));            // רגל קדמית
+      g.add(box(t, h, leg, BIRCH, x, 0, -dd / 2 + leg / 2));               // רגל אחורית + משענת
+      g.add(box(t, 0.05, dd, BIRCH, x, s - t - 0.05, 0));                  // קושרת מתחת למושב
+      g.add(box(t, 0.04, dd, BIRCH, x, 0.08, 0));                          // קושרת תחתונה
+    });
+    g.add(box(w - 2 * t, t, dd - 0.01, BIRCH, 0, s - t, 0));               // מושב
+    // משענת עם חור אחיזה (שני חלקים ופס עליון)
+    const bh = 0.2, by = h - bh, bz = -dd / 2 + leg / 2;
+    g.add(box(w - 2 * t, bh * 0.55, t, BIRCH, 0, by, bz));
+    g.add(box(w - 2 * t, bh * 0.2, t, BIRCH, 0, h - bh * 0.2, bz));
+    [-1, 1].forEach(i => g.add(box((w - 2 * t) * 0.3, bh * 0.25, t, BIRCH, i * (w - 2 * t) * 0.35, by + bh * 0.55, bz)));
+    g.add(box(w - 2 * t, 0.05, t, PINE, 0, 0.1, -dd / 2 + leg));         // קושרת נסתרת
   } else if (c.type === 'shelf') {
     const t = 0.018, cols = Math.round(w / 0.4), rows = 4, cw = (w - t) / cols, rh = (h - t) / rows;
     g.add(box(w, t, d, BIRCH, 0, 0, 0)); g.add(box(w, t, d, BIRCH, 0, h - t, 0));
@@ -116,6 +128,20 @@ function buildItem(it) {
     lg.position.set(0.55, z0 + h + 0.2, 0.0); g.add(lg);
     const tx = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.2), new THREE.MeshBasicMaterial({ map: textTex('מרחב המייקרים', 1100, 200, '#0f3d3a'), transparent: true }));
     tx.position.set(-0.45, z0 + h + 0.2, 0.0); g.add(tx);
+  } else if (c.type === 'bins') {
+    // ארון נגרות עם תאים פתוחים וקופסאות צבעוניות נשלפות
+    const t = 0.018, cols = c.cols || 3, rows = c.rows || 4, base = 0.06, cw = (w - t) / cols, rh = (h - base - t) / rows;
+    g.add(box(w, base, d - 0.04, PINE, 0, 0, 0));
+    g.add(box(w, t, d, BIRCH, 0, base, 0)); g.add(box(w, t, d, BIRCH, 0, h - t, 0));
+    for (let i = 0; i <= cols; i++) g.add(box(t, h - base, d, BIRCH, -w / 2 + t / 2 + i * cw, base, 0));
+    g.add(box(w, h - base, 0.006, 0xd8c39d, 0, base, -d / 2 + 0.003));
+    let k = 0;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const x = -w / 2 + t + cw * (i + 0.5) - t / 2, y = base + t + j * rh + 0.01;
+      g.add(box(cw - 0.035, rh - 0.03, d - 0.05, LOGO_COLS[k++ % 5], x, y, 0.01));
+      g.add(box(0.08, 0.025, 0.01, 0xffffff, x, y + rh - 0.075, d / 2 - 0.01)); // ידית/תווית
+      if (j) g.add(box(cw - t, 0.008, d - 0.02, BIRCH, x, base + t + j * rh - 0.004, 0)); // מסילה
+    }
   } else if (c.type === 'cabinet') {
     // ארון בירץ' סגור: גוף, שתי דלתות עם חריטה, ידיות
     const t = 0.018;
@@ -223,7 +249,7 @@ export function createScene(host) {
   sun.shadow.camera.left = sun.shadow.camera.bottom = -6; sun.shadow.camera.right = sun.shadow.camera.top = 6; sun.shadow.bias = -0.0005;
   scene.add(sun); scene.add(sun.target);
   let roomGroup = new THREE.Group(); scene.add(roomGroup);
-  let mode = 'orbit', photoCam = null, room0 = null;
+  let mode = 'orbit', photoCam = null, room0 = null, groups = {}, wallMeshes = [];
 
   function resize() {
     const r = host.getBoundingClientRect(); if (!r.width) return;
@@ -237,7 +263,7 @@ export function createScene(host) {
   function update(room, items, centralWall, look) {
     const lk = E.lookOf(look), col = k => new THREE.Color((E.PALETTE[lk[k]] || [lk[k]])[0]).getHex();
     room0 = room;
-    scene.remove(roomGroup); roomGroup = new THREE.Group(); scene.add(roomGroup);
+    scene.remove(roomGroup); roomGroup = new THREE.Group(); scene.add(roomGroup); groups = {}; wallMeshes = [];
     const L = room.L, W = room.W, H = room.H || 2.8;
     // רצפה ותקרה
     const fm = new THREE.MeshStandardMaterial({ map: floorTex(lk.floor === 'tile' ? (room.tile || 0.6) : 0.3, L, W, (E.FLOORS[lk.floor] || E.FLOORS.tile)[0]), roughness: 0.9 });
@@ -248,7 +274,7 @@ export function createScene(host) {
       const f = wallFrame(room, wl), len = E.wallLen(room, wl);
       const m = new THREE.Mesh(new THREE.PlaneGeometry(len, H), mat(wl === centralWall ? col('central') : wl === lk.accentWall ? col('accent') : col('wall')));
       const mid = P(f.o[0] + f.dir[0] * len / 2, f.o[1] + f.dir[1] * len / 2, H / 2);
-      m.position.copy(mid); m.lookAt(mid.clone().add(new THREE.Vector3(f.n[0], 0, -f.n[1]))); m.receiveShadow = true; roomGroup.add(m);
+      m.position.copy(mid); m.lookAt(mid.clone().add(new THREE.Vector3(f.n[0], 0, -f.n[1]))); m.receiveShadow = true; m.userData.wall = wl; wallMeshes.push(m); roomGroup.add(m);
       (room.openings || []).filter(o => o.wall === wl).forEach(o => {
         const oh = o.height || (o.type === 'door' ? 2.1 : 1.2), z0 = o.sill || 0, dep = o.depth || 0;
         const col = o.type === 'window' ? 0xcfe8f7 : o.type === 'door' ? 0x8b6a4a : /לוח|board/i.test(o.label || '') ? 0xffffff : 0xe5e7eb;
@@ -264,7 +290,7 @@ export function createScene(host) {
     // רהיטים
     items.forEach(it => {
       if (!C[it.code]) return;
-      const g = buildItem(it.id === 'panel' && items.some(o => o.code === 'T01') ? Object.assign({}, it, { hasT01: true }) : it); g.position.copy(P(it.x, it.y, 0)); g.rotation.y = Math.PI - (it.rot || 0) * Math.PI / 180; roomGroup.add(g);
+      const g = buildItem(it.id === 'panel' && items.some(o => o.code === 'T01') ? Object.assign({}, it, { hasT01: true }) : it); g.position.copy(P(it.x, it.y, 0)); g.rotation.y = Math.PI - (it.rot || 0) * Math.PI / 180; g.userData.itemId = it.id; groups[it.id] = g; roomGroup.add(g);
     });
     sun.position.set(L * 0.8, H + 3, -W * 0.2); sun.target.position.set(L / 2, 0, -W / 2);
     if (mode === 'orbit' && !controls._init) { controls._init = true; camera.position.set(L / 2, Math.max(L, W) * 1.4, -W / 2 + Math.max(L, W) * 0.9); controls.target.set(L / 2, 0.6, -W / 2); }
@@ -291,5 +317,56 @@ export function createScene(host) {
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
     return c.toDataURL('image/jpeg', 0.9);
   }
-  return { update, setCamera, setOrbit, snapshot, resize, dispose, get mode() { return mode; } };
+  /* ---------- בחירה וגרירה בתלת-ממד ---------- */
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  function setRay(cx, cy) {
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
+  }
+  /* נקודה על הרצפה (בקואורדינטות התוכנית) מתחת לסמן */
+  function floorAt(cx, cy) { setRay(cx, cy); const v = new THREE.Vector3(); return ray.ray.intersectPlane(floorPlane, v) ? { x: v.x, y: -v.z } : null; }
+  /* מה נמצא מתחת לסמן: פריט, קיר (עם הגובה), רצפה */
+  function pick(cx, cy) {
+    setRay(cx, cy);
+    const hits = ray.intersectObjects(Object.values(groups).concat(wallMeshes), true);
+    let id = null, wall = null;
+    for (const h of hits) {
+      let o = h.object; while (o && !o.userData.itemId && !o.userData.wall) o = o.parent;
+      if (!o) continue;
+      if (o.userData.itemId) { id = o.userData.itemId; break; }
+      if (o.userData.wall) { wall = { wall: o.userData.wall, x: h.point.x, y: -h.point.z, z: h.point.y }; break; }
+    }
+    return { id, wall, floor: floorAt(cx, cy) };
+  }
+  function moveItem(id, x, y) { const g = groups[id]; if (g) g.position.copy(P(x, y, 0)); }
+  function highlight(id) {
+    Object.entries(groups).forEach(([k, g]) => g.traverse(o => { if (o.isMesh && o.material && o.material.emissive) { if (!o.userData.m0) o.userData.m0 = o.material; o.material = k === id ? o.userData.m0.clone() : o.userData.m0; if (k === id) { o.material.emissive = new THREE.Color(0x2563eb); o.material.emissiveIntensity = 0.35; } } }));
+  }
+  function setOrbitEnabled(v) { if (mode === 'orbit') controls.enabled = v; }
+  return { update, setCamera, setOrbit, snapshot, resize, dispose, pick, floorAt, moveItem, highlight, setOrbitEnabled, canvas: renderer.domElement, get mode() { return mode; } };
+}
+
+/* תמונה ממוזערת של פריט מהקטלוג (לגלריה). renderer אחד משותף, תוצאות נשמרות */
+const thumbCache = {};
+let thumbR = null;
+export function thumbnail(code) {
+  if (thumbCache[code]) return thumbCache[code];
+  const c = C[code]; if (!c) return '';
+  if (!thumbR) { thumbR = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true }); thumbR.setSize(160, 120); thumbR.outputColorSpace = THREE.SRGBColorSpace; thumbR.toneMapping = THREE.ACESFilmicToneMapping; }
+  const sc = new THREE.Scene();
+  sc.add(new THREE.HemisphereLight(0xffffff, 0xcfc6b8, 1.6));
+  const dl = new THREE.DirectionalLight(0xffffff, 1.4); dl.position.set(2, 4, 3); sc.add(dl);
+  const it = { id: 't', code, x: 0, y: 0, rot: 0 };
+  if (c.scales) Object.assign(it, { size: 'M' });
+  const g = buildItem(it); sc.add(g);
+  const bb = new THREE.Box3().setFromObject(g), ctr = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+  const flat = sz.z < 0.08 && (c.wallMount || c.type === 'panel');
+  const cam = new THREE.PerspectiveCamera(30, 4 / 3, 0.01, 50), r = Math.max(sz.x, sz.y, sz.z, 0.2);
+  const dist = r / (2 * Math.tan(15 * Math.PI / 180)) * 1.25;
+  cam.position.copy(ctr).add(flat ? new THREE.Vector3(0, 0, dist) : new THREE.Vector3(dist * 0.55, dist * 0.5, dist * 0.7));
+  if (flat) { cam.position.set(ctr.x, ctr.y, ctr.z + dist); }
+  cam.lookAt(ctr);
+  thumbR.render(sc, cam);
+  thumbCache[code] = thumbR.domElement.toDataURL('image/png');
+  return thumbCache[code];
 }

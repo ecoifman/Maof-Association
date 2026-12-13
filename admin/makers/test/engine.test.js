@@ -103,3 +103,18 @@ assert.strictEqual(D.state.look.central, 'blue'); assert.strictEqual(D.state.pre
 const L7 = E.autoLayout(room, D.state.prefs); assert.ok(L7.items.find(i => i.code === 'P1') && L7.items.find(i => i.code === 'Z01').size === 'L');
 assert.ok(/blue/.test(E.renderPrompt(room, L7.items, '', D.state.look)));
 console.log('OK12');
+
+// 6 כיסאות לשולחן עגול כברירת מחדל, ושורות שולחנות נגרים
+{
+  const room = E.sampleRoom();
+  const Ld = E.autoLayout(room, {});
+  const rt = Ld.items.filter(i => i.code === '3.1');
+  rt.forEach(t => assert.strictEqual(Ld.items.filter(i => i.group === t.group && E.CATALOG[i.code].type === 'chair').length, 6, '6 chairs per round table'));
+  const Lr = E.autoLayout(room, { seating: 'benchRows', benchRows: 2, chairsPerSide: 4 });
+  const rows = Lr.items.filter(i => /^rb\d+$/.test(i.id));
+  assert.strictEqual(rows.length, 2, '2 bench rows');
+  rows.forEach(r => assert.strictEqual(Lr.items.filter(i => i.group === r.id && E.CATALOG[i.code].type === 'chair').length, 8, '4 chairs per side'));
+  assert.strictEqual(E.validate(room, Lr.items).filter(i => i.level !== 'info').length, 0, 'bench rows pass rules');
+  assert.strictEqual(E.bom(Lr.items).find(r => r.code === '4.1').qty, 20, 'chairs counted for pricing');
+  console.log('OK13 bench rows + 6 chairs');
+}
