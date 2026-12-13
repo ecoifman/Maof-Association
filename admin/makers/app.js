@@ -607,8 +607,10 @@ function viewRender() {
     <div>
       <div class="card"><h2>הדמיה אוטומטית</h2>
         ${errs.length ? `<div class="issues"><li class="error">⛔ יש ${errs.length} שגיאות בתכנון. מומלץ לתקן לפני הדמיה.</li></div>` : ''}
-        <p class="hint">בלי תמונות: ההדמיה נוצרת ישירות מהתלת-ממד, במבט מהכניסה אל הקיר המרכזי. לזווית אחרת: בשלב 3 מסובבים את המבט ולוחצים "הדמיה מהזווית הזו".<br>לכל תמונה מכוילת (📷) נשלחות לשרת התמונה המקורית והסצנה התלת-ממדית מאותה זווית. ה-AI (Higgsfield) מלביש חומרים, תאורה ועיצוב, בלי לשנות גדלים ומיקומים.</p>
+        <p class="hint">בלי תמונות: ההדמיה נוצרת ישירות מהתלת-ממד, במבט מהכניסה אל הקיר המרכזי. לזווית אחרת: בשלב 3 מסובבים את המבט ולוחצים "הדמיה מהזווית הזו".<br>לכל תמונה מכוילת (📷) נשלחת הסצנה התלת-ממדית מאותה זווית. ה-AI (Higgsfield) מחליף רק חומרים ותאורה, בלי לשנות גדלים, מיקומים או זווית. בפינת כל הדמיה מוצג התלת-ממד שממנו נוצרה, להשוואה.</p>
         ${photosHtml(true)}
+        <div class="row"><div class="f"><label>מודל הדמיה</label><select id="rModel">${E.RENDER_MODELS.map(m => `<option value="${m.id}"${(P.renderModel || 'sunburst') === m.id ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div>
+          <label class="hint" style="align-self:end"><input type="checkbox" id="usePhoto"${P.usePhoto ? ' checked' : ''}> לשלוח גם את התמונה המקורית (פחות מדויק)</label></div>
         <div class="f"><label>הערות סגנון (לא חובה)</label><input id="style" value="${esc(P.style || '')}" placeholder="למשל: תאורת בוקר, רצפה בהירה"></div>
         <details><summary class="hint" style="cursor:pointer">הפרומפט שנשלח (נבנה מהתכנון)</summary><textarea class="prompt" id="prompt">${esc(P.prompt)}</textarea><button class="btn ghost sm" id="rebuild">↻ בנייה מחדש מהתכנון</button></details>
         <div class="row" style="margin-top:10px"><button class="btn" id="go">✨ יצירת הדמיה ${photoSel ? 'לתמונה הנבחרת' : P.photos.some(p => p.cam) ? 'לכל התמונות המכוילות' : 'מהתלת-ממד'}</button><span class="hint" id="rst"></span></div>
@@ -619,23 +621,25 @@ function viewRender() {
   $('style').onchange = () => { P.style = $('style').value; P.prompt = E.renderPrompt(P.room, P.items, P.style, P.look); $('prompt').value = P.prompt; save(); };
   $('prompt').onchange = () => { P.prompt = $('prompt').value; P.promptManual = true; save(); };
   $('rebuild').onclick = () => { P.promptManual = false; P.prompt = E.renderPrompt(P.room, P.items, P.style, P.look); $('prompt').value = P.prompt; save(); };
+  $('rModel').onchange = () => { P.renderModel = $('rModel').value; save(); };
+  $('usePhoto').onchange = () => { P.usePhoto = $('usePhoto').checked; save(); };
   $('go').onclick = startRenders;
   paintRenders();
   P.renders.filter(r => r.status === 'pending').forEach(poll);
 }
 function paintRenders() {
   const host = $('renders'); if (!host) return;
-  host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure>${r.url ? `<a href="${esc(r.url)}" target="_blank"><img src="${esc(r.url)}" alt=""></a>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
-    <figcaption><span>${r.status === 'pending' ? '⏳ בעבודה…' : r.status === 'done' ? '✅ ' + new Date(r.created).toLocaleString('he-IL') : '⛔ ' + esc(r.error || 'נכשל')}</span>
+  host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure>${r.url ? `<div class="pair"><a href="${esc(r.url)}" target="_blank"><img src="${esc(r.url)}" alt=""></a><img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה"></div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
+    <figcaption><span>${r.status === 'pending' ? '⏳ בעבודה…' : r.status === 'done' ? '✅ ' + new Date(r.created).toLocaleString('he-IL') : '⛔ ' + esc(r.error || 'נכשל')}${r.model ? ' · ' + esc((E.RENDER_MODELS.find(m => m.id === r.model) || {}).name || r.model) : ''}</span>
     <span><label><input type="checkbox" data-pick="${r.id}"${r.inReport ? ' checked' : ''}> בדוח</label> <button data-rdel="${r.id}">🗑</button></span></figcaption></figure>`).join('') : '<p class="hint">עוד אין הדמיות.</p>';
   host.querySelectorAll('[data-pick]').forEach(c => c.onchange = () => { P.renders.find(r => r.id === c.dataset.pick).inReport = c.checked; save(); });
   host.querySelectorAll('[data-rdel]').forEach(b => b.onclick = () => { P.renders = P.renders.filter(r => r.id !== b.dataset.rdel); save(); paintRenders(); });
 }
 async function renderShot(shot, ph) {
-  const rec = { id: E.uid('r'), photoId: ph ? ph.id : null, scene: shot, status: 'pending', created: Date.now(), inReport: true };
+  const rec = { id: E.uid('r'), photoId: ph ? ph.id : null, scene: shot, model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };
   P.renders.push(rec); P.lastScene = shot; save(); paintRenders();
   try {
-    const r = await api('mk_render', { prompt: P.promptManual && P.prompt ? P.prompt : E.renderPrompt(P.room, P.items, P.style, P.look), scene: shot, photo: ph ? ph.data : null, aspect: '4:3' }, 120000);
+    const r = await api('mk_render', { prompt: P.promptManual && P.prompt ? P.prompt : E.renderPrompt(P.room, P.items, P.style, P.look), scene: shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
     rec.request_id = r.request_id; save(); poll(rec);
   } catch (e) { rec.status = 'error'; rec.error = e.message; save(); paintRenders(); }
 }

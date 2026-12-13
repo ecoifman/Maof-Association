@@ -735,34 +735,41 @@
   }
   function lookPrompt(look) {
     var l = lookOf(look), c = function (k) { return PALETTE[l[k]] ? PALETTE[l[k]][0] + ' (' + l[k] + ')' : l[k]; };
-    return 'Wall colours: walls ' + c('wall') + ', central wall behind the workbench ' + c('central') + (l.accentWall ? ', accent wall (' + l.accentWall + ' side) ' + c('accent') : '') + '. Floor: ' + (FLOORS[l.floor] ? FLOORS[l.floor][1] + ' ' + FLOORS[l.floor][0] : l.floor) + '.';
+    return 'Wall colours: walls ' + c('wall') + ', central wall behind the workbench ' + c('central') + (l.accentWall ? ', accent wall (' + l.accentWall + ' side) ' + c('accent') : '') + '. Floor: ' + ({ tile: 'light grey ceramic floor tiles', wood: 'light oak parquet', vinyl: 'grey-green vinyl', rubber: 'blue-grey rubber flooring' }[l.floor] || l.floor) + (FLOORS[l.floor] ? ' ' + FLOORS[l.floor][0] : '') + '.';
   }
 
-  /* ---------- פרומפט להדמיה: ה-AI מלביש בלבד ---------- */
+  /* ---------- פרומפט להדמיה: ה-AI מלביש בלבד ----------
+     קצר ומחייב: "רק חומרים ותאורה". רשימות פריטים ארוכות גרמו למודל לצייר מחדש את החדר (13.12) */
   function renderPrompt(room, items, style, look) {
-    var cm = function (v) { return Math.round(v * 100); };
-    var b = bom(items).filter(function (r) { return !r.comfort; }).map(function (r) { return r.qty + '× ' + r.name + ' (' + cm(r.w) + '×' + cm(r.d) + '×' + cm(r.h) + ' cm)'; }).join(', ');
+    var has = function (t) { return items.some(function (i) { return CATALOG[i.code] && CATALOG[i.code].type === t; }); };
+    var sup = items.some(function (i) { return CATALOG[i.code] && CATALOG[i.code].supplier; });
+    var mats = [
+      'all carpentry furniture in light birch plywood (18 mm, clear lacquer) with planed pine frames',
+      'child-size birch plywood chairs with CNC-cut side frames and a hand-hole in the backrest',
+      'the pegboard and the tools on it kept exactly as drawn',
+      has('printer') ? 'the black 3D printer on its birch cabinet' : '',
+      has('cabinet') ? 'closed birch cabinets with engraved doors' : '',
+      has('bins') ? 'the tall birch cubby unit with transparent clear-plastic pull-out boxes' : '',
+      has('shelf') ? 'the shelf drawers in the same muted colours as drawn' : '',
+      has('rug') ? 'a low-pile rug' + (has('pouf') ? ' and fabric poufs in the same colours as drawn' : '') : '',
+      has('cnc') ? 'CNC-cut birch plywood signs and wall decor, same shapes and colours as drawn' : '',
+      sup ? 'supplier furniture in natural light wood' : '',
+      'Hebrew text and logos kept exactly as drawn'
+    ].filter(Boolean).join('; ');
     return [
-      'Photorealistic interior render of a school maker room for young children (kindergarten to grade 3).',
-      'TASK: turn reference image 1 (a simple 3D scene) into a photograph of the SAME room. Every object in the photo must be one that is visible in reference image 1, in the same place, at the same size, seen from the same camera. Keep the walls, windows, door and empty areas exactly as they are.',
-      'Do NOT add anything that is not in reference image 1: no extra furniture, shelves, cubbies, wall murals, posters, signs, plants, toys or decorations. Empty walls stay empty walls; empty floor stays empty floor. Do not remove or move anything either.',
-      'Room ' + room.L.toFixed(2) + ' × ' + room.W.toFixed(2) + ' m, ceiling ' + (room.H || 2.8).toFixed(2) + ' m. Furniture (true size, width×depth×height): ' + b + '.',
-      'True scale matters: this is child-sized furniture. Tables are 55–60 cm high, chair seats 30 cm high, a door is 210 cm high, window sills about 90 cm. Chairs are light birch-plywood chairs with CNC-cut side frames (front leg, back leg rising into the backrest), a 30×30 cm seat and a 30×20 cm backrest with a hand-hole; they are not cubes or boxes.',
-      'Materials: light birch plywood 18mm surfaces with clear lacquer, planed pine frames, locking caster wheels on all tables.',
-      'Central wall: birch pegboard with slots on the painted wall; tools hung symmetrically: 2 cordless drills in the top row (adult only), 6 safety glasses and 6 ear muffs in the middle row, small hammers, screwdrivers and files in the bottom row near the workbench; vises on both ends of the workbench.',
-      'Above the pegboard: the Maof logo with the Hebrew text "מרחב המייקרים"; another logo on the workbench front apron.',
-      items.some(function (i) { return CATALOG[i.code].type === 'cabinet'; }) ? 'Closed birch cabinets with doors engraved with maker motifs (gears, tools), exactly where the reference shows them.' : '',
-      items.some(function (i) { return CATALOG[i.code].type === 'printer'; }) ? 'A Bambu Lab P2S enclosed 3D printer with the AMS unit on top, standing on a closed birch base cabinet with engraved doors, exactly where the reference shows it.' : '',
-      items.some(function (i) { return CATALOG[i.code].supplier; }) ? 'Supplier furniture in natural light wood (Montessori style), exact size and position as in the reference: ' + bom(items).filter(function (r) { return r.supplier; }).map(function (r) { return r.qty + '× ' + ({ Y1: 'free-standing wooden shadow-theatre frame with a white translucent screen', Y2: 'narrow tall wooden cubby unit with pull-out trays', Y3: 'closed wooden locker cube with 9 small doors (3×3)', Y4: 'low kids light table with a glowing white translucent top', Y5: 'low kids LEGO table on wheels with a baseplate top and storage rim', Y6: 'two caramel-rose magnetic wall strips (23×58 cm each) mounted at child height', Y7: 'wooden cut-out letters reading "READING CORNER" on the wall above the soft corner' }[r.code] || r.name); }).join(', ') + '.' : '',
-      items.some(function (i) { return CATALOG[i.code].type === 'cnc'; }) ? 'CNC-cut birch plywood wall signage and maker decor (6–9 mm, natural birch with muted logo colours), exactly the shapes, sizes and positions shown on the walls of the reference: ' + bom(items).filter(function (r) { return CATALOG[r.code].type === 'cnc'; }).map(function (r) { return r.qty + '× ' + r.name.replace(' (CNC בירץ׳)', ''); }).join(', ') + '.' : '',
-      items.some(function (i) { return CATALOG[i.code].type === 'bins'; }) ? 'Tall birch carpentry cubby unit (160×200 cm) whose cells hold transparent clear-plastic pull-out storage boxes, exactly where the reference shows it.' : '',
-      items.some(function (i) { return CATALOG[i.code].type === 'shelf'; }) ? 'Materials library shelf with removable drawers in muted red, pink, teal, yellow and blue, exactly where the reference shows it.' : '',
-      items.some(function (i) { return CATALOG[i.code].type === 'rug'; }) ? 'Soft corner exactly where the reference shows it: a low-pile rug' + (items.some(function (i) { return CATALOG[i.code].type === 'pouf'; }) ? ' with fabric poufs in muted logo colours' : '') + '.' : '',
-      'Plain painted walls in the colours below (no murals or wall graphics), natural daylight from the windows that are visible in the reference, soft realistic shadows. No plants or flowers.',
-      lookPrompt(look),
-      style ? 'Extra style notes: ' + style : ''
+      'Edit this image: turn this simple 3D render into a photorealistic photograph of the same school maker room for young children.',
+      'Keep the exact same camera, framing, perspective and room shape, and every object in exactly the same position, size, count, orientation and colour. Do not add, remove, duplicate, move or resize anything. Empty walls stay empty and empty floor stays empty. Anything outside the room stays a plain light grey background.',
+      'Only upgrade materials, textures and lighting: ' + mats + '.',
+      lookPrompt(look) + ' Soft natural daylight from the windows that are drawn, realistic soft shadows, clean and tidy.',
+      style ? 'Extra style notes (materials and light only, never layout): ' + style : ''
     ].filter(Boolean).join('\n');
   }
+
+  /* מודלי הדמיה זמינים ב-Higgsfield API. ברירת מחדל: הכי נאמן לגיאומטריה */
+  var RENDER_MODELS = [
+    { id: 'sunburst', name: 'מדויק ומציאותי (GPT Image)' },
+    { id: 'qwen', name: 'מהיר וזול (Qwen)' }
+  ];
 
   /* שורות של שולחנות נגרים ארוכים עם כיסאות משני הצדדים (לבחירה במקום שולחנות עגולים) */
   function benchRowsLayout(room, prefs, zone, blockers, cw) {
@@ -849,7 +856,7 @@
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
+    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize
   };

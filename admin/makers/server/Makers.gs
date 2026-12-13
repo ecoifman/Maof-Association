@@ -12,7 +12,7 @@
  *   MK_CLAUDE_MODEL     ברירת מחדל: claude-sonnet-5-5
  *   HF_API_KEY          מפתח Higgsfield אחד, כפי שהועתק מ-open.higgsfield.ai ← API keys (מדביקים כמו שהוא)
  *   HF_KEY_ID + HF_KEY_SECRET  חלופה ישנה (מפתח בשני חלקים), נתמכת אם HF_API_KEY חסר
- *   HF_EDIT_MODEL       לא חובה. ברירת מחדל: alibaba/qwen-image-3/edit (עריכת תמונה עם עד 3 תמונות ייחוס, docs.higgsfield.ai)
+ *   HF_EDIT_MODEL       לא חובה. ברירת מחדל: marketing-studio/image/sunburst (הכלי שולח body.model: sunburst או qwen)
  *   HF_IMAGES_FIELD     לא חובה. ברירת מחדל: image_urls
  *   HF_BASE             ברירת מחדל: https://api.higgsfield.ai
  */
@@ -35,7 +35,7 @@ function makersRoute(body, user) {
 function mkProp_(k, d) { var v = PropertiesService.getScriptProperties().getProperty(k); return v == null || v === '' ? d : v; }
 
 function mkConfig_() {
-  return { ok: true, claude: !!mkProp_('ANTHROPIC_API_KEY'), higgsfield: !!mkHfKey_(), model: mkProp_('HF_EDIT_MODEL', 'alibaba/qwen-image-3/edit') };
+  return { ok: true, claude: !!mkProp_('ANTHROPIC_API_KEY'), higgsfield: !!mkHfKey_(), model: mkProp_('HF_EDIT_MODEL', MK_MODELS_.sunburst), models: Object.keys(MK_MODELS_) };
 }
 
 /* ---------- הערכת מידות מתמונות (Claude Vision) ---------- */
@@ -158,18 +158,25 @@ function mkHfUpload_(dataUrl) {
   return pub;
 }
 
+/* מודלים מותרים להדמיה. sunburst = GPT Image (נאמן מאוד לגיאומטריה), qwen = זול ומהיר */
+var MK_MODELS_ = { sunburst: 'marketing-studio/image/sunburst', qwen: 'alibaba/qwen-image-3/edit' };
+
 function mkRender_(body) {
-  var model = mkProp_('HF_EDIT_MODEL', 'alibaba/qwen-image-3/edit');
   if (!body.scene) return { ok: false, error: 'input', message: 'חסרה תמונת סצנה' };
-  // סדר הייחוסים: קודם הסצנה (גיאומטריה מחייבת), אחר כך התמונה המקורית (חומרים, אור, הקשר)
+  var key = MK_MODELS_[body.model] ? body.model : null;
+  var model = key ? MK_MODELS_[key] : mkProp_('HF_EDIT_MODEL', MK_MODELS_.sunburst);
+  // ברירת מחדל: רק הסצנה התלת-ממדית נשלחת. תמונת החדר האמיתית נשלחת רק כשמבקשים במפורש (usePhoto),
+  // כי שתי תמונות ייחוס גרמו למודל לצייר את החדר מחדש ולהזיז ריהוט
   var urls = [mkHfUpload_(body.scene)];
-  if (body.photo) urls.push(mkHfUpload_(body.photo));
-  var prompt = String(body.prompt || '') + '\nReference image 1 = exact geometry, camera and the complete list of objects (must be preserved).' + (body.photo ? ' Reference image 2 = the real room photographed from the same camera: copy its wall finish, floor, ceiling, windows, curtains and light, but use the furniture of reference image 1 only.' : '');
-  var payload = { prompt: prompt, aspect_ratio: body.aspect || '4:3' };
+  var usePhoto = !!(body.photo && body.usePhoto);
+  if (usePhoto) urls.push(mkHfUpload_(body.photo));
+  var prompt = String(body.prompt || '') + (usePhoto ? '\nImage 2 is a photo of the real room from the same camera: copy only its wall finish, floor, ceiling, windows and light. All furniture comes from image 1 only.' : '');
+  var payload = { prompt: prompt.slice(0, 4900), aspect_ratio: body.aspect || '4:3' };
   if (/qwen-image/.test(model)) {
-    // בלי "שיפור פרומפט" אוטומטי, כדי שהמודל לא ישכתב את הוראות הגיאומטריה
     payload.resolution = '2k'; payload.prompt_extend = false; payload.enable_thinking = false;
-    payload.negative_prompt = 'moved furniture, extra furniture, missing furniture, resized furniture, distorted proportions, changed camera angle, added shelves, added cubbies, wall mural, wall graphics, posters, extra signs, plants, flowers, toys, clutter';
+    payload.negative_prompt = 'moved furniture, extra furniture, missing furniture, duplicated furniture, resized furniture, distorted proportions, changed camera angle, zoomed in, cropped, added shelves, wall mural, posters, extra signs, plants, flowers, toys, clutter';
+  } else if (/sunburst/.test(model)) {
+    payload.resolution = '2k'; payload.quality = 'high'; payload.enhance_prompt = false;
   }
   payload[mkProp_('HF_IMAGES_FIELD', 'image_urls')] = urls;
   var r = UrlFetchApp.fetch(mkHfBase_() + '/' + model.replace(/^\//, ''), {
@@ -178,7 +185,7 @@ function mkRender_(body) {
   var txt = r.getContentText();
   if (r.getResponseCode() >= 300) return { ok: false, error: 'ai', message: 'Higgsfield ' + r.getResponseCode() + ': ' + txt.slice(0, 300) };
   var j = JSON.parse(txt);
-  return { ok: true, request_id: j.request_id || j.id };
+  return { ok: true, request_id: j.request_id || j.id, model: model };
 }
 
 function mkRenderStatus_(body) {
