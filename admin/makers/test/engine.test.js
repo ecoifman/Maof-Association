@@ -54,3 +54,10 @@ const sg = L5.items.find(i => i.code === 'Y7'), rug = L5.items.find(i => i.id ==
 console.log('sign', sg, 'rug', rug && [rug.x, rug.y]);
 assert.ok(sg && sg.z === 1.45, 'sign placed');
 console.log('OK5');
+const pr = E.pricing(L3.items, { markup: 30, costs: { '1.1': 2000 } });
+const y3 = pr.rows.find(r => r.code === 'Y3'), bench = pr.rows.find(r => r.code === '1.1');
+assert.strictEqual(y3.cost, Math.round(979 / 1.18 * 100) / 100, 'site price ex VAT');
+assert.strictEqual(y3.unit, Math.round(979 / 1.18 * 1.3), 'markup');
+assert.strictEqual(bench.unit, 2600, 'manual cost + markup');
+assert.ok(pr.missing > 0 && pr.total === Math.round(pr.subtotal * 1.18), 'totals');
+console.log('pricing:', pr.subtotal, pr.total, 'missing', pr.missing, 'OK6');

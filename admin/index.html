@@ -306,7 +306,7 @@ function renderLogin(msg) {
     $('lb').disabled = true; $('lb').innerHTML = '<span class="spin"></span>'; $('le').textContent = '';
     api('login', { username: $('lu').value.trim(), password: $('lp').value }).then(function (r) {
       S.token = r.token; S.user = r.user; LS.set('token', r.token); LS.set('user', r.user);
-      S.view = S.quotes.deepLead ? 'quotes' : 'home'; render();
+      S.view = S.quotes.deepLead || S.quotes.makersDraft ? 'quotes' : 'home'; render();
     }, function (e) { $('lb').disabled = false; $('lb').textContent = 'כניסה'; $('le').textContent = errMsg(e); });
   };
   setTimeout(function () { var u = $('lu'); if (u) u.focus(); }, 50);
@@ -783,6 +783,7 @@ function viewQuotes() {
   Promise.all(need).then(function () {
     if (S.view !== 'quotes') return;
     if (Qs.tab === 'list') drawQuotes(); else if (Qs.tab === 'fu') drawFollowups(); else drawPrices();
+    if (Qs.makersDraft) { var md = Qs.makersDraft; Qs.makersDraft = null; localStorage.removeItem('maofmk_quoteDraft'); newQuote(null, md); }
     if (Qs.deepLead) {
       var id = Qs.deepLead; Qs.deepLead = null;
       api('list').then(function (r) { Qs.leads = r.leads; var l = r.leads.filter(function (x) { return x.id === id; })[0]; if (l) newQuote(l); else toast('הליד לא נמצא', 1); }, function (e) { toast(errMsg(e), 1); });
@@ -838,12 +839,12 @@ function openQuote(number) {
   if ($('qstop')) $('qstop').onclick = function () { busy(this, api('quote_update', { number: q.number, stopFollowups: true }), 'הפולו-אפ הופסק', function () { reloadQuotes(function () { drawQuotes(); closeDrawer(); }); }); };
 }
 // הצעה חדשה — מתוך ליד קיים (רשימת הלידים מה-CRM) או לקוח חופשי
-function newQuote(lead) {
+function newQuote(lead, preset) {
   var Qs = S.quotes, cat = Qs.cat;
   if (!cat) return toast('המחירון עדיין נטען…', 1);
   var leadsP = Qs.leads ? Promise.resolve() : api('list').then(function (r) { Qs.leads = r.leads; }).catch(function () { Qs.leads = []; });
   leadsP.then(function () {
-    var items = [];
+    var items = preset && preset.items ? preset.items.map(function (i) { return Object.assign({}, i); }) : [];
     closeDrawer();
     var wrap = document.createElement('div'); wrap.id = 'dr';
     wrap.innerHTML = '<div class="dim" id="dd"></div><aside class="drawer" role="dialog" style="width:min(640px,100%)">' +
@@ -881,7 +882,7 @@ function newQuote(lead) {
         return '<div class="qi" data-i="' + i + '"><div><input data-f="name" value="' + esc(it.name) + '" placeholder="שם הפריט"><input data-f="desc" class="qx" value="' + esc(it.desc) + '" placeholder="תיאור (רשות)" style="margin-top:4px;font-size:12px"></div>' +
           '<input data-f="qty" type="number" min="0" step="1" value="' + it.qty + '" title="כמות"><input data-f="price" class="qt" type="number" min="0" value="' + it.price + '" title="מחיר ליחידה">' +
           '<b class="num qt" data-t>' + ils(it.qty * it.price) + '</b><button class="icon" data-x title="הסרה">✕</button>' +
-          (it.supplierId ? '<div class="qs"><div><label>עלות ספק (' + esc(it.costCurrency) + ')</label><input data-s="cost" type="number" min="0" step="any" value="' + it.cost + '"></div>' +
+          (it.supplierId || it.makers ? '<div class="qs"><div><label>עלות ספק (' + esc(it.costCurrency) + ')</label><input data-s="cost" type="number" min="0" step="any" value="' + it.cost + '"></div>' +
             '<div><label>שער לש״ח <span data-fxw>' + (it.fx ? '' : '⚠ חובה') + '</span></label><input data-s="fx" type="number" min="0" step="any" value="' + (it.fx || '') + '" placeholder="למשל 3.7"></div>' +
             '<div><label>רווח %</label><input data-s="markupPct" type="number" min="0" step="any" value="' + it.markupPct + '"></div>' +
             '<div><label>עלות בש״ח ליחידה</label><b class="num" data-c>' + ils(it.cost * it.fx) + '</b></div></div>' : '') + '</div>';
@@ -890,7 +891,7 @@ function newQuote(lead) {
         var i = +row.getAttribute('data-i');
         row.querySelectorAll('input[data-f]').forEach(function (inp) { inp.oninput = function () { items[i][inp.getAttribute('data-f')] = inp.type === 'number' ? Number(inp.value) : inp.value; var t = row.querySelector('[data-t]'); if (t) t.textContent = ils(items[i].qty * items[i].price); total(); }; });
         row.querySelector('[data-x]').onclick = function () { items.splice(i, 1); drawItems(); };
-        if (items[i].supplierId) {
+        if (items[i].supplierId || items[i].makers) {
           var setPrice = function () {
             var it = items[i], p = supPrice(it);
             var pi = row.querySelector('[data-f="price"]'), t = row.querySelector('[data-t]'), c = row.querySelector('[data-c]');
@@ -948,6 +949,7 @@ function newQuote(lead) {
     }
     $('nse').onclick = function (e) { if (e.target.tagName !== 'INPUT') { var c = this.querySelector('input'); c.checked = !c.checked; } this.classList.toggle('on', this.querySelector('input').checked); };
     drawItems();
+    if (preset) { if (preset.subject) $('nsb').value = preset.subject; if (preset.note) $('nn').value = preset.note; }
     $('ngo').onclick = function () {
       var payload = { leadId: selLead && selLead.phone === $('np').value.trim() ? selLead.id : '', customer: $('nc').value.trim(), phone: $('np').value.trim(), org: $('no').value.trim(), email: $('ne').value.trim(),
         items: items, subject: $('nsb').value.trim(), discount: Number($('nd').value) || 0, validDays: Number($('nv').value) || cat.validDays, note: $('nn').value.trim(), sendEmail: $('nse').querySelector('input').checked };
@@ -1153,6 +1155,8 @@ document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { cl
 (function init() {
   try { var q = new URLSearchParams(location.search); if (q.get('api')) API_URL = q.get('api'); } catch (e) {}
   // קישור עמוק מהווידג'ט: ?quote=<מזהה ליד> פותח ישר טופס הצעת מחיר לליד הזה (אחרי כניסה)
+  // מחדרי מייקרים: ?makersQuote=1 פותח הצעת מחיר חדשה עם פריטי החדר (טיוטה ב-localStorage, אותו דומיין)
+  try { if (new URLSearchParams(location.search).get('makersQuote')) { var md = JSON.parse(localStorage.getItem('maofmk_quoteDraft') || 'null'); if (md && md.items) { S.view = 'quotes'; S.quotes.makersDraft = md; } history.replaceState(null, '', location.pathname); } } catch (e) {}
   try { var qq = new URLSearchParams(location.search).get('quote'); if (qq) { S.view = 'quotes'; S.quotes.deepLead = qq; history.replaceState(null, '', location.pathname); } } catch (e) {}
   render();
   if (S.token) api('me').then(function (r) { S.user = r.user; LS.set('user', r.user); if (S.view === 'home') render(); }).catch(function () {});

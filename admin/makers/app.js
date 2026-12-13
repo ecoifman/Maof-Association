@@ -280,6 +280,39 @@ function paintSel() {
   $('delIt').onclick = () => { P.items = P.items.filter(i => i !== it && !(it.group && i.group === it.group && C[it.code].type !== 'chair' && C[i.code].type === 'chair')); P.sel = null; upd(); };
 }
 
+/* ---------- תמחור והעברה להצעת מחיר ---------- */
+const ils = v => v == null ? '—' : '₪' + Math.round(v).toLocaleString('he-IL');
+function paintPricing() {
+  const box = $('priceCard'); if (!box) return;
+  P.costs = P.costs || {}; if (P.markup == null) P.markup = 30;
+  const pr = E.pricing(P.items, { markup: P.markup, costs: P.costs });
+  box.innerHTML = `<h2>תמחור להצעת מחיר</h2>
+    <p class="hint">עלות = מחיר האתר של הספק פחות מע״מ (${Math.round(pr.vat * 100)}%), או עלות שהזנתם ידנית (ללא מע״מ). מחיר ללקוח = עלות + אחוז רווח. הטבלה הזו פנימית ולא מודפסת בדוח.</p>
+    <div class="row"><div class="f" style="max-width:160px"><label>אחוז רווח</label><input id="mk" type="number" min="0" step="1" value="${P.markup}"></div></div>
+    <table class="t"><thead><tr><th>קוד</th><th>פריט</th><th>כמות</th><th>עלות ליח׳ (ללא מע״מ)</th><th>מחיר ללקוח ליח׳</th><th>סה״כ</th></tr></thead><tbody>
+    ${pr.rows.map(r => `<tr><td class="ltr">${esc(r.code)}</td><td>${esc(r.name)}${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">↗</a>` : ''}</td><td>${r.qty}</td>
+      <td><input data-cost="${esc(r.key)}" type="number" min="0" step="1" style="width:110px" value="${r.cost != null ? r.cost : ''}" placeholder="${r.cost == null ? 'חסר מחיר' : ''}">${r.costSrc === 'site' ? ' <span class="muted" title="מחיר האתר ' + r.price + ' ₪ כולל מע״מ">אתר</span>' : ''}</td>
+      <td class="ltr">${ils(r.unit)}</td><td class="ltr">${ils(r.total)}</td></tr>`).join('')}
+    </tbody><tfoot>
+      <tr><td></td><td colspan="4"><b>סה״כ ללא מע״מ</b></td><td class="ltr"><b>${ils(pr.subtotal)}</b></td></tr>
+      <tr><td></td><td colspan="4">מע״מ ${Math.round(pr.vat * 100)}%</td><td class="ltr">${ils(pr.vatAmount)}</td></tr>
+      <tr><td></td><td colspan="4"><b>סה״כ כולל מע״מ</b></td><td class="ltr"><b>${ils(pr.total)}</b></td></tr>
+      <tr class="muted"><td></td><td colspan="4">עלות כוללת / רווח (פנימי)</td><td class="ltr">${ils(pr.cost)} / ${ils(pr.profit)}</td></tr>
+    </tfoot></table>
+    ${pr.missing ? `<p class="hint" style="color:#b45309">⚠️ ל-${pr.missing} פריטים אין עדיין מחיר. הזינו עלות, או השלימו אותה במסך ההצעה.</p>` : ''}
+    <div class="row"><button class="btn" id="toQuote">💰 צור הצעת מחיר במערכת</button><span class="hint">נפתח מסך "הצעת מחיר חדשה" עם כל פריטי החדר. שם בוחרים ליד ושולחים כרגיל.</span></div>`;
+  $('mk').onchange = () => { P.markup = Math.max(0, +$('mk').value || 0); save(); paintPricing(); };
+  box.querySelectorAll('[data-cost]').forEach(inp => inp.onchange = () => {
+    const k = inp.getAttribute('data-cost'); if (inp.value === '') delete P.costs[k]; else P.costs[k] = +inp.value; save(); paintPricing();
+  });
+  $('toQuote').onclick = () => {
+    const items = pr.rows.map(r => ({ code: r.code === 'X6' ? 'X6-' + Math.round(r.w * 1000) : r.code, name: r.name, desc: (r.supplier ? r.supplier + ' · ' : '') + Math.round(r.w * 100) + '×' + Math.round(r.d * 100) + '×' + Math.round(r.h * 100) + ' ס״מ',
+      qty: r.qty, price: r.unit || 0, unit: 'יח׳', makers: true, cost: r.cost || 0, costCurrency: 'ILS', fx: 1, markupPct: P.markup }));
+    localStorage.setItem('maofmk_quoteDraft', JSON.stringify({ items, subject: 'הצעת מחיר: מרחב מייקרים · ' + P.name, note: 'תכנון לפי תקן מעוף לחינוך. חדר ' + r2(P.room.L) + '×' + r2(P.room.W) + ' מ׳.', at: Date.now() }));
+    location.href = '../?makersQuote=1';
+  };
+}
+
 /* ---------- שלב 3: תלת-ממד ---------- */
 function view3d() {
   const cam = (photoSel && (P.photos.find(p => p.id === photoSel) || {}).cam) || { x: r2(P.room.L / 2), y: 0.4, h: 1.5, yaw: 0, pitch: -8, fov: 60 };
@@ -404,6 +437,7 @@ function viewOut() {
   const renders = P.renders.filter(r => r.inReport && r.url);
   const scene = P.lastScene;
   $('main').innerHTML = `<div class="row noprint" style="justify-content:center;margin-bottom:12px"><button class="btn" id="print">🖨 הדפסה / שמירה כ-PDF</button><button class="btn ghost" id="snap">📸 צילום תלת-ממד עדכני</button></div>
+  <div class="card noprint" id="priceCard" style="max-width:1000px;margin:0 auto 14px"></div>
   <div class="report">
     <div class="rh"><div><h1>תכנון מרחב מייקרים · ${esc(P.name)}</h1><div class="muted">${new Date().toLocaleDateString('he-IL')} · לפי תקן מעוף לחינוך</div></div><img src="assets/maof-logo.png" alt="מעוף לחינוך"></div>
     <section class="two">
@@ -424,6 +458,7 @@ function viewOut() {
       <tr><td class="ltr">—</td><td>הובלה והתקנה</td><td></td><td>1</td><td></td></tr>
     </tbody></table></section>
   </div>`;
+  paintPricing();
   $('print').onclick = () => window.print();
   $('snap').onclick = () => {
     const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1'; document.body.appendChild(d);

@@ -565,6 +565,22 @@
     return Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return order.indexOf(a.code) - order.indexOf(b.code) || a.w - b.w; });
   }
 
+  /* ---------- תמחור: עלות (ללא מע״מ) + אחוז רווח ----------
+     מחירי אתר של ספקים כוללים מע״מ; costs = עלויות ידניות ללא מע״מ לפי קוד (לפריטי בקשת הצעת המחיר) */
+  var VAT = 0.18;
+  function pricing(items, opts) {
+    opts = opts || {};
+    var markup = opts.markup != null ? opts.markup : 30, costs = opts.costs || {}, vat = opts.vat != null ? opts.vat : VAT;
+    var rows = bom(items).filter(function (r) { return !r.comfort || costs[r.code] != null; }).map(function (r) {
+      var key = r.code === 'X6' ? 'X6:' + r.w : r.code, manual = costs[key] != null ? costs[key] : costs[r.code];
+      var cost = manual != null && manual !== '' ? Number(manual) : r.price ? Math.round(r.price / (1 + vat) * 100) / 100 : null;
+      var unit = cost != null ? Math.round(cost * (1 + markup / 100)) : null;
+      return Object.assign({}, r, { key: key, cost: cost, costSrc: manual != null && manual !== '' ? 'manual' : r.price ? 'site' : '', unit: unit, total: unit != null ? unit * r.qty : null, costTotal: cost != null ? cost * r.qty : null });
+    });
+    var sub = rows.reduce(function (a, r) { return a + (r.total || 0); }, 0), costSum = rows.reduce(function (a, r) { return a + (r.costTotal || 0); }, 0);
+    return { rows: rows, markup: markup, vat: vat, subtotal: sub, vatAmount: Math.round(sub * vat), total: Math.round(sub * (1 + vat)), cost: Math.round(costSum), profit: Math.round(sub - costSum), missing: rows.filter(function (r) { return r.cost == null; }).length };
+  }
+
   /* ---------- פרומפט להדמיה: ה-AI מלביש בלבד ---------- */
   function renderPrompt(room, items, style) {
     var b = bom(items).filter(function (r) { return !r.comfort; }).map(function (r) { return r.qty + '× ' + r.name; }).join(', ');
@@ -602,7 +618,7 @@
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    autoLayout: autoLayout, validate: validate, bom: bom, renderPrompt: renderPrompt, sampleRoom: sampleRoom,
+    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, renderPrompt: renderPrompt, sampleRoom: sampleRoom,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize
   };
