@@ -118,3 +118,11 @@ console.log('OK12');
   assert.strictEqual(E.bom(Lr.items).find(r => r.code === '4.1').qty, 20, 'chairs counted for pricing');
   console.log('OK13 bench rows + 6 chairs');
 }
+{
+  const r = Object.assign(E.sampleRoom(), { L: 8, W: 9 });
+  const L = E.autoLayout(r, { softCorner: true, extras: ['P1', 'K3'] }), pr = E.pricing(L.items, {});
+  assert.strictEqual(pr.rows.find(x => x.code === 'SFT').cost, Math.round(2500 * 1.18), 'soft corner 2500 + VAT');
+  assert.strictEqual(pr.rows.find(x => x.code === 'P1').cost, Math.round(1800 * 1.18 * 100) / 100, 'printer cabinet 1800 + VAT');
+  assert.strictEqual(pr.rows.find(x => x.code === 'K3').cost, 4720, 'K3 priced like the library shelf');
+  console.log('OK14 printer cabinet, soft corner, K3');
+}

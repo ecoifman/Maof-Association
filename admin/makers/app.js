@@ -359,7 +359,7 @@ function paintPricing() {
   const box = $('priceCard'); if (!box) return;
   P.costs = P.costs || {}; if (P.markup == null) P.markup = 80; if (P.delivery == null) P.delivery = 'ta';
   if (!P.material) P.material = 'birch';
-  const pr = E.pricing(P.items, { tools: P.tools !== false, toolsCost: P.toolsCost, markup: P.markup, costs: P.costs, material: P.material, delivery: P.delivery === 'other' ? null : P.delivery, deliveryCost: P.delivery === 'other' ? P.deliveryCost : null, deliveryName: P.deliveryName });
+  const pr = E.pricing(P.items, { tools: P.tools !== false, toolsCost: P.toolsCost, softCornerCost: P.softCornerCost, markup: P.markup, costs: P.costs, material: P.material, delivery: P.delivery === 'other' ? null : P.delivery, deliveryCost: P.delivery === 'other' ? P.deliveryCost : null, deliveryName: P.deliveryName });
   box.innerHTML = `<h2>תמחור להצעת מחיר</h2>
     <p class="hint">מעוף היא עמותה: לא מזדכה על מע״מ ולא מוסיפה מע״מ ללקוח, לכן העלות היא מה שמשלמים בפועל כולל מע״מ. מחירוני ספקים שניתנו לפני מע״מ (נגרות, לוח 2,000, עגלה 1,500, ערכת כלים 5,000, CNC, הובלה) מוכפלים ב-1.18. פריטי יאשה: מחיר האתר (כולל מע״מ) פחות 20%. מחיר ללקוח: נגרות וייצור = עלות + רווח הנגרות; רכש (יאשה, כיסאות, עגלה, כלים) = עלות + ${E.PURCHASE_MARKUP_MAX}% לכל היותר; הובלה בעלות. אפשר לדרוס כל עלות ידנית (כולל מע״מ). הטבלה פנימית ולא מודפסת בדוח.</p>
     <div class="row"><div class="f" style="max-width:160px"><label>רווח נגרות % (רכש: ${E.PURCHASE_MARKUP_MAX}%)</label><input id="mk" type="number" min="0" step="1" value="${P.markup}"></div>
@@ -368,7 +368,7 @@ function paintPricing() {
       <div class="f" style="max-width:200px"><label>חומר נגרות (ברירת מחדל)</label><select id="mat">${Object.keys(E.MATERIALS).map(k => `<option value="${k}"${P.material === k ? ' selected' : ''}>${E.MATERIALS[k]}</option>`).join('')}</select></div></div>
     <table class="t"><thead><tr><th>קוד</th><th>פריט</th><th>כמות</th><th>עלות בפועל ליח׳ (כולל מע״מ)</th><th>רווח</th><th>מחיר ללקוח ליח׳</th><th>סה״כ עלות</th><th>סה״כ ללקוח</th><th>רווח ₪</th></tr></thead><tbody>
     ${pr.rows.map(r => `<tr><td class="ltr">${esc(r.code)}</td><td>${esc(r.name)}${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">↗</a>` : ''}</td><td>${r.qty}</td>
-      <td>${r.delivery ? ils(r.cost) : r.kit ? `<input id="tlsCost" type="number" min="0" step="100" style="width:110px" value="${r.cost}">` : `<input data-cost="${esc(r.key)}" type="number" min="0" step="1" style="width:110px" value="${r.cost != null ? r.cost : ''}" placeholder="${r.cost == null ? 'חסר מחיר' : ''}">${r.costSrc === 'std' ? ' <span class="muted">מחירון</span>' : ''}${r.costSrc === 'site' ? ' <span class="muted" title="מחיר האתר ' + r.price + ' ₪ באתר, פחות הנחת ספק">אתר</span>' : ''}`}</td>
+      <td>${r.delivery ? ils(r.cost) : r.kit ? `<input id="${r.code === 'SFT' ? 'sftCost' : 'tlsCost'}" type="number" min="0" step="100" style="width:110px" value="${r.cost}">` : `<input data-cost="${esc(r.key)}" type="number" min="0" step="1" style="width:110px" value="${r.cost != null ? r.cost : ''}" placeholder="${r.cost == null ? 'חסר מחיר' : ''}">${r.costSrc === 'std' ? ' <span class="muted">מחירון</span>' : ''}${r.costSrc === 'site' ? ' <span class="muted" title="מחיר האתר ' + r.price + ' ₪ באתר, פחות הנחת ספק">אתר</span>' : ''}`}</td>
       <td class="ltr">${r.delivery ? '—' : r.markup + '%'}</td><td class="ltr">${ils(r.unit)}</td><td class="ltr">${ils(r.costTotal)}</td><td class="ltr">${ils(r.total)}</td><td class="ltr">${r.total != null && r.costTotal != null ? ils(r.total - r.costTotal) : '—'}</td></tr>`).join('')}
     </tbody><tfoot>
       <tr><td></td><td colspan="5"><b>סה״כ</b>${pr.vatExempt ? ' <span class="muted">(עמותה, ללא תוספת מע״מ ללקוח)</span>' : ' <span class="muted">(ללא מע״מ)</span>'}</td><td class="ltr"><b>${ils(pr.cost)}</b></td><td class="ltr"><b>${ils(pr.subtotal)}</b></td><td class="ltr"><b>${ils(pr.profit)}</b></td></tr>
@@ -388,6 +388,7 @@ function paintPricing() {
     ${pr.missing ? `<p class="hint" style="color:#b45309">⚠️ ל-${pr.missing} פריטים אין עדיין מחיר. הזינו עלות, או השלימו אותה במסך ההצעה.</p>` : ''}
     <div class="row"><button class="btn" id="toQuote">💰 צור הצעת מחיר במערכת</button><span class="hint">נפתח מסך "הצעת מחיר חדשה" עם כל פריטי החדר. שם בוחרים ליד ושולחים כרגיל.</span></div>`;
   $('tls').onchange = () => { P.tools = $('tls').checked; save(); paintPricing(); };
+  if ($('sftCost')) $('sftCost').onchange = () => { P.softCornerCost = $('sftCost').value === '' ? null : +$('sftCost').value; save(); paintPricing(); };
   if ($('tlsCost')) $('tlsCost').onchange = () => { P.toolsCost = $('tlsCost').value === '' ? null : +$('tlsCost').value; save(); paintPricing(); };
   $('dlv').onchange = () => { P.delivery = $('dlv').value; save(); paintPricing(); };
   if ($('dlvCost')) { $('dlvCost').onchange = () => { P.deliveryCost = $('dlvCost').value === '' ? null : +$('dlvCost').value; save(); paintPricing(); }; $('dlvName').onchange = () => { P.deliveryName = $('dlvName').value; save(); paintPricing(); }; }
