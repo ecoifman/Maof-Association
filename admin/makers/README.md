@@ -34,7 +34,7 @@
 3. ב-Project Settings ← Script Properties:
    - `ANTHROPIC_API_KEY`: מפתח מ-console.anthropic.com (להערכת מידות).
    - `HF_KEY_ID`, `HF_KEY_SECRET`: מפתח מ-cloud.higgsfield.ai.
-   - `HF_EDIT_MODEL`: נתיב מודל עריכת תמונה עם תמונות ייחוס, מתוך cloud.higgsfield.ai/explore.
+   - `HF_EDIT_MODEL` (לא חובה): ברירת המחדל היא `alibaba/qwen-image-3/edit`, מודל עריכה עם עד 3 תמונות ייחוס.
    - אופציונלי: `HF_IMAGES_FIELD` (ברירת מחדל `image_urls`), `MK_CLAUDE_MODEL` (ברירת מחדל `claude-sonnet-5-5`).
 4. Deploy ← Manage deployments ← גרסה חדשה לאותו Web App.
 5. אם המודול לא מופיע למשתמש שאינו מנהל: להוסיף את המפתח `makers` לרשימת המודולים בשרת.

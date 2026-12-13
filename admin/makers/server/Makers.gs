@@ -12,8 +12,8 @@
  *   MK_CLAUDE_MODEL     ברירת מחדל: claude-sonnet-5-5
  *   HF_KEY_ID           מזהה מפתח Higgsfield Cloud (cloud.higgsfield.ai ← API keys)
  *   HF_KEY_SECRET       הסוד של המפתח
- *   HF_EDIT_MODEL       נתיב מודל עריכת תמונה ב-Higgsfield, כפי שמופיע ב-cloud.higgsfield.ai/explore
- *   HF_IMAGES_FIELD     שם השדה לתמונות ייחוס במודל שנבחר. ברירת מחדל: image_urls
+ *   HF_EDIT_MODEL       לא חובה. ברירת מחדל: alibaba/qwen-image-3/edit (עריכת תמונה עם עד 3 תמונות ייחוס, docs.higgsfield.ai)
+ *   HF_IMAGES_FIELD     לא חובה. ברירת מחדל: image_urls
  *   HF_BASE             ברירת מחדל: https://api.higgsfield.ai
  */
 
@@ -34,7 +34,7 @@ function makersRoute(body, user) {
 function mkProp_(k, d) { var v = PropertiesService.getScriptProperties().getProperty(k); return v == null || v === '' ? d : v; }
 
 function mkConfig_() {
-  return { ok: true, claude: !!mkProp_('ANTHROPIC_API_KEY'), higgsfield: !!(mkProp_('HF_KEY_ID') && mkProp_('HF_KEY_SECRET')), model: mkProp_('HF_EDIT_MODEL', '') };
+  return { ok: true, claude: !!mkProp_('ANTHROPIC_API_KEY'), higgsfield: !!(mkProp_('HF_KEY_ID') && mkProp_('HF_KEY_SECRET')), model: mkProp_('HF_EDIT_MODEL', 'alibaba/qwen-image-3/edit') };
 }
 
 /* ---------- הערכת מידות מתמונות (Claude Vision) ---------- */
@@ -104,23 +104,30 @@ function mkHfUpload_(dataUrl) {
   });
   if (r.getResponseCode() >= 300) throw new Error('Higgsfield upload-url ' + r.getResponseCode() + ': ' + r.getContentText().slice(0, 200));
   var u = JSON.parse(r.getContentText());
-  var put = u.upload_url || u.uploadUrl || u.url, pub = u.public_url || u.publicUrl || u.file_url || u.download_url;
+  var put = u.upload_url, pub = u.public_url;
   if (!put || !pub) throw new Error('תשובת העלאה לא מוכרת: ' + r.getContentText().slice(0, 200));
-  var blob = Utilities.newBlob(Utilities.base64Decode(m[2]), m[1]);
-  var pr = UrlFetchApp.fetch(put, { method: 'put', contentType: m[1], payload: blob.getBytes(), muteHttpExceptions: true });
+  // לפי docs.higgsfield.ai/docs/concepts/file-uploads: שולחים את כל upload_headers, בלי פרטי ההתחברות של Higgsfield
+  var hdr = u.upload_headers || { 'Content-Type': m[1] }, ct = hdr['Content-Type'] || m[1], extra = {};
+  Object.keys(hdr).forEach(function (k) { if (k.toLowerCase() !== 'content-type') extra[k] = hdr[k]; });
+  var bytes = Utilities.base64Decode(m[2]);
+  var pr = UrlFetchApp.fetch(put, { method: 'put', contentType: ct, headers: extra, payload: bytes, muteHttpExceptions: true });
   if (pr.getResponseCode() >= 300) throw new Error('העלאה ל-Higgsfield נכשלה ' + pr.getResponseCode());
   return pub;
 }
 
 function mkRender_(body) {
-  var model = mkProp_('HF_EDIT_MODEL');
-  if (!model) return { ok: false, error: 'config', message: 'חסר HF_EDIT_MODEL ב-Script Properties' };
+  var model = mkProp_('HF_EDIT_MODEL', 'alibaba/qwen-image-3/edit');
   if (!body.scene) return { ok: false, error: 'input', message: 'חסרה תמונת סצנה' };
   // סדר הייחוסים: קודם הסצנה (גיאומטריה מחייבת), אחר כך התמונה המקורית (חומרים, אור, הקשר)
   var urls = [mkHfUpload_(body.scene)];
   if (body.photo) urls.push(mkHfUpload_(body.photo));
   var prompt = String(body.prompt || '') + '\nReference image 1 = exact geometry and camera (must be preserved). Reference image 2 = the real room photo (match walls, floor, windows and light).';
   var payload = { prompt: prompt, aspect_ratio: body.aspect || '4:3' };
+  if (/qwen-image/.test(model)) {
+    // בלי "שיפור פרומפט" אוטומטי, כדי שהמודל לא ישכתב את הוראות הגיאומטריה
+    payload.resolution = '2k'; payload.prompt_extend = false; payload.enable_thinking = false;
+    payload.negative_prompt = 'moved furniture, extra furniture, missing furniture, resized furniture, distorted proportions, changed camera angle, plants, flowers';
+  }
   payload[mkProp_('HF_IMAGES_FIELD', 'image_urls')] = urls;
   var r = UrlFetchApp.fetch(mkHfBase_() + '/' + model.replace(/^\//, ''), {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: mkHfHeaders_(), payload: JSON.stringify(payload)
