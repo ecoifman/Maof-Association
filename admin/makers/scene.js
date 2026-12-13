@@ -27,6 +27,11 @@ function getLogoTex() {
   if (!logoTex) { logoTex = new THREE.TextureLoader().load('assets/maof-logo.png'); logoTex.colorSpace = THREE.SRGBColorSpace; }
   return logoTex;
 }
+const cncCache = {};
+function cncTex(src) {
+  if (!cncCache[src]) { cncCache[src] = new THREE.TextureLoader().load(src); cncCache[src].colorSpace = THREE.SRGBColorSpace; }
+  return cncCache[src];
+}
 function textTex(text, w, h, color, bg) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const x = c.getContext('2d');
@@ -49,15 +54,27 @@ function pegTex(w, h) {
   for (let i = 0; i < 9; i++) { const cx = w * (0.1 + i * 0.1); tool(cx, h * 0.82, 0.025, 0.16, i % 3 === 0 ? '#78350f' : i % 3 === 1 ? '#facc15' : '#6b7280'); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-function floorTex(tile, L, W) {
+function engraveTex(w, h) {
+  // חריטה על דלת: גלגל שיניים ומסגרת דקה
+  const px = 300, c = document.createElement('canvas'); c.width = Math.round(px * w); c.height = Math.round(px * h);
+  const x = c.getContext('2d'), W = c.width, H = c.height;
+  x.fillStyle = '#ecd8b6'; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#a9875a'; x.lineWidth = 3; x.strokeRect(W * 0.1, H * 0.06, W * 0.8, H * 0.88);
+  const cx = W / 2, cy = H * 0.3, r = Math.min(W, H) * 0.18;
+  x.beginPath();
+  for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, rr = i % 2 ? r : r * 1.22; x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+  x.closePath(); x.stroke(); x.beginPath(); x.arc(cx, cy, r * 0.45, 0, Math.PI * 2); x.stroke();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function floorTex(tile, L, W, base) {
   const px = 64, c = document.createElement('canvas'); c.width = px; c.height = px;
-  const x = c.getContext('2d'); x.fillStyle = '#d9d6cf'; x.fillRect(0, 0, px, px); x.strokeStyle = '#b9b4aa'; x.lineWidth = 2; x.strokeRect(0, 0, px, px);
+  const x = c.getContext('2d'); x.fillStyle = base || '#d9d6cf'; x.fillRect(0, 0, px, px); x.strokeStyle = 'rgba(0,0,0,0.12)'; x.lineWidth = 2; x.strokeRect(0, 0, px, px);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(L / tile, W / tile); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
 /* --- רהיטים, בקואורדינטות מקומיות: w לאורך X, d לאורך Z, חזית לכיוון +Z --- */
 function buildItem(it) {
-  const c = C[it.code], g = new THREE.Group(), w = it.w || c.w, d = it.d || c.d, h = c.h;
+  const c = C[it.code], g = new THREE.Group(), w = it.w || c.w, d = it.d || c.d, h = it.h || c.h;
   if (c.type === 'bench') {
     g.add(box(w, 0.018, d, BIRCH, 0, h - 0.018, 0));
     g.add(box(w, 0.12, 0.018, BIRCH, 0, h - 0.138, d / 2 - 0.009)); g.add(box(w, 0.12, 0.018, BIRCH, 0, h - 0.138, -d / 2 + 0.009));
@@ -94,15 +111,86 @@ function buildItem(it) {
     const z0 = it.z != null ? it.z : E.RULES.panelBottom;
     const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.018), [mat(BIRCH), mat(BIRCH), mat(BIRCH), mat(BIRCH), new THREE.MeshStandardMaterial({ map: pegTex(w, h), roughness: 0.8 }), mat(BIRCH)]);
     p.position.set(0, z0 + h / 2, 0); p.castShadow = true; g.add(p);
-    // לוגו + "מרחב המייקרים" מעל הלוח
+    if (it.id !== 'panel' || it.hasT01) return g; // לוגו + "מרחב המייקרים" רק מעל הלוח הראשי, ורק אם אין כותרת CNC
     const lg = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.22), new THREE.MeshBasicMaterial({ map: getLogoTex(), transparent: true }));
     lg.position.set(0.55, z0 + h + 0.2, 0.0); g.add(lg);
     const tx = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.2), new THREE.MeshBasicMaterial({ map: textTex('מרחב המייקרים', 1100, 200, '#0f3d3a'), transparent: true }));
     tx.position.set(-0.45, z0 + h + 0.2, 0.0); g.add(tx);
+  } else if (c.type === 'cabinet') {
+    // ארון בירץ' סגור: גוף, שתי דלתות עם חריטה, ידיות
+    const t = 0.018;
+    g.add(box(w, h - 0.06, d - 0.02, BIRCH, 0, 0.06, -0.01));
+    g.add(box(w - 0.04, 0.06, d - 0.06, 0xcfb58c, 0, 0, -0.02));
+    const tex = engraveTex(w / 2 - 0.01, h - 0.08);
+    [-1, 1].forEach(s => {
+      const door = new THREE.Mesh(new THREE.BoxGeometry(w / 2 - 0.01, h - 0.08, t), [mat(BIRCH), mat(BIRCH), mat(BIRCH), mat(BIRCH), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75 }), mat(BIRCH)]);
+      door.position.set(s * (w / 4), 0.06 + (h - 0.08) / 2, d / 2 - t / 2); door.castShadow = true; g.add(door);
+      g.add(box(0.02, Math.min(0.25, h * 0.2), 0.02, 0x6b4f2a, s * 0.04, 0.06 + (h - 0.08) * 0.5 - 0.1, d / 2 + 0.01));
+    });
+  } else if (c.type === 'printer') {
+    // בסיס: ארון בירץ' סגור עם שתי דלתות חרוטות
+    const dh = c.deskH || 0.75, t = 0.018;
+    g.add(box(w, dh - 0.06, d - 0.02, BIRCH, 0, 0.06, -0.01));
+    g.add(box(w - 0.04, 0.06, d - 0.06, 0xcfb58c, 0, 0, -0.02));
+    const tex = engraveTex(w / 2 - 0.01, dh - 0.08);
+    [-1, 1].forEach(s => {
+      const door = new THREE.Mesh(new THREE.BoxGeometry(w / 2 - 0.01, dh - 0.08, t), [mat(BIRCH), mat(BIRCH), mat(BIRCH), mat(BIRCH), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.75 }), mat(BIRCH)]);
+      door.position.set(s * (w / 4), 0.06 + (dh - 0.08) / 2, d / 2 - t / 2); door.castShadow = true; g.add(door);
+      g.add(box(0.02, 0.12, 0.02, 0x6b4f2a, s * 0.04, dh - 0.25, d / 2 + 0.01));
+    });
+    // Bambu Lab P2S: 392×406×478, דלת זכוכית כהה, מסך; AMS 2 Pro מעליה 368×283×224
+    const pw = 0.392, pd = 0.406, ph = 0.478, z = -(d - pd) / 2 + 0.02 - 0.05; // נסוג אחורה, משאיר מקום לדלת
+    g.add(box(pw, ph, pd, 0x2b2f36, 0, dh, z));
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(pw - 0.06, ph - 0.12), new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.85 }));
+    glass.position.set(0, dh + ph / 2 + 0.02, z + pd / 2 + 0.002); g.add(glass);
+    g.add(box(0.09, 0.05, 0.01, 0x60a5fa, pw / 2 - 0.08, dh + 0.03, z + pd / 2 + 0.004));
+    g.add(box(0.368, 0.224, 0.283, 0x3b4048, 0, dh + ph, z));
+    g.add(box(0.34, 0.012, 0.25, 0x9ca3af, 0, dh + ph + 0.224, z));
   } else if (c.type === 'cart') {
     g.add(box(w, h - 0.1, d, 0xb91c1c, 0, 0.1, 0));
     for (let i = 0; i < 6; i++) g.add(box(w * 0.55, 0.01, 0.005, 0x9ca3af, -w * 0.18, 0.2 + i * 0.11, d / 2 + 0.003));
     wheels(g, [[-w / 2 + 0.05, -d / 2 + 0.05], [w / 2 - 0.05, -d / 2 + 0.05], [-w / 2 + 0.05, d / 2 - 0.05], [w / 2 - 0.05, d / 2 - 0.05]]);
+  } else if (c.type === 'shadow') {
+    // לוח צל: מסגרת עץ עומדת עם מסך לבן שקוף-למחצה, רגליים לעומק
+    const t = 0.04;
+    [-1, 1].forEach(s => { g.add(box(t, h, t, BIRCH, s * (w / 2 - t / 2), 0, 0)); g.add(box(t, 0.03, d, BIRCH, s * (w / 2 - t / 2), 0, 0)); });
+    g.add(box(w, t, t, BIRCH, 0, h - t, 0)); g.add(box(w, 0.12, 0.018, BIRCH, 0, 0.35, 0));
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * t, h - 0.47 - t), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff7e6, emissiveIntensity: 0.25, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+    scr.position.set(0, 0.47 + (h - 0.47 - t) / 2, 0); g.add(scr);
+  } else if (c.type === 'cubby') {
+    // ארונית מודולרית צרה: 8 מגשים נשלפים
+    const t = 0.018, n = 8, rh = (h - 2 * t) / n;
+    g.add(box(t, h, d, BIRCH, -w / 2 + t / 2, 0, 0)); g.add(box(t, h, d, BIRCH, w / 2 - t / 2, 0, 0));
+    g.add(box(w, t, d, BIRCH, 0, 0, 0)); g.add(box(w, t, d, BIRCH, 0, h - t, 0)); g.add(box(w, h, 0.006, 0xd8c39d, 0, 0, -d / 2 + 0.003));
+    for (let j = 0; j < n; j++) g.add(box(w - 2 * t - 0.01, rh * 0.55, d - 0.04, 0xf3e6cf, 0, t + j * rh + 0.01, 0.01));
+  } else if (c.type === 'locker') {
+    // כוורת לוקרים סגורה 3×3
+    const t = 0.018, cw = (w - t) / 3, rh = (h - t) / 3;
+    g.add(box(w, h, d - t, BIRCH, 0, 0, -t / 2));
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+      g.add(box(cw - 0.012, rh - 0.012, t, 0xf1e2c6, -w / 2 + t / 2 + cw * (i + 0.5), t / 2 + rh * j + 0.006, d / 2 - t / 2));
+      g.add(cyl(0.012, 0.015, 0x6b4f2a, -w / 2 + t / 2 + cw * (i + 0.5) + cw * 0.3, t / 2 + rh * (j + 0.5), d / 2 + 0.004, 10));
+    }
+  } else if (c.type === 'lighttable' || c.type === 'legotable') {
+    const top = c.type === 'lighttable'
+      ? new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfffbea, emissiveIntensity: 0.9 })
+      : mat(0x22a050);
+    g.add(box(w, 0.09, d, BIRCH, 0, h - 0.09, 0));
+    const tp = new THREE.Mesh(new THREE.BoxGeometry(w - 0.08, 0.006, d - 0.08), top); tp.position.set(0, h + 0.003, 0); g.add(tp);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(p => g.add(box(0.05, h - 0.09 - (c.type === 'legotable' ? 0.05 : 0), 0.05, BIRCH, p[0] * (w / 2 - 0.04), c.type === 'legotable' ? 0.05 : 0, p[1] * (d / 2 - 0.04))));
+    if (c.type === 'legotable') wheels(g, [[-w / 2 + 0.04, -d / 2 + 0.04], [w / 2 - 0.04, -d / 2 + 0.04], [-w / 2 + 0.04, d / 2 - 0.04], [w / 2 - 0.04, d / 2 - 0.04]]);
+  } else if (c.type === 'magnet') {
+    const z0 = it.z != null ? it.z : c.z, sw = 0.23, gap = w - 2 * sw;
+    [-1, 1].forEach(s => g.add(box(sw, h, 0.004, 0xd9a89a, s * (sw / 2 + gap / 2), z0, d / 2 - 0.002)));
+  } else if (c.type === 'sign') {
+    const z0 = it.z != null ? it.z : c.z;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: textTex('READING CORNER', 900, 120, '#8a5a2b'), transparent: true }));
+    m.position.set(0, z0 + h / 2, d / 2 + 0.002); g.add(m);
+  } else if (c.type === 'cnc') {
+    // שילוט/קישוט CNC: תמונת התצוגה של הקובץ כטקסטורה שקופה על הקיר, בגודל האמיתי
+    const z0 = it.z != null ? it.z : (c.zc != null ? c.zc - h / 2 : 1.5);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: cncTex(c.img), transparent: true, alphaTest: 0.05, roughness: 0.8 }));
+    m.position.set(0, z0 + h / 2, d / 2 + 0.004); m.castShadow = true; g.add(m);
   } else if (c.type === 'rug') {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(0xe9c98f)); m.rotation.x = -Math.PI / 2; m.position.y = 0.006; m.receiveShadow = true; g.add(m);
   } else if (c.type === 'pouf') {
@@ -146,18 +234,19 @@ export function createScene(host) {
   (function loop() { if (!alive) return; requestAnimationFrame(loop); if (mode === 'orbit') controls.update(); renderer.render(scene, camera); })();
   function dispose() { alive = false; controls.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); }
 
-  function update(room, items, centralWall) {
+  function update(room, items, centralWall, look) {
+    const lk = E.lookOf(look), col = k => new THREE.Color((E.PALETTE[lk[k]] || [lk[k]])[0]).getHex();
     room0 = room;
     scene.remove(roomGroup); roomGroup = new THREE.Group(); scene.add(roomGroup);
     const L = room.L, W = room.W, H = room.H || 2.8;
     // רצפה ותקרה
-    const fm = new THREE.MeshStandardMaterial({ map: floorTex(room.tile || 0.6, L, W), roughness: 0.9 });
+    const fm = new THREE.MeshStandardMaterial({ map: floorTex(lk.floor === 'tile' ? (room.tile || 0.6) : 0.3, L, W, (E.FLOORS[lk.floor] || E.FLOORS.tile)[0]), roughness: 0.9 });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(L, W), fm); floor.rotation.x = -Math.PI / 2; floor.position.set(L / 2, 0, -W / 2); floor.receiveShadow = true; roomGroup.add(floor);
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(L, W), mat(0xffffff, { emissive: 0xe8e8e8, emissiveIntensity: 0.6 })); ceil.rotation.x = Math.PI / 2; ceil.position.set(L / 2, H, -W / 2); roomGroup.add(ceil);
     // קירות (פונים פנימה, כך שבמבט מבחוץ הם שקופים)
     E.WALLS.forEach(wl => {
       const f = wallFrame(room, wl), len = E.wallLen(room, wl);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(len, H), mat(wl === centralWall ? TEAL : WALL));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(len, H), mat(wl === centralWall ? col('central') : wl === lk.accentWall ? col('accent') : col('wall')));
       const mid = P(f.o[0] + f.dir[0] * len / 2, f.o[1] + f.dir[1] * len / 2, H / 2);
       m.position.copy(mid); m.lookAt(mid.clone().add(new THREE.Vector3(f.n[0], 0, -f.n[1]))); m.receiveShadow = true; roomGroup.add(m);
       (room.openings || []).filter(o => o.wall === wl).forEach(o => {
@@ -175,7 +264,7 @@ export function createScene(host) {
     // רהיטים
     items.forEach(it => {
       if (!C[it.code]) return;
-      const g = buildItem(it); g.position.copy(P(it.x, it.y, 0)); g.rotation.y = Math.PI - (it.rot || 0) * Math.PI / 180; roomGroup.add(g);
+      const g = buildItem(it.id === 'panel' && items.some(o => o.code === 'T01') ? Object.assign({}, it, { hasT01: true }) : it); g.position.copy(P(it.x, it.y, 0)); g.rotation.y = Math.PI - (it.rot || 0) * Math.PI / 180; roomGroup.add(g);
     });
     sun.position.set(L * 0.8, H + 3, -W * 0.2); sun.target.position.set(L / 2, 0, -W / 2);
     if (mode === 'orbit' && !controls._init) { controls._init = true; camera.position.set(L / 2, Math.max(L, W) * 1.4, -W / 2 + Math.max(L, W) * 0.9); controls.target.set(L / 2, 0.6, -W / 2); }
