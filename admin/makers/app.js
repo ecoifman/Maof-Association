@@ -4,6 +4,7 @@ import { drawPlan, planSvg } from './plan.js';
 import { createScene, thumbnail } from './scene.js';
 
 const E = window.MakerEngine, C = E.CATALOG;
+const LS = window.MakerLayout; // ציון אדריכלי ואופטימיזציה (layout-score.js)
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const r2 = v => Math.round(v * 100) / 100;
@@ -65,7 +66,7 @@ function newProject(sample) {
   relayout(p); return p;
 }
 function relayout(p) {
-  const res = E.autoLayout(p.room, p.prefs);
+  const res = LS ? LS.bestLayout(p.room, p.prefs) : E.autoLayout(p.room, p.prefs);
   p.items = res.items; p.centralWall = res.centralWall; p.layoutNotes = res.notes;
 }
 
@@ -242,6 +243,9 @@ function viewPlan() {
         </details>
       </div>
       <div class="card"><h2>בדיקת חוקים</h2><ul class="issues" id="issues"></ul></div>
+      ${LS ? `<div class="card"><h2>📐 ציון אדריכלי</h2><div id="archScore"></div>
+        <div class="row" style="margin-top:8px"><button class="btn ghost sm" id="archOpt">✨ שיפור הסידור</button></div>
+        <p class="hint">בודק מעברים מהדלת לכל אזור, יציאה מכל כיסא, קו ראייה לקיר המרכזי, שטח פתוח, הפרדה בין אזור רועש לשקט, איזון ואור יום. "שיפור הסידור" מזיז רק שולחנות עם הכיסאות שלהם ואת הפינה הרכה, בלי להוסיף שגיאות.</p></div>` : ''}
       <div class="card"><h3>פריט נבחר</h3><div id="selBox" class="hint">לחצו על פריט בתוכנית. גוררים כדי להזיז (קפיצות של 5 ס״מ); שולחן זז עם הכיסאות שלו.</div>
         <div class="row" style="margin-top:10px"><select id="addSel" style="flex:1">${Object.keys(C).map(k => `<option value="${k}">${k} · ${C[k].name}</option>`).join('')}</select><button class="btn ghost sm" id="addIt">+ הוספה</button></div>
       </div>
@@ -251,6 +255,13 @@ function viewPlan() {
   ['pSeat', 'pBR', 'pBP', 'pCS', 'pT', 'pCR', 'pBC', 'pRC', 'pCC', 'pSC', 'pCart', 'pPF'].filter(id => $(id)).forEach(id => $(id).onchange = () => { P.prefs = prefs(); relayout(P); save(); viewPlan(); });
   $('auto').onclick = () => { P.prefs = Object.assign(prefs(), { extras: [] }); relayout(P); save(); viewPlan(); };
   $('re').onclick = () => { P.prefs = Object.assign(prefs(), collectExtras()); relayout(P); save(); viewPlan(); toast('הסידור עודכן עם כל הפריטים'); };
+  if ($('archOpt')) $('archOpt').onclick = () => {
+    const opts = { seatsWanted: LS.seatsWanted(P.room, P.prefs), iters: 300, seed: Date.now() % 100000 };
+    const r = LS.optimize(P.room, P.items, opts);
+    if (r.after <= r.before) { toast('לא נמצא סידור טוב יותר מהנוכחי (' + r.before + '/100)'); return; }
+    P.history = (P.history || []).slice(-9); P.history.push(snapshot());
+    P.items = r.items; P.prompt = null; save(); viewPlan(); toast('הציון עלה מ-' + r.before + ' ל-' + r.after + '. אפשר לבטל עם "ביטול השינוי האחרון"');
+  };
   const snapshot = () => JSON.parse(JSON.stringify({ items: P.items, prefs: P.prefs, look: P.look || null, material: P.material || 'birch', style: P.style || '', centralWall: P.centralWall, layoutNotes: P.layoutNotes }));
   const applyOps = (ops, summary) => {
     P.history = (P.history || []).slice(-9); P.history.push(snapshot());
@@ -322,7 +333,15 @@ function paint() {
   });
   $('issues').innerHTML = issues.length ? issues.map((i, k) => `<li class="${i.level}" data-i="${k}">${i.level === 'error' ? '⛔' : i.level === 'warn' ? '⚠️' : 'ℹ️'} ${esc(i.msg)}</li>`).join('') : '<li class="ok">✅ כל החוקים מתקיימים</li>';
   document.querySelectorAll('#issues [data-i]').forEach(li => li.onclick = () => { const i = issues[+li.dataset.i]; if (i.ids[0]) { P.sel = i.ids[0]; paint(); paintSel(); } });
+  if ($('archScore')) $('archScore').innerHTML = archScoreHtml();
   paintSel();
+}
+function archScoreHtml() {
+  const s = LS.score(P.room, P.items, { seatsWanted: LS.seatsWanted(P.room, P.prefs) });
+  const col = v => v >= 0.85 ? '#16a34a' : v >= 0.6 ? '#d97706' : '#dc2626';
+  return `<div style="font-size:28px;font-weight:700;color:${col(s.total / 100)}">${s.total}<span style="font-size:14px;color:var(--muted)">/100</span></div>
+    <div style="margin-top:6px">${s.metrics.map(m => `<div title="${esc(m.detail)}" style="margin:5px 0;font-size:12.5px"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(m.name)}</span><b>${Math.round(m.score * 100)}</b></div><div style="height:5px;background:#e5e7eb;border-radius:3px"><div style="height:5px;width:${Math.round(m.score * 100)}%;background:${col(m.score)};border-radius:3px"></div></div>${m.score < 0.85 ? `<div class="hint" style="font-size:11.5px">${esc(m.detail)}</div>` : ''}</div>`).join('')}</div>
+    ${s.tips.length ? '<ul class="issues" style="margin-top:6px">' + s.tips.map(t => `<li class="info">💡 ${esc(t)}</li>`).join('') + '</ul>' : ''}`;
 }
 function snapWall() {
   // פריט קיר שנגרר: נצמד לקיר הקרוב
@@ -673,6 +692,7 @@ function viewOut() {
         <tr><td>שטח</td><td>${r2(P.room.L * P.room.W)} מ״ר</td></tr>
         <tr><td>קיר מרכזי</td><td>${esc(E.WALL_NAMES[P.centralWall] || '')}</td></tr>
         <tr><td>מקור המידות</td><td>${P.estimate ? 'הערכת AI מתמונות (ביטחון ' + Math.round((P.estimate.confidence || 0) * 100) + '%), אושר ידנית' : 'הזנה ידנית'}</td></tr>
+        ${LS ? `<tr><td>ציון אדריכלי</td><td>${LS.score(P.room, P.items, { seatsWanted: LS.seatsWanted(P.room, P.prefs) }).total}/100</td></tr>` : ''}
         <tr><td>בדיקת חוקים</td><td>${issues.filter(i => i.level === 'error').length ? '⛔ ' + issues.filter(i => i.level === 'error').length + ' שגיאות' : '✅ תקין'}${issues.filter(i => i.level === 'warn').length ? ' · ⚠️ ' + issues.filter(i => i.level === 'warn').length + ' הערות' : ''}</td></tr>
       </tbody></table>
       ${issues.length ? '<ul class="issues" style="margin-top:8px">' + issues.map(i => `<li class="${i.level}">${esc(i.msg)}</li>`).join('') + '</ul>' : ''}

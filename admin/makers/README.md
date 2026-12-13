@@ -16,11 +16,13 @@
 | קובץ | תפקיד |
 |---|---|
 | `engine.js` | קטלוג, חוקים, סידור אוטומטי, בדיקות, רשימת כמויות, פרומפט |
+| `layout-score.js` | ציון אדריכלי (מעברים מהדלת, יציאה מכל כיסא, קו ראייה לקיר המרכזי, שטח פתוח, הפרדה רועש/שקט, איזון, חלונות, קיבולת) ואופטימיזציה שמזיזה שולחנות ופינה רכה בלי להוסיף שגיאות. כללים בהשראת Merrell et al., SIGGRAPH 2011, במימוש עצמאי |
 | `plan.js` | תוכנית קומה SVG עם מידות וגרירה |
 | `scene.js` | סצנת תלת-ממד ומצלמת תמונה |
 | `app.js` | ממשק, שמירה בדפדפן, קריאות לשרת |
 | `server/Makers.gs` | צד שרת ל-Apps Script: `mk_estimate`, `mk_render`, `mk_render_status`, `mk_config` |
 | `test/engine.test.js` | בדיקות למנוע: `node admin/makers/test/engine.test.js` |
+| `test/layout-score.test.js` | בדיקות לציון ולאופטימיזציה: `node admin/makers/test/layout-score.test.js` |
 
 ## הפעלת צד השרת (חד-פעמי)
 

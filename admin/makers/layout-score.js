@@ -1,0 +1,344 @@
+/* ציון אדריכלי ואופטימיזציה של סידור חדר המייקרים.
+ * מימוש עצמאי בהשראת כללי עיצוב הפנים ב-Merrell et al., SIGGRAPH 2011 (מרווחים, מעברים, קווי ראייה, איזון),
+ * עם מספרים מקובלים לתכנון מרחבי למידה: מעבר ראשי 0.9 מ׳, מעבר משני 0.6 מ׳.
+ * לא משנה את כללי מעוף: הוא מקבל את הסידור של engine.js, מודד אותו ומזיז רק קבוצות שלמות (שולחן + כיסאות, פינה רכה)
+ * כל עוד לא נוספת שגיאה בבדיקת החוקים.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine.js'));
+  else root.MakerLayout = factory(root.MakerEngine);
+})(typeof self !== 'undefined' ? self : this, function (E) {
+  'use strict';
+
+  var CFG = {
+    cell: 0.05,          // רזולוציית הרשת (מ')
+    primary: 0.9,        // רוחב מעבר ראשי מהדלת לכל אזור
+    secondary: 0.6,      // רוחב מעבר משני (מכל כיסא אל הדלת)
+    gather: 1.2,         // רדיוס שטח פתוח להתכנסות כל הקבוצה / הצגת פרויקטים (עיגול בקוטר 2.4 מ')
+    tall: 1.2,           // פריט מעל גובה זה חוסם קו ראייה
+    quietGap: 3.0,       // מרחק רצוי בין הפינה הרכה לשולחן הנגרים
+    weights: { circulation: 22, egress: 14, rules: 18, capacity: 15, sightline: 9, open: 9, zoning: 7, balance: 3, daylight: 6 }
+  };
+  var NAMES = {
+    circulation: 'מעבר ראשי (0.9 מ׳) מהדלת לכל אזור',
+    egress: 'יציאה מכל כיסא לדלת (0.6 מ׳)',
+    rules: 'כללי מעוף ובטיחות',
+    capacity: 'מקומות ישיבה שנכנסו מתוך המבוקש',
+    sightline: 'קו ראייה לקיר המרכזי',
+    open: 'שטח פתוח להתכנסות והצגה',
+    zoning: 'הפרדה בין אזור רועש לשקט',
+    balance: 'איזון חזותי',
+    daylight: 'חלונות ואור יום פנויים'
+  };
+
+  function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+  function cat(it) { return E.CATALOG[it.code] || {}; }
+  function fpBox(it) { return E.bbox(E.footprint(it)); }
+  function unitKey(it) { return it.group || it.id; }
+  function overlap1(a0, a1, b0, b1) { return Math.min(a1, b1) - Math.max(a0, b0); }
+
+  /* ---------- רשת תפוסה ומפת מרחק ---------- */
+  function buildGrid(room, items) {
+    var c = CFG.cell, nx = Math.max(1, Math.round(room.L / c)), ny = Math.max(1, Math.round(room.W / c));
+    var occ = new Uint8Array(nx * ny);
+    function mark(b) {
+      var i0 = Math.max(0, Math.floor(b.x0 / c)), i1 = Math.min(nx - 1, Math.ceil(b.x1 / c) - 1);
+      var j0 = Math.max(0, Math.floor(b.y0 / c)), j1 = Math.min(ny - 1, Math.ceil(b.y1 / c) - 1);
+      for (var j = j0; j <= j1; j++) for (var i = i0; i <= i1; i++) occ[j * nx + i] = 1;
+    }
+    function markCircle(f) {
+      var b = E.bbox(f);
+      var i0 = Math.max(0, Math.floor(b.x0 / c)), i1 = Math.min(nx - 1, Math.ceil(b.x1 / c) - 1);
+      var j0 = Math.max(0, Math.floor(b.y0 / c)), j1 = Math.min(ny - 1, Math.ceil(b.y1 / c) - 1);
+      for (var j = j0; j <= j1; j++) for (var i = i0; i <= i1; i++) if (Math.hypot((i + 0.5) * c - f.x, (j + 0.5) * c - f.y) <= f.r) occ[j * nx + i] = 1;
+    }
+    items.forEach(function (it) {
+      if (!E.onFloor(it.code) || it.code === 'C1') return; // שטיח = אפשר לדרוך
+      var f = E.footprint(it);
+      if (f.circle) markCircle(f); else mark(f);
+    });
+    (room.openings || []).forEach(function (o) { var r = E.obstacleRect(room, o); if (r) mark(r); });
+    // מפת מרחק (chamfer 3-4) מהמכשול או הקיר הקרוב, במטרים
+    var INF = 1e9, d = new Float64Array(nx * ny), a = c, b2 = c * Math.SQRT2;
+    for (var k = 0; k < nx * ny; k++) d[k] = occ[k] ? 0 : INF;
+    function wallDist(i, j) { return Math.min((i + 0.5) * c, (nx - i - 0.5) * c, (j + 0.5) * c, (ny - j - 0.5) * c); }
+    for (var j = 0; j < ny; j++) for (var i = 0; i < nx; i++) {
+      var p = j * nx + i; if (!d[p]) continue;
+      var v = Math.min(d[p], wallDist(i, j));
+      if (i > 0) v = Math.min(v, d[p - 1] + a);
+      if (j > 0) { v = Math.min(v, d[p - nx] + a); if (i > 0) v = Math.min(v, d[p - nx - 1] + b2); if (i < nx - 1) v = Math.min(v, d[p - nx + 1] + b2); }
+      d[p] = v;
+    }
+    for (j = ny - 1; j >= 0; j--) for (i = nx - 1; i >= 0; i--) {
+      p = j * nx + i; if (!d[p]) continue;
+      v = d[p];
+      if (i < nx - 1) v = Math.min(v, d[p + 1] + a);
+      if (j < ny - 1) { v = Math.min(v, d[p + nx] + a); if (i < nx - 1) v = Math.min(v, d[p + nx + 1] + b2); if (i > 0) v = Math.min(v, d[p + nx - 1] + b2); }
+      d[p] = v;
+    }
+    return { nx: nx, ny: ny, c: c, occ: occ, dist: d };
+  }
+  function cellsIn(g, b) {
+    var out = [], c = g.c;
+    var i0 = Math.max(0, Math.floor(b.x0 / c)), i1 = Math.min(g.nx - 1, Math.ceil(b.x1 / c) - 1);
+    var j0 = Math.max(0, Math.floor(b.y0 / c)), j1 = Math.min(g.ny - 1, Math.ceil(b.y1 / c) - 1);
+    for (var j = j0; j <= j1; j++) for (var i = i0; i <= i1; i++) out.push(j * g.nx + i);
+    return out;
+  }
+  /* הצפה מהדלתות: אילו תאים נגישים לאדם ברוחב width (מרכז האדם במרחק width/2 לפחות מכל מכשול) */
+  function flood(g, sources, width) {
+    var half = width / 2 - g.c / 2, seen = new Uint8Array(g.nx * g.ny), q = [];
+    sources.forEach(function (p) { if (g.dist[p] >= half && !seen[p]) { seen[p] = 1; q.push(p); } });
+    for (var h = 0; h < q.length; h++) {
+      var p = q[h], i = p % g.nx, j = (p - i) / g.nx;
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (s) {
+        var ii = i + s[0], jj = j + s[1]; if (ii < 0 || jj < 0 || ii >= g.nx || jj >= g.ny) return;
+        var n = jj * g.nx + ii; if (seen[n] || g.dist[n] < half) return;
+        seen[n] = 1; q.push(n);
+      });
+    }
+    return seen;
+  }
+  function doorSources(room, g) {
+    var out = [];
+    (room.openings || []).filter(function (o) { return o.type === 'door'; }).forEach(function (o) {
+      // רצועה של 0.6 מ' מהדלת פנימה
+      var z = E.doorZone(room, o), b = { x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1 }, s = 0.6;
+      if (o.wall === 'S') b.y1 = s; else if (o.wall === 'N') b.y0 = room.W - s; else if (o.wall === 'W') b.x1 = s; else b.x0 = room.L - s;
+      out = out.concat(cellsIn(g, b));
+    });
+    return out;
+  }
+  /* רצועת גישה מול פריט קיר (בכיוון פנים החדר) */
+  function frontBand(room, it, depth) {
+    var b = fpBox(it);
+    if (it.wall === 'S') return { x0: b.x0, x1: b.x1, y0: b.y1, y1: b.y1 + depth };
+    if (it.wall === 'N') return { x0: b.x0, x1: b.x1, y0: b.y0 - depth, y1: b.y0 };
+    if (it.wall === 'W') return { x0: b.x1, x1: b.x1 + depth, y0: b.y0, y1: b.y1 };
+    return { x0: b.x0 - depth, x1: b.x0, y0: b.y0, y1: b.y1 };
+  }
+  function ring(b, m) { return { x0: b.x0 - m, y0: b.y0 - m, x1: b.x1 + m, y1: b.y1 + m }; }
+  function reached(g, seen, b) { return cellsIn(g, b).some(function (p) { return seen[p]; }); }
+
+  /* קטע חוצה מלבן? (Liang–Barsky) */
+  function segHitsBox(x0, y0, x1, y1, b) {
+    var t0 = 0, t1 = 1, dx = x1 - x0, dy = y1 - y0;
+    var P = [-dx, dx, -dy, dy], Q = [x0 - b.x0, b.x1 - x0, y0 - b.y0, b.y1 - y0];
+    for (var k = 0; k < 4; k++) {
+      if (P[k] === 0) { if (Q[k] < 0) return false; continue; }
+      var r = Q[k] / P[k];
+      if (P[k] < 0) { if (r > t1) return false; if (r > t0) t0 = r; } else { if (r < t0) return false; if (r < t1) t1 = r; }
+    }
+    return t1 - t0 > 0.02;
+  }
+
+  /* ---------- הציון ---------- */
+  /* opts.seatsWanted: כמה כיסאות ישיבה (סביב שולחנות/בשורות) ביקשו. בלי זה המדד לא נספר */
+  function score(room, items, opts) {
+    opts = opts || {};
+    var g = buildGrid(room, items), M = {}, tips = [];
+    function put(k, s, detail) { M[k] = { key: k, name: NAMES[k], score: s == null ? null : clamp01(s), weight: CFG.weights[k], detail: detail || '' }; }
+    var floor = items.filter(function (it) { return E.onFloor(it.code); });
+    var src = doorSources(room, g);
+    var seenP = flood(g, src, CFG.primary), seenS = flood(g, src, CFG.secondary);
+
+    // 1. מעבר ראשי לכל אזור
+    var zones = [];
+    var bench = items.filter(function (i) { return i.id === 'bench'; })[0];
+    if (bench) zones.push({ name: 'שולחן הנגרים', b: frontBand(room, bench, 0.9) });
+    items.filter(function (i) { return i.wall && E.onFloor(i.code) && i.id !== 'bench' && E.isWallItem(i.code); })
+      .forEach(function (i) { zones.push({ name: cat(i).name, b: frontBand(room, i, 0.7) }); });
+    var groups = {};
+    floor.forEach(function (it) { var k = unitKey(it); if (!/^(rt|st|rb)/.test(k)) return; var b = fpBox(it); groups[k] = groups[k] ? { x0: Math.min(groups[k].x0, b.x0), y0: Math.min(groups[k].y0, b.y0), x1: Math.max(groups[k].x1, b.x1), y1: Math.max(groups[k].y1, b.y1) } : b; });
+    Object.keys(groups).forEach(function (k) { zones.push({ name: /^rb/.test(k) ? 'שורת שולחנות ' + (+k.slice(2) + 1) : 'שולחן ' + (+k.slice(2) + 1), b: ring(groups[k], 0.5) }); });
+    var rug = items.filter(function (i) { return i.id === 'rug'; })[0];
+    if (rug) zones.push({ name: 'הפינה הרכה', b: fpBox(rug) });
+    if (!src.length) put('circulation', null, 'לא הוגדרה דלת');
+    else if (!zones.length) put('circulation', 1);
+    else {
+      var miss = [], half = [], sum = 0;
+      zones.forEach(function (z) {
+        if (reached(g, seenP, z.b)) sum += 1;
+        else if (reached(g, seenS, z.b)) { sum += 0.5; half.push(z.name); }
+        else miss.push(z.name);
+      });
+      put('circulation', sum / zones.length, miss.length ? 'אין גישה ל' + miss.join(', ') : half.length ? 'מעבר צר (פחות מ-0.9 מ׳) אל ' + half.join(', ') : 'כל האזורים נגישים במעבר ראשי');
+      if (miss.length) tips.push('לפנות מעבר אל ' + miss.join(', '));
+      else if (half.length) tips.push('להרחיב ל-0.9 מ׳ את המעבר אל ' + half.join(', '));
+    }
+
+    // 2. יציאה מכל כיסא
+    var chairs = floor.filter(function (i) { return cat(i).type === 'chair'; });
+    if (!chairs.length || !src.length) put('egress', null);
+    else {
+      var stuck = chairs.filter(function (ch) { return !reached(g, seenS, ring(fpBox(ch), 0.35)); });
+      put('egress', 1 - stuck.length / chairs.length, stuck.length ? stuck.length + ' כיסאות בלי מעבר של 0.6 מ׳ אל הדלת' : 'מכל כיסא יש מעבר אל הדלת');
+      if (stuck.length) tips.push('לרווח סביב ' + stuck.length + ' כיסאות שנחסמו');
+    }
+
+    // 3. כללים (validate של המנוע)
+    var v = E.validate(room, items), errs = v.filter(function (x) { return x.level === 'error'; }).length, warns = v.filter(function (x) { return x.level === 'warn'; }).length;
+    // חוסר במעברים בין קבוצות (מ'), כדי שמעבר של 0 ייענש יותר ממעבר של 0.75
+    var gb = {}; floor.forEach(function (it) { var k = it.id === 'bench' ? 'bench' : unitKey(it); if (k !== 'bench' && !/^(rt|st|rb)\d+$/.test(k)) return; var b = fpBox(it); gb[k] = gb[k] ? { x0: Math.min(gb[k].x0, b.x0), y0: Math.min(gb[k].y0, b.y0), x1: Math.max(gb[k].x1, b.x1), y1: Math.max(gb[k].y1, b.y1) } : b; });
+    var gk = Object.keys(gb), deficit = 0;
+    for (var p1 = 0; p1 < gk.length; p1++) for (var q1 = p1 + 1; q1 < gk.length; q1++) {
+      var A = gb[gk[p1]], B = gb[gk[q1]], gp = Math.hypot(Math.max(0, A.x0 - B.x1, B.x0 - A.x1), Math.max(0, A.y0 - B.y1, B.y0 - A.y1));
+      var need = gk[p1] === 'bench' || gk[q1] === 'bench' ? E.RULES.aisle : E.RULES.tableGap;
+      if (gp < need) deficit += need - gp;
+    }
+    put('rules', 1 - 0.34 * errs - 0.08 * warns - 0.5 * deficit, errs || warns ? errs + ' שגיאות, ' + warns + ' הערות בבדיקת החוקים' : 'אין שגיאות והערות');
+
+    // 3א. קיבולת: כיסאות סביב שולחנות ישיבה / בשורות מול המבוקש
+    var seated = chairs.filter(function (ch) { return /^(rt|st|rb)\d+$/.test(ch.group || ''); }).length;
+    if (!opts.seatsWanted) put('capacity', null);
+    else {
+      put('capacity', seated / opts.seatsWanted, seated + ' מתוך ' + opts.seatsWanted + ' מקומות ישיבה נכנסו');
+      if (seated < opts.seatsWanted) tips.push('נכנסו רק ' + seated + ' מתוך ' + opts.seatsWanted + ' מקומות ישיבה: לשקול שולחן קטן יותר או סידור שורות');
+    }
+
+    // 4. קו ראייה מכל כיסא לקיר המרכזי (מרכז לוח התלייה)
+    var panel = items.filter(function (i) { return i.id === 'panel'; })[0] || items.filter(function (i) { return cat(i).type === 'panel'; })[0];
+    if (!panel || !chairs.length) put('sightline', null);
+    else {
+      var pb = fpBox(panel), px = (pb.x0 + pb.x1) / 2, py = (pb.y0 + pb.y1) / 2;
+      var tall = floor.filter(function (i) { return (i.h || cat(i).h || 0) >= CFG.tall; }).map(fpBox)
+        .concat((room.openings || []).filter(function (o) { return o.type === 'obstacle' && (o.sill || 0) < 1.0 && (o.sill || 0) + (o.height || 0) >= CFG.tall; }).map(function (o) { return E.obstacleRect(room, o); }).filter(Boolean));
+      var blind = 0, far = 0;
+      chairs.forEach(function (ch) {
+        var hit = tall.some(function (b) { return segHitsBox(ch.x, ch.y, px, py, b); });
+        var dd = Math.hypot(ch.x - px, ch.y - py);
+        if (hit) blind++; else if (dd > 7) far++;
+      });
+      put('sightline', 1 - (blind + 0.5 * far) / chairs.length, blind ? blind + ' כיסאות לא רואים את לוח התלייה' : far ? far + ' כיסאות רחוקים מ-7 מ׳ מהלוח' : 'כל הכיסאות רואים את הקיר המרכזי');
+      if (blind) tips.push('להזיז פריט גבוה שמסתיר את לוח התלייה מ-' + blind + ' כיסאות');
+    }
+
+    // 5. שטח פתוח: העיגול הגדול ביותר בלי רהיטים
+    var maxR = 0; for (var k2 = 0; k2 < g.dist.length; k2++) if (g.dist[k2] > maxR) maxR = g.dist[k2];
+    put('open', maxR / CFG.gather, 'שטח פתוח בקוטר ' + (2 * maxR).toFixed(1) + ' מ׳ (רצוי ' + (2 * CFG.gather).toFixed(1) + ')');
+    if (maxR < CFG.gather * 0.8) tips.push('לפנות שטח פתוח של כ-' + (2 * CFG.gather).toFixed(1) + ' מ׳ להתכנסות והצגת פרויקטים');
+
+    // 6. אזור שקט (פינה רכה) רחוק מאזור רועש (שולחן נגרים)
+    if (!rug || !bench) put('zoning', null);
+    else {
+      var rb = fpBox(rug), bb = fpBox(bench), gx = Math.max(0, rb.x0 - bb.x1, bb.x0 - rb.x1), gy = Math.max(0, rb.y0 - bb.y1, bb.y0 - rb.y1), gap = Math.hypot(gx, gy);
+      put('zoning', (gap - 1) / (CFG.quietGap - 1), 'הפינה הרכה במרחק ' + gap.toFixed(1) + ' מ׳ משולחן הנגרים (רצוי ' + CFG.quietGap + '+)');
+      if (gap < CFG.quietGap - 0.5) tips.push('להרחיק את הפינה הרכה משולחן הנגרים');
+    }
+
+    // 7. איזון חזותי: מרכז הכובד (שטח × גובה) קרוב למרכז החדר
+    var wsum = 0, mx = 0, my = 0;
+    floor.forEach(function (it) { if (it.code === 'C1') return; var b = fpBox(it), w = (b.x1 - b.x0) * (b.y1 - b.y0) * Math.max(0.3, it.h || cat(it).h || 0.5); wsum += w; mx += w * (b.x0 + b.x1) / 2; my += w * (b.y0 + b.y1) / 2; });
+    if (!wsum) put('balance', null);
+    else {
+      var off = Math.hypot(mx / wsum - room.L / 2, my / wsum - room.W / 2), hd = Math.hypot(room.L, room.W) / 2;
+      put('balance', 1 - off / (0.7 * hd), 'מרכז הכובד ' + off.toFixed(1) + ' מ׳ ממרכז החדר');
+    }
+
+    // 8. חלונות: פריטים שמסתירים חלון (גבוהים מהאדן, צמודים לקיר החלון)
+    var wins = (room.openings || []).filter(function (o) { return o.type === 'window'; });
+    if (!wins.length) put('daylight', null);
+    else {
+      var tot = 0, blocked = 0;
+      wins.forEach(function (o) {
+        tot += o.width;
+        floor.forEach(function (it) {
+          if ((it.h || cat(it).h || 0) <= (o.sill || 0) + 0.05) return;
+          var b = fpBox(it), near = o.wall === 'S' ? b.y0 < 0.6 : o.wall === 'N' ? b.y1 > room.W - 0.6 : o.wall === 'W' ? b.x0 < 0.6 : b.x1 > room.L - 0.6;
+          if (!near) return;
+          var ov = o.wall === 'S' || o.wall === 'N' ? overlap1(b.x0, b.x1, o.offset, o.offset + o.width) : overlap1(b.y0, b.y1, o.offset, o.offset + o.width);
+          if (ov > 0) blocked += ov;
+        });
+      });
+      put('daylight', 1 - blocked / tot, blocked > 0.05 ? (blocked).toFixed(1) + ' מ׳ מתוך ' + tot.toFixed(1) + ' מ׳ חלון מוסתרים' : 'החלונות פנויים');
+      if (blocked > 0.05) tips.push('להזיז פריט גבוה מהחלון');
+    }
+
+    var W = 0, S = 0;
+    Object.keys(M).forEach(function (k) { if (M[k].score != null) { W += M[k].weight; S += M[k].weight * M[k].score; } });
+    var metrics = Object.keys(CFG.weights).map(function (k) { return M[k]; }).filter(function (m) { return m && m.score != null; });
+    return { total: W ? Math.round(S / W * 100) : 0, metrics: metrics, tips: tips, errors: errs, grid: g };
+  }
+
+  /* ---------- אופטימיזציה: הזזת קבוצות שלמות (שולחן+כיסאות, פינה רכה) ---------- */
+  function rng(seed) { var a = seed >>> 0; return function () { a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function clone(items) { return items.map(function (i) { return Object.assign({}, i); }); }
+  function movableUnits(items) {
+    var u = {};
+    items.forEach(function (it) {
+      var k = it.id === 'rug' ? 'rug' : unitKey(it);
+      if (/^(rt|st|rb)\d+$/.test(k) || k === 'rug') (u[k] = u[k] || []).push(it.id);
+    });
+    return Object.keys(u).map(function (k) { return { key: k, ids: u[k] }; });
+  }
+  /* מרווח מינימלי של הקבוצה מהקירות: כיסא 0.3 מ' (להזזה אחורה), שאר הפריטים RULES.wallGapChairs */
+  function roomy(room, items, ids) {
+    return items.every(function (it) {
+      if (ids.indexOf(it.id) < 0 || !E.onFloor(it.code) || it.code === 'C1') return true;
+      var b = fpBox(it), m = cat(it).type === 'chair' ? 0.3 : it.group === 'rug' ? 0.05 : E.RULES.wallGapChairs;
+      return b.x0 >= m - 1e-6 && b.y0 >= m - 1e-6 && b.x1 <= room.L - m + 1e-6 && b.y1 <= room.W - m + 1e-6;
+    });
+  }
+  function errCount(room, items) { var v = E.validate(room, items); return { e: v.filter(function (x) { return x.level === 'error'; }).length, w: v.filter(function (x) { return x.level === 'warn'; }).length }; }
+
+  function optimize(room, items, opts) {
+    opts = Object.assign({ iters: 150, seed: 7, T0: 4, keep: [] }, opts || {});
+    var units = movableUnits(items).filter(function (u) { return opts.keep.indexOf(u.key) < 0; });
+    var cur = clone(items), curS = score(room, cur, opts).total, curE = errCount(room, cur);
+    var start = curS, best = { items: cur, s: curS }, rand = rng(opts.seed), moves = 0;
+    if (!units.length) return { items: cur, before: start, after: curS, moves: 0 };
+    for (var n = 0; n < opts.iters; n++) {
+      var T = opts.T0 * (1 - n / opts.iters) + 0.05;
+      var u = units[Math.floor(rand() * units.length)], step = 0.1 + rand() * 0.5 * (1 - n / opts.iters);
+      var ang = rand() * Math.PI * 2, dx = Math.round(Math.cos(ang) * step / 0.05) * 0.05, dy = Math.round(Math.sin(ang) * step / 0.05) * 0.05;
+      if (!dx && !dy) continue;
+      var cand = cur.map(function (i) { return u.ids.indexOf(i.id) >= 0 ? Object.assign({}, i, { x: Math.round((i.x + dx) * 100) / 100, y: Math.round((i.y + dy) * 100) / 100 }) : i; });
+      if (!roomy(room, cand, u.ids)) continue; // כיסא צריך מקום להזזה אחורה מהקיר
+      var e = errCount(room, cand); if (e.e > curE.e || (e.e === curE.e && e.w > curE.w)) continue; // לא מוסיפים שגיאות או הערות
+      var s = score(room, cand, opts).total;
+      if (s >= curS || rand() < Math.exp((s - curS) / T)) {
+        cur = cand; curS = s; curE = e;
+        if (s > best.s) { best = { items: cur, s: s }; moves++; }
+      }
+    }
+    return { items: best.items, before: start, after: best.s, moves: moves };
+  }
+
+  /* דירוג קירות מרכזיים: אותו חישוב כמו pickCentralWall במנוע, כדי לנסות גם את החלופה הקרובה */
+  function wallCandidates(room) {
+    if (room.centralWall) return [room.centralWall];
+    var best = E.pickCentralWall(room), out = [best];
+    E.WALLS.forEach(function (w) {
+      if (w === best) return;
+      var hasWin = (room.openings || []).some(function (o) { return o.wall === w && (o.type === 'window' || o.type === 'door'); });
+      var seg = E.freeSegments(room, w, 2.2).reduce(function (b, s) { return Math.max(b, s[1] - s[0]); }, 0);
+      if (!hasWin && seg >= 2.8) out.push(w); // רק קיר בלי חלון ובלי דלת, עם מקום ללוח + מלחציים
+    });
+    return out.slice(0, 3);
+  }
+
+  /* סידור אוטומטי + אופטימיזציה: מנסה את הקיר המרכזי המומלץ וחלופות סבירות, ומחזיר את הסידור עם הציון הגבוה */
+  function seatsWanted(room, prefs) {
+    var p = Object.assign({ roundTables: null, chairsPerRound: 6, seating: 'round', benchRows: 2, benchesPerRow: 1, chairsPerSide: 4 }, prefs || {});
+    if (p.seating === 'benchRows') return p.benchRows * p.benchesPerRow * p.chairsPerSide * 2 + (p.roundTables || 0) * p.chairsPerRound;
+    var area = room.L * room.W, n = p.roundTables != null ? p.roundTables : area < 25 ? 1 : area < 50 ? 2 : 3;
+    return n * p.chairsPerRound;
+  }
+  function bestLayout(room, prefs, opts) {
+    opts = Object.assign({ seatsWanted: seatsWanted(room, prefs) }, opts || {});
+    var cands = wallCandidates(room), results = [];
+    cands.forEach(function (w, wi) {
+      var r2 = Object.assign({}, room, { centralWall: w });
+      var base = E.autoLayout(r2, prefs), opt = optimize(r2, base.items, opts), sc = score(r2, opt.items, opts);
+      // הקיר שמנוע מעוף בחר מקבל עדיפות קטנה: חלופה צריכה להיות טובה ממנו בבירור
+      results.push({ wall: w, base: base, opt: opt, sc: sc, rank: sc.total - sc.errors * 30 + (wi === 0 ? 4 : 0) });
+    });
+    results.sort(function (a, b) { return b.rank - a.rank; });
+    var r = results[0], notes = r.base.notes.slice();
+    if (r.wall !== cands[0]) notes.push('ציון אדריכלי: נבחר ' + E.WALL_NAMES[r.wall] + ' כקיר מרכזי, כי הסידור סביבו קיבל ציון גבוה יותר (' + r.sc.total + ' לעומת ' + results.filter(function (x) { return x.wall === cands[0]; })[0].sc.total + ')');
+    notes.push('ציון אדריכלי ' + r.sc.total + '/100' + (r.opt.after > r.opt.before ? ' (לפני שיפור ' + r.opt.before + ')' : ''));
+    return { centralWall: r.wall, items: r.opt.items, notes: notes, score: r.sc, alternatives: results.map(function (x) { return { wall: x.wall, total: x.sc.total }; }) };
+  }
+
+  return { CFG: CFG, NAMES: NAMES, score: score, seatsWanted: seatsWanted, optimize: optimize, bestLayout: bestLayout, wallCandidates: wallCandidates, _flood: flood, _buildGrid: buildGrid };
+});
