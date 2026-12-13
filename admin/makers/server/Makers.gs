@@ -10,8 +10,8 @@
  * Script Properties:
  *   ANTHROPIC_API_KEY   מפתח Claude להערכת מידות מתמונות (חובה ל-mk_estimate)
  *   MK_CLAUDE_MODEL     ברירת מחדל: claude-sonnet-5-5
- *   HF_KEY_ID           מזהה מפתח Higgsfield Cloud (cloud.higgsfield.ai ← API keys)
- *   HF_KEY_SECRET       הסוד של המפתח
+ *   HF_API_KEY          מפתח Higgsfield אחד, כפי שהועתק מ-open.higgsfield.ai ← API keys (מדביקים כמו שהוא)
+ *   HF_KEY_ID + HF_KEY_SECRET  חלופה ישנה (מפתח בשני חלקים), נתמכת אם HF_API_KEY חסר
  *   HF_EDIT_MODEL       לא חובה. ברירת מחדל: alibaba/qwen-image-3/edit (עריכת תמונה עם עד 3 תמונות ייחוס, docs.higgsfield.ai)
  *   HF_IMAGES_FIELD     לא חובה. ברירת מחדל: image_urls
  *   HF_BASE             ברירת מחדל: https://api.higgsfield.ai
@@ -35,7 +35,7 @@ function makersRoute(body, user) {
 function mkProp_(k, d) { var v = PropertiesService.getScriptProperties().getProperty(k); return v == null || v === '' ? d : v; }
 
 function mkConfig_() {
-  return { ok: true, claude: !!mkProp_('ANTHROPIC_API_KEY'), higgsfield: !!(mkProp_('HF_KEY_ID') && mkProp_('HF_KEY_SECRET')), model: mkProp_('HF_EDIT_MODEL', 'alibaba/qwen-image-3/edit') };
+  return { ok: true, claude: !!mkProp_('ANTHROPIC_API_KEY'), higgsfield: !!mkHfKey_(), model: mkProp_('HF_EDIT_MODEL', 'alibaba/qwen-image-3/edit') };
 }
 
 /* ---------- הערכת מידות מתמונות (Claude Vision) ---------- */
@@ -123,10 +123,17 @@ function mkDesign_(body) {
 }
 
 /* ---------- הדמיה (Higgsfield) ---------- */
-function mkHfHeaders_() {
+/* open.higgsfield.ai נותן מפתח אחד; שולחים אותו כמו שהוא: "Authorization: Key <api-key>" */
+function mkHfKey_() {
+  var k = String(mkProp_('HF_API_KEY', '')).trim().replace(/^Key\s+/i, '');
+  if (k) return k;
   var id = mkProp_('HF_KEY_ID'), sec = mkProp_('HF_KEY_SECRET');
-  if (!id || !sec) throw new Error('חסרים HF_KEY_ID / HF_KEY_SECRET ב-Script Properties');
-  return { Authorization: 'Key ' + id + ':' + sec };
+  return id && sec ? id + ':' + sec : '';
+}
+function mkHfHeaders_() {
+  var k = mkHfKey_();
+  if (!k) throw new Error('חסר HF_API_KEY ב-Script Properties');
+  return { Authorization: 'Key ' + k };
 }
 function mkHfBase_() { return mkProp_('HF_BASE', 'https://api.higgsfield.ai').replace(/\/$/, ''); }
 
