@@ -77,3 +77,16 @@ console.log('OK9');
 assert.strictEqual(pd.rows.find(r => r.code === 'TLS').total, 6500, 'tools kit 5000 + 30%');
 assert.ok(!E.pricing(L.items, { tools: false }).rows.some(r => r.code === 'TLS'));
 console.log('OK10');
+// ספריית CNC
+const L6 = E.autoLayout(room, { extras: ['T01', 'L01', 'Z01', 'Z02', 'Z06', 'D01', 'D02', 'D03'], sizes: { D02: 'S' } });
+console.log('cnc notes', L6.notes.slice(1));
+L6.items.filter(i => E.CATALOG[i.code].type === 'cnc').forEach(i => console.log(i.code, i.wall, i.x, i.y, 'z', i.z, i.w, i.h, i.size));
+const t01 = L6.items.find(i => i.code === 'T01'), pnl = L6.items.find(i => i.id === 'panel');
+assert.ok(t01 && t01.wall === pnl.wall && Math.abs(t01.z - (E.RULES.panelBottom + 1.2 + 0.12)) < 0.01, 'T01 above panel');
+assert.strictEqual(L6.items.find(i => i.code === 'D02').h, Math.round(0.623 * 0.6 * 100) / 100, 'size S scales');
+const v6 = E.validate(room, L6.items); console.log('cnc validate', v6.map(x => x.level + ' ' + x.msg));
+assert.strictEqual(v6.filter(x => x.level === 'error').length, 0);
+const p6 = E.pricing(L6.items, { tools: false });
+assert.strictEqual(p6.rows.find(r => r.code === 'D02').cost, 15, 'cnc cost by size');
+assert.strictEqual(p6.rows.find(r => r.code === 'T01').unit, 261, 'cnc 145 + 80%');
+console.log('OK11');

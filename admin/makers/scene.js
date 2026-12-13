@@ -27,6 +27,11 @@ function getLogoTex() {
   if (!logoTex) { logoTex = new THREE.TextureLoader().load('assets/maof-logo.png'); logoTex.colorSpace = THREE.SRGBColorSpace; }
   return logoTex;
 }
+const cncCache = {};
+function cncTex(src) {
+  if (!cncCache[src]) { cncCache[src] = new THREE.TextureLoader().load(src); cncCache[src].colorSpace = THREE.SRGBColorSpace; }
+  return cncCache[src];
+}
 function textTex(text, w, h, color, bg) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const x = c.getContext('2d');
@@ -106,7 +111,7 @@ function buildItem(it) {
     const z0 = it.z != null ? it.z : E.RULES.panelBottom;
     const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.018), [mat(BIRCH), mat(BIRCH), mat(BIRCH), mat(BIRCH), new THREE.MeshStandardMaterial({ map: pegTex(w, h), roughness: 0.8 }), mat(BIRCH)]);
     p.position.set(0, z0 + h / 2, 0); p.castShadow = true; g.add(p);
-    if (it.id !== 'panel') return g; // לוגו + "מרחב המייקרים" רק מעל הלוח הראשי
+    if (it.id !== 'panel' || it.hasT01) return g; // לוגו + "מרחב המייקרים" רק מעל הלוח הראשי, ורק אם אין כותרת CNC
     const lg = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.22), new THREE.MeshBasicMaterial({ map: getLogoTex(), transparent: true }));
     lg.position.set(0.55, z0 + h + 0.2, 0.0); g.add(lg);
     const tx = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.2), new THREE.MeshBasicMaterial({ map: textTex('מרחב המייקרים', 1100, 200, '#0f3d3a'), transparent: true }));
@@ -181,6 +186,11 @@ function buildItem(it) {
     const z0 = it.z != null ? it.z : c.z;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: textTex('READING CORNER', 900, 120, '#8a5a2b'), transparent: true }));
     m.position.set(0, z0 + h / 2, d / 2 + 0.002); g.add(m);
+  } else if (c.type === 'cnc') {
+    // שילוט/קישוט CNC: תמונת התצוגה של הקובץ כטקסטורה שקופה על הקיר, בגודל האמיתי
+    const z0 = it.z != null ? it.z : (c.zc != null ? c.zc - h / 2 : 1.5);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: cncTex(c.img), transparent: true, alphaTest: 0.05, roughness: 0.8 }));
+    m.position.set(0, z0 + h / 2, d / 2 + 0.004); m.castShadow = true; g.add(m);
   } else if (c.type === 'rug') {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(0xe9c98f)); m.rotation.x = -Math.PI / 2; m.position.y = 0.006; m.receiveShadow = true; g.add(m);
   } else if (c.type === 'pouf') {
@@ -253,7 +263,7 @@ export function createScene(host) {
     // רהיטים
     items.forEach(it => {
       if (!C[it.code]) return;
-      const g = buildItem(it); g.position.copy(P(it.x, it.y, 0)); g.rotation.y = Math.PI - (it.rot || 0) * Math.PI / 180; roomGroup.add(g);
+      const g = buildItem(it.id === 'panel' && items.some(o => o.code === 'T01') ? Object.assign({}, it, { hasT01: true }) : it); g.position.copy(P(it.x, it.y, 0)); g.rotation.y = Math.PI - (it.rot || 0) * Math.PI / 180; roomGroup.add(g);
     });
     sun.position.set(L * 0.8, H + 3, -W * 0.2); sun.target.position.set(L / 2, 0, -W / 2);
     if (mode === 'orbit' && !controls._init) { controls._init = true; camera.position.set(L / 2, Math.max(L, W) * 1.4, -W / 2 + Math.max(L, W) * 0.9); controls.target.set(L / 2, 0.6, -W / 2); }

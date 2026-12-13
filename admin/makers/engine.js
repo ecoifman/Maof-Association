@@ -49,6 +49,24 @@
     'Y7': { type: 'sign', name: 'משפט עץ READING CORNER (העץ של יאשה)', w: 0.9, d: 0.01, h: 0.12, z: 1.45, extra: true, wallMount: true, dimGuess: 'מידות משוערות (90×12 ס״מ), לא מופיעות באתר', supplier: 'העץ של יאשה', price: 83, url: 'https://yashas-wood.co.il/product/%d7%9e%d7%a9%d7%a4%d7%98-%d7%a2%d7%a5-reading-corner', img: 'https://yashas-wood.co.il/wp-content/uploads/2025/04/readingcorner-ponponi-01.jpg' },
     'Y8': { type: 'chair', name: 'כיסא ילדים בעיצוב כיסא תלמיד, בירץ׳ (העץ של יאשה)', w: 0.32, d: 0.32, h: 0.55, seat: 0.28, extra: true, dimGuess: 'מידות משוערות (מושב 28 ס״מ, מתאים לשולחן 52), לא מופיעות באתר', supplier: 'העץ של יאשה', price: 65, url: 'https://yashas-wood.co.il/product/%D7%9B%D7%99%D7%A1%D7%90-%D7%99%D7%9C%D7%93%D7%99%D7%9D-%D7%91%D7%A2%D7%99%D7%A6%D7%95%D7%91-%D7%9B%D7%99%D7%A1%D7%90-%D7%AA%D7%9C%D7%9E%D7%99%D7%93', img: 'https://yashas-wood.co.il/wp-content/uploads/2026/01/כיסא-תלמיד-נורדי.jpg' },
 
+    // ספריית שילוט וקישוטי CNC (catalog/cnc-decor, 13.12): מידות בגודל M, גדלים S/M/L בהגדלה אחידה, עלות חיתוך ללא מע״מ לפי גודל
+    'T01': {"type": "cnc", "group": "T", "name": "כותרת \"מרחב המייקרים\" (אותיות בודדות) (CNC בירץ׳)", "w": 1.993, "d": 0.01, "h": 0.214, "extra": true, "wallMount": true, "scales": {"S": 0.75, "M": 1, "L": 1.2}, "costs": {"S": 145, "M": 145, "L": 145}, "zc": null, "img": "assets/cnc/T01.png", "place": "מעל לוח התלייה, ממורכז. תחתית האותיות 100–150 מ\"מ מעל הלוח. מתחת לתקרה נמוכה מ-2.6 מ' לבחור S. אחת לחדר, רק בקיר המרכזי.", "prefer": "central"},
+    'L01': {"type": "cnc", "group": "L", "name": "לוגו מעוף לחינוך מלא על לוח גב (CNC בירץ׳)", "w": 1.0, "d": 0.01, "h": 0.393, "extra": true, "wallMount": true, "scales": {"S": 0.7, "M": 1, "L": 1.3}, "costs": {"S": 255, "M": 255, "L": 255}, "zc": 1.5, "img": "assets/cnc/L01.png", "place": "בקיר המרכזי לפי האפיון (למטה), או בקיר הכניסה במרכז בגובה 1500 מ\"מ. אחד לחדר.", "prefer": "entrance"},
+    'L02': {"type": "cnc", "group": "L", "name": "סמל מעוף (5 הדמויות) בלבד (CNC בירץ׳)", "w": 0.6, "d": 0.01, "h": 0.592, "extra": true, "wallMount": true, "scales": {"S": 0.67, "M": 1, "L": 1.33}, "costs": {"S": 120, "M": 120, "L": 120}, "zc": 1.5, "img": "assets/cnc/L02.png", "place": "ליד הכותרת T01 (לצד ימין שלה) או בקיר הדגשה. לכל היותר אחד לחדר מלבד L01."},
+    'Z01': {"type": "cnc", "group": "Z", "name": "שלט אזור: אזור עבודה (CNC בירץ׳)", "w": 0.52, "d": 0.01, "h": 0.17, "extra": true, "wallMount": true, "scales": {"S": 0.77, "M": 1, "L": 1.23}, "costs": {"S": 25, "M": 30, "L": 45}, "zc": 1.65, "img": "assets/cnc/Z01.png", "place": "ליד שולחן הנגרים, לא על לוח התלייה עצמו."},
+    'Z02': {"type": "cnc", "group": "Z", "name": "שלט אזור: ספריית חומרים (CNC בירץ׳)", "w": 0.52, "d": 0.01, "h": 0.17, "extra": true, "wallMount": true, "scales": {"S": 0.77, "M": 1, "L": 1.23}, "costs": {"S": 25, "M": 30, "L": 40}, "zc": 1.65, "img": "assets/cnc/Z02.png", "place": "מעל הכוורת, ממורכז."},
+    'Z03': {"type": "cnc", "group": "Z", "name": "שלט אזור: תכנון ויצירה (CNC בירץ׳)", "w": 0.52, "d": 0.01, "h": 0.17, "extra": true, "wallMount": true, "scales": {"S": 0.77, "M": 1, "L": 1.23}, "costs": {"S": 25, "M": 30, "L": 40}, "zc": 1.65, "img": "assets/cnc/Z03.png", "place": "בקיר הסמוך לשולחנות העגולים."},
+    'Z04': {"type": "cnc", "group": "Z", "name": "שלט אזור: תצוגת פרויקטים (CNC בירץ׳)", "w": 0.52, "d": 0.01, "h": 0.17, "extra": true, "wallMount": true, "scales": {"S": 0.77, "M": 1, "L": 1.23}, "costs": {"S": 25, "M": 30, "L": 40}, "zc": 1.65, "img": "assets/cnc/Z04.png", "place": "מעל קיר/מדפי התצוגה."},
+    'Z05': {"type": "cnc", "group": "Z", "name": "שלט אזור: פינת שיח (CNC בירץ׳)", "w": 0.52, "d": 0.01, "h": 0.17, "extra": true, "wallMount": true, "scales": {"S": 0.77, "M": 1, "L": 1.23}, "costs": {"S": 25, "M": 30, "L": 40}, "zc": 1.65, "img": "assets/cnc/Z05.png", "place": "מעל הפינה הרכה. רק אם יש פינה רכה בחדר."},
+    'Z06': {"type": "cnc", "group": "Z", "name": "שלט בטיחות: \"בטיחות קודם!\" (CNC בירץ׳)", "w": 0.52, "d": 0.01, "h": 0.17, "extra": true, "wallMount": true, "scales": {"S": 0.77, "M": 1, "L": 1.23}, "costs": {"S": 25, "M": 30, "L": 45}, "zc": 1.35, "img": "assets/cnc/Z06.png", "place": "בצד לוח התלייה, ליד המשקפיים והאוזניות. מרכז בגובה 1300–1400 מ\"מ (גובה עיני ילדים).", "prefer": "central"},
+    'D01': {"type": "cnc", "group": "D", "name": "שלישיית גלגלי שיניים משתלבים (CNC בירץ׳)", "w": 0.593, "d": 0.01, "h": 0.402, "extra": true, "wallMount": true, "scales": {"S": 0.6, "M": 1, "L": 1.4}, "costs": {"S": 40, "M": 40, "L": 45}, "zc": 1.75, "img": "assets/cnc/D01.png", "place": "קיר הדגשה או פינה עליונה של קיר צד. אפשר זוג קטן (S) משני צידי הכותרת."},
+    'D02': {"type": "cnc", "group": "D", "name": "רובוט (CNC בירץ׳)", "w": 0.5, "d": 0.01, "h": 0.623, "extra": true, "wallMount": true, "scales": {"S": 0.6, "M": 1, "L": 1.4}, "costs": {"S": 15, "M": 40, "L": 75}, "zc": 1.75, "img": "assets/cnc/D02.png", "place": "קיר הדגשה או ליד פינת השיח."},
+    'D03': {"type": "cnc", "group": "D", "name": "פטיש (CNC בירץ׳)", "w": 0.265, "d": 0.01, "h": 0.49, "extra": true, "wallMount": true, "scales": {"S": 0.6, "M": 1, "L": 1.4}, "costs": {"S": 15, "M": 15, "L": 25}, "zc": 1.75, "img": "assets/cnc/D03.png", "place": "באשכול כלים (D03–D05) בקיר צד."},
+    'D04': {"type": "cnc", "group": "D", "name": "מפתח ברגים (CNC בירץ׳)", "w": 0.43, "d": 0.01, "h": 0.298, "extra": true, "wallMount": true, "scales": {"S": 0.6, "M": 1, "L": 1.4}, "costs": {"S": 15, "M": 15, "L": 20}, "zc": 1.75, "img": "assets/cnc/D04.png", "place": "באשכול כלים (D03–D05) בקיר צד."},
+    'D05': {"type": "cnc", "group": "D", "name": "מברג (CNC בירץ׳)", "w": 0.278, "d": 0.01, "h": 0.379, "extra": true, "wallMount": true, "scales": {"S": 0.6, "M": 1, "L": 1.4}, "costs": {"S": 15, "M": 15, "L": 15}, "zc": 1.75, "img": "assets/cnc/D05.png", "place": "באשכול כלים (D03–D05) בקיר צד."},
+    'D06': {"type": "cnc", "group": "D", "name": "נורת רעיון עם קרניים (CNC בירץ׳)", "w": 0.663, "d": 0.01, "h": 0.69, "extra": true, "wallMount": true, "scales": {"S": 0.6, "M": 1, "L": 1.4}, "costs": {"S": 25, "M": 30, "L": 60}, "zc": 1.75, "img": "assets/cnc/D06.png", "place": "מעל אזור תכנון ויצירה, ליד שלט Z03."},
+    'D07': {"type": "cnc", "group": "D", "name": "טיל (CNC בירץ׳)", "w": 0.308, "d": 0.01, "h": 0.532, "extra": true, "wallMount": true, "scales": {"S": 0.6, "M": 1, "L": 1.4}, "costs": {"S": 25, "M": 25, "L": 35}, "zc": 1.75, "img": "assets/cnc/D07.png", "place": "קיר הדגשה או קיר התצוגה (\"ההמצאות שלנו ממריאות\")."},
+
     'C1': { type: 'rug', name: 'שטיח לפינה רכה', w: 2.0, d: 1.4, h: 0.01, comfort: true },
     'C2': { type: 'pouf', name: 'פוף / כרית ישיבה', w: 0.45, d: 0.45, h: 0.35, comfort: true }
   };
@@ -420,8 +438,23 @@
 
     // 2ג. פריטים שנתלים על הקיר (רצועות מגנטיות, שלט): בגובה שלהם, לא על פתח, לוח תלייה או מאחורי פריט גבוה
     extras.filter(function (c) { return CATALOG[c] && CATALOG[c].wallMount; }).forEach(function (code, i) {
-      var c = CATALOG[code], z0 = c.z, z1 = c.z + c.h, best = null;
-      adjacent(cw).concat([opposite(cw), cw]).forEach(function (w, wi) {
+      var c0 = CATALOG[code], size = (prefs.sizes || {})[code] || 'M', sc = c0.scales ? c0.scales[size] || 1 : 1;
+      var c = { w: round2(c0.w * sc), h: round2(c0.h * sc), d: c0.d, type: c0.type, name: c0.name }, best = null;
+      var z0 = c0.zc != null ? round2(c0.zc - c.h / 2) : c0.z, z1;
+      var mainPanel = items.filter(function (o) { return o.id === 'panel'; })[0];
+      if (code === 'T01' && mainPanel) { // כותרת: ממורכזת מעל לוח התלייה הראשי, 12 ס״מ מעליו
+        var ps = itemSize(mainPanel), pz = mainPanel.z != null ? mainPanel.z : RULES.panelBottom;
+        var tp = onWall(room, mainPanel.wall, mainPanel.wall === 'S' || mainPanel.wall === 'N' ? mainPanel.x : mainPanel.y, c.d);
+        items.push({ id: 'm' + i + '-' + code, code: code, x: round2(tp.x), y: round2(tp.y), rot: tp.rot, wall: mainPanel.wall, z: round2(pz + ps.h + 0.12), w: c.w, h: c.h, size: size });
+        return;
+      }
+      // שלטי אזור ליד האזור שלהם: Z01 שולחן נגרים, Z02 מעל הכוורת, Z03 שולחנות, Z05 פינה רכה
+      var tgtId = { Z01: 'bench', Z02: 'shelf', Z03: 'rt0', Z05: 'rug' }[code], tgt = tgtId && items.filter(function (o) { return o.id === tgtId || (tgtId === 'rt0' && /^(rt|st)\d+$/.test(o.id)); })[0];
+      if (code === 'Z02' && tgt) z0 = Math.max(z0, round2(itemSize(tgt).h + 0.1));
+      z1 = z0 + c.h;
+      var entrance = ((room.openings || []).filter(function (o) { return o.type === 'door'; })[0] || {}).wall;
+      var wallOrder = c0.prefer === 'central' ? [cw].concat(adjacent(cw), [opposite(cw)]) : c0.prefer === 'entrance' && entrance ? [entrance].concat(WALLS.filter(function (w) { return w !== entrance; })) : adjacent(cw).concat([opposite(cw), cw]);
+      wallOrder.forEach(function (w, wi) {
         var len = wallLen(room, w);
         freeSegmentsZ(room, w, z0, z1).forEach(function (sg) {
           for (var t = sg[0] + c.w / 2 + 0.1; t <= sg[1] - c.w / 2 - 0.1 + 1e-9; t += 0.05) {
@@ -433,8 +466,8 @@
             if (hit) continue;
             var p0 = onWall(room, w, t, c.d), rug = items.filter(function (o) { return o.id === 'rug'; })[0];
             // שלט "פינת קריאה" מעל הפינה הרכה; השאר באמצע קיר פנוי
-            var score = c.type === 'sign' && rug ? Math.hypot(p0.x - rug.x, p0.y - rug.y) : wi * 10 + Math.abs(t - len / 2) * 0.1;
-            if (!best || score < best.score) { var p = onWall(room, w, t, c.d); best = { score: score, it: { id: 'm' + i + '-' + code, code: code, x: round2(p.x), y: round2(p.y), rot: p.rot, wall: w, z: z0 } }; }
+            var score = tgt ? Math.hypot(p0.x - tgt.x, p0.y - tgt.y) + (w === cw && code !== 'Z06' ? 5 : 0) : c.type === 'sign' && rug ? Math.hypot(p0.x - rug.x, p0.y - rug.y) : wi * 10 + Math.abs(t - len / 2) * 0.1;
+            if (!best || score < best.score) { var p = onWall(room, w, t, c.d); best = { score: score, it: { id: 'm' + i + '-' + code, code: code, x: round2(p.x), y: round2(p.y), rot: p.rot, wall: w, z: z0 } }; if (c0.scales) Object.assign(best.it, { w: c.w, h: c.h, size: size }); }
           }
         });
       });
@@ -543,6 +576,22 @@
     // R8 פריטי חובה
     if (!items.some(function (i) { return CATALOG[i.code].type === 'shelf'; })) add('warn', 'spec', 'חסרה ספריית חומרים (כוורת)');
     if (!items.some(function (i) { return isTable(i.code); })) add('warn', 'spec', 'חסרים שולחנות ישיבה');
+    // R10 שילוט וקישוטי CNC (catalog/cnc-decor/README.md)
+    var cnc = items.filter(function (i) { return CATALOG[i.code] && CATALOG[i.code].type === 'cnc'; }), cwall = (items.filter(function (i) { return i.id === 'panel'; })[0] || {}).wall;
+    ['T01', 'L01'].forEach(function (k) {
+      var its = cnc.filter(function (i) { return i.code === k; });
+      if (its.length > 1) add('warn', 'cnc', CATALOG[k].name + ': אחד לחדר בלבד', its.map(function (i) { return i.id; }));
+    });
+    cnc.filter(function (i) { return i.code === 'T01' && cwall && i.wall !== cwall; }).forEach(function (i) { add('warn', 'cnc', 'הכותרת "מרחב המייקרים" צריכה להיות בקיר המרכזי, מעל לוח התלייה', [i.id]); });
+    if (cnc.some(function (i) { return i.code === 'T01'; }) && room.H && room.H < 2.6 && cnc.some(function (i) { return i.code === 'T01' && (i.size || 'M') !== 'S'; })) add('info', 'cnc', 'תקרה נמוכה מ-2.6 מ׳: לכותרת עדיף גודל S');
+    WALLS.forEach(function (w) {
+      var on = cnc.filter(function (i) { return i.wall === w; });
+      var zs = on.filter(function (i) { return CATALOG[i.code].group === 'Z'; });
+      if (zs.length > 2) add('warn', 'cnc', 'יותר מ-2 שלטי אזור על ה' + WALL_NAMES[w], zs.map(function (i) { return i.id; }));
+      var dArea = on.filter(function (i) { return CATALOG[i.code].group === 'D'; }).reduce(function (a, i) { var s = itemSize(i); return a + s.w * s.h; }, 0);
+      if (dArea > 0.1 * wallLen(room, w) * (room.H || 2.8)) add('warn', 'cnc', 'קישוטים תופסים יותר מ-10% מה' + WALL_NAMES[w], on.map(function (i) { return i.id; }));
+      if (w === cwall) on.filter(function (i) { return ['T', 'L'].indexOf(CATALOG[i.code].group) < 0 && i.code !== 'Z06' && !(i.code === 'D01' && i.size === 'S'); }).forEach(function (i) { add('info', 'cnc', 'בקיר המרכזי רק כותרת, לוגו ושלט בטיחות: ' + CATALOG[i.code].name, [i.id]); });
+    });
     // R9 קירות נקיים 20–50%
     var wallTotal = 2 * (room.L + room.W), covered = 0;
     items.forEach(function (it) { if (it.wall && itemSize(it).h >= 0.9) covered += itemSize(it).w; });
@@ -564,6 +613,7 @@
   function stdCost(r, vat) {
     var c = CATALOG[r.code];
     if (r.material) return RFQ_COSTS[c.type][r.material];
+    if (c.costs) return c.costs[r.size || 'M'];
     if (c.type === 'panel') return Math.round(FLAT_COSTS.panel * (r.code === 'X6' ? r.w / 2.4 : 1));
     if (c.type === 'cart') return FLAT_COSTS.cart;
     if (c.type === 'chair' && !c.supplier) return siteCost(CATALOG.Y8.price, CATALOG.Y8.supplier, vat);
@@ -579,8 +629,9 @@
     items.forEach(function (it) {
       var c = CATALOG[it.code]; if (!c) return;
       var mat = hasMaterial(it.code) ? (it.material || defMaterial || 'birch') : '';
-      var k = (it.code === 'X6' ? 'X6:' + itemSize(it).w : it.code) + (mat ? ':' + mat : ''); // לוח בהתאמה: שורה לכל רוחב; שורה לכל חומר
-      m[k] = m[k] || { code: it.code, key: k, material: mat, name: c.name + (it.code === 'X6' ? Math.round(itemSize(it).w * 1000) : '') + (mat ? ' · ' + MATERIALS[mat] : ''), qty: 0, comfort: !!c.comfort, optional: !!c.optional, extra: !!c.extra, supplier: c.supplier || '', price: c.price || null, url: c.url || '', dimGuess: c.dimGuess || '', w: itemSize(it).w, d: itemSize(it).d, h: itemSize(it).h };
+      var sz = c.scales ? (it.size || 'M') : '';
+      var k = (it.code === 'X6' ? 'X6:' + itemSize(it).w : it.code) + (mat ? ':' + mat : '') + (sz ? ':' + sz : ''); // לוח בהתאמה: שורה לכל רוחב; שורה לכל חומר
+      m[k] = m[k] || { code: it.code, key: k, material: mat, name: c.name + (it.code === 'X6' ? Math.round(itemSize(it).w * 1000) : '') + (mat ? ' · ' + MATERIALS[mat] : '') + (sz ? ' · גודל ' + sz : ''), size: sz, qty: 0, comfort: !!c.comfort, optional: !!c.optional, extra: !!c.extra, supplier: c.supplier || '', price: c.price || null, url: c.url || '', dimGuess: c.dimGuess || '', w: itemSize(it).w, d: itemSize(it).d, h: itemSize(it).h };
       m[k].qty++;
     });
     var order = Object.keys(CATALOG);
@@ -626,6 +677,7 @@
       items.some(function (i) { return CATALOG[i.code].type === 'cabinet'; }) ? 'Closed birch cabinets with doors engraved with maker motifs (gears, tools), exactly where the reference shows them.' : '',
       items.some(function (i) { return CATALOG[i.code].type === 'printer'; }) ? 'A Bambu Lab P2S enclosed 3D printer with the AMS unit on top, standing on a closed birch base cabinet with engraved doors, exactly where the reference shows it.' : '',
       items.some(function (i) { return CATALOG[i.code].supplier; }) ? 'Supplier furniture in natural light wood (Montessori style), exact size and position as in the reference: ' + bom(items).filter(function (r) { return r.supplier; }).map(function (r) { return r.qty + '× ' + ({ Y1: 'free-standing wooden shadow-theatre frame with a white translucent screen', Y2: 'narrow tall wooden cubby unit with pull-out trays', Y3: 'closed wooden locker cube with 9 small doors (3×3)', Y4: 'low kids light table with a glowing white translucent top', Y5: 'low kids LEGO table on wheels with a baseplate top and storage rim', Y6: 'two caramel-rose magnetic wall strips (23×58 cm each) mounted at child height', Y7: 'wooden cut-out letters reading "READING CORNER" on the wall above the soft corner' }[r.code] || r.name); }).join(', ') + '.' : '',
+      items.some(function (i) { return CATALOG[i.code].type === 'cnc'; }) ? 'CNC-cut birch plywood wall signage and maker decor (6–9 mm, natural birch with muted logo colours), exactly the shapes, sizes and positions shown on the walls of the reference: ' + bom(items).filter(function (r) { return CATALOG[r.code].type === 'cnc'; }).map(function (r) { return r.qty + '× ' + r.name.replace(' (CNC בירץ׳)', ''); }).join(', ') + '.' : '',
       'Materials library shelf with removable drawers in muted red, pink, teal, yellow and blue.',
       'Comfort layer: warm white walls, one accent mural wall with maker motifs (gears, robots, hammers) in the muted logo palette, floating birch shelves for student projects, Hebrew zone signs ("אזור עבודה", "ספריית חומרים", "תכנון ויצירה"), a soft corner with a rug and poufs. No plants or flowers. Natural daylight.',
       style ? 'Extra style notes: ' + style : ''
