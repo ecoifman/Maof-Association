@@ -31,7 +31,7 @@ const LSK = 'maofmk_';
 const store = {
   index() { try { return JSON.parse(localStorage.getItem(LSK + 'index')) || { list: [], cur: null }; } catch (e) { return { list: [], cur: null }; } },
   saveIndex(ix) { localStorage.setItem(LSK + 'index', JSON.stringify(ix)); },
-  load(id) { try { return JSON.parse(localStorage.getItem(LSK + 'p_' + id)); } catch (e) { return null; } },
+  load(id) { try { return migrate(JSON.parse(localStorage.getItem(LSK + 'p_' + id))); } catch (e) { return null; } },
   save(p) {
     p.updated = Date.now();
     try { localStorage.setItem(LSK + 'p_' + p.id, JSON.stringify(p)); }
@@ -42,6 +42,22 @@ const store = {
   },
   remove(id) { localStorage.removeItem(LSK + 'p_' + id); const ix = store.index(); ix.list = ix.list.filter(r => r.id !== id); if (ix.cur === id) ix.cur = ix.list[0] && ix.list[0].id; store.saveIndex(ix); }
 };
+/* עדכון פרויקטים ישנים: לפחות 6 כיסאות סביב שולחן עגול (בקשת אייל, 13.12) — הכיסאות מתווספים בסידור הבא */
+function migrate(p) {
+  if (!p || p.v >= 2) return p;
+  p.prefs = p.prefs || {};
+  if ((p.prefs.chairsPerRound || 0) < 6) p.prefs.chairsPerRound = 6;
+  p.v = 2;
+  // משלימים כיסאות סביב השולחנות הקיימים בלי להזיז שום דבר אחר
+  (p.items || []).filter(t => C[t.code] && (C[t.code].type === 'round' || C[t.code].type === 'square') && t.group).forEach(t => {
+    const chairs = p.items.filter(i => i.group === t.group && C[i.code] && C[i.code].type === 'chair');
+    if (chairs.length >= 6) return;
+    const code = (chairs[0] && chairs[0].code) || p.prefs.chairCode || '4.1';
+    const fresh = E.tableGroup(t.code, t.x, t.y, Object.assign({}, p.prefs, { chairCode: code }), t.group).slice(1);
+    p.items = p.items.filter(i => !chairs.includes(i)).concat(fresh);
+  });
+  return p;
+}
 function newProject(sample) {
   const room = sample ? E.sampleRoom() : { name: 'חדר חדש', L: 6, W: 7, H: 2.8, tile: 0.6, openings: [{ id: 'o1', wall: 'S', type: 'door', offset: 0.4, width: 0.9, sill: 0, height: 2.1, label: 'דלת' }] };
   if (sample) room.tile = 0.6;
@@ -193,13 +209,17 @@ async function estimate() {
 
 /* ---------- שלב 2: תכנון ---------- */
 function viewPlan() {
-  const pr = Object.assign({ benchChairs: 4, chairCode: '4.1', roundCode: '3.1', roundTables: null, chairsPerRound: 2, softCorner: true, cart: false, panelFull: false, extras: [] }, P.prefs);
+  const pr = Object.assign({ benchChairs: 4, chairCode: '4.1', roundCode: '3.1', roundTables: null, chairsPerRound: 6, softCorner: true, cart: false, panelFull: false, extras: [], seating: 'round', benchRows: 2, benchesPerRow: 1, chairsPerSide: 4 }, P.prefs);
   $('main').innerHTML = `<div class="grid">
     <div>
       <div class="card"><h2>סידור לפי תקן מעוף</h2>
         <div class="f3">
+          <div class="f"><label>סידור ישיבה</label><select id="pSeat"><option value="round"${pr.seating !== 'benchRows' ? ' selected' : ''}>שולחנות עגולים</option><option value="benchRows"${pr.seating === 'benchRows' ? ' selected' : ''}>שורות שולחנות נגרים</option></select></div>
+          ${pr.seating === 'benchRows' ? `<div class="f"><label>שורות</label><select id="pBR">${[1, 2, 3].map(n => `<option${pr.benchRows === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div class="f"><label>שולחנות בשורה</label><select id="pBP">${[1, 2].map(n => `<option${pr.benchesPerRow === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div class="f"><label>כיסאות בכל צד</label><select id="pCS">${[2, 3, 4].map(n => `<option${pr.chairsPerSide === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>` : ''}
           <div class="f"><label>שולחנות עגולים</label><select id="pT"><option value="">לפי השטח</option>${[1, 2, 3, 4].map(n => `<option${pr.roundTables === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
-          <div class="f"><label>כיסאות לשולחן</label><select id="pCR">${[2, 3, 4, 6].map(n => `<option${pr.chairsPerRound === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div class="f"><label>כיסאות לשולחן</label><select id="pCR">${[4, 5, 6, 7, 8].map(n => `<option${pr.chairsPerRound === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>כיסאות בשולחן נגרים</label><select id="pBC">${[0, 2, 3, 4].map(n => `<option${pr.benchChairs === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>שולחן עגול</label><select id="pRC"><option value="3.1"${pr.roundCode === '3.1' ? ' selected' : ''}>Ø1100</option><option value="3.2"${pr.roundCode === '3.2' ? ' selected' : ''}>Ø1200</option></select></div>
           <div class="f"><label>כיסא</label><select id="pCC"><option value="4.1"${pr.chairCode === '4.1' ? ' selected' : ''}>מושב 300</option><option value="4.2"${pr.chairCode === '4.2' ? ' selected' : ''}>מושב 340</option><option value="Y8"${pr.chairCode === 'Y8' ? ' selected' : ''}>כיסא תלמיד (יאשה)</option></select></div>
@@ -227,8 +247,8 @@ function viewPlan() {
       </div>
     </div>
     <div class="plan-wrap"><div id="plan"></div></div></div>`;
-  const prefs = () => ({ roundTables: $('pT').value ? +$('pT').value : null, chairsPerRound: +$('pCR').value, benchChairs: +$('pBC').value, roundCode: $('pRC').value, chairCode: $('pCC').value, softCorner: $('pSC').checked, cart: $('pCart').checked, panelFull: $('pPF').checked, extras: collectExtras().extras, sizes: collectExtras().sizes });
-  ['pT', 'pCR', 'pBC', 'pRC', 'pCC', 'pSC', 'pCart', 'pPF'].forEach(id => $(id).onchange = () => { P.prefs = prefs(); relayout(P); save(); viewPlan(); });
+  const prefs = () => ({ seating: $('pSeat').value, benchRows: $('pBR') ? +$('pBR').value : (P.prefs && P.prefs.benchRows) || 2, benchesPerRow: $('pBP') ? +$('pBP').value : (P.prefs && P.prefs.benchesPerRow) || 1, chairsPerSide: $('pCS') ? +$('pCS').value : (P.prefs && P.prefs.chairsPerSide) || 4, roundTables: $('pT').value ? +$('pT').value : null, chairsPerRound: +$('pCR').value, benchChairs: +$('pBC').value, roundCode: $('pRC').value, chairCode: $('pCC').value, softCorner: $('pSC').checked, cart: $('pCart').checked, panelFull: $('pPF').checked, extras: collectExtras().extras, sizes: collectExtras().sizes });
+  ['pSeat', 'pBR', 'pBP', 'pCS', 'pT', 'pCR', 'pBC', 'pRC', 'pCC', 'pSC', 'pCart', 'pPF'].filter(id => $(id)).forEach(id => $(id).onchange = () => { P.prefs = prefs(); relayout(P); save(); viewPlan(); });
   $('auto').onclick = () => { P.prefs = Object.assign(prefs(), { extras: [] }); relayout(P); save(); viewPlan(); };
   $('re').onclick = () => { P.prefs = Object.assign(prefs(), collectExtras()); relayout(P); save(); viewPlan(); toast('הסידור עודכן עם כל הפריטים'); };
   const snapshot = () => JSON.parse(JSON.stringify({ items: P.items, prefs: P.prefs, look: P.look || null, material: P.material || 'birch', style: P.style || '', centralWall: P.centralWall, layoutNotes: P.layoutNotes }));
@@ -282,7 +302,7 @@ function designOutHtml(d) {
 function collectExtras() {
   const T = t => P.items.filter(i => C[i.code] && C[i.code].type === t);
   const extras = [];
-  ['cabinet', 'printer', 'square'].forEach(t => T(t).forEach(i => extras.push(i.code)));
+  ['cabinet', 'bins', 'printer', 'square'].forEach(t => T(t).forEach(i => extras.push(i.code)));
   T('shelf').slice(1).forEach(i => extras.push(i.code));
   T('cart').forEach(i => extras.push(i.code));
   P.items.filter(i => C[i.code] && C[i.code].supplier && C[i.code].type !== 'chair').forEach(i => extras.push(i.code)); // ספקים (העץ של יאשה)
@@ -677,6 +697,7 @@ function viewOut() {
 (function init() {
   const ix = store.index();
   P = ix.cur && store.load(ix.cur);
-  if (!P) { P = newProject(true); save(); }
+  if (!P) P = newProject(true);
+  save(); // שומר גם עדכון גרסה של פרויקט ישן
   go('room');
 })();

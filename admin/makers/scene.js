@@ -94,10 +94,22 @@ function buildItem(it) {
     [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(p => g.add(box(0.07, h - 0.16, 0.07, PINE, p[0] * (f - 0.035), 0.06, p[1] * (f - 0.035))));
     wheels(g, [[-f + 0.035, -f + 0.035], [f - 0.035, -f + 0.035], [-f + 0.035, f - 0.035], [f - 0.035, f - 0.035]]);
   } else if (c.type === 'chair') {
-    const s = c.seat || 0.3;
-    [-1, 1].forEach(i => g.add(box(0.018, h, 0.33, BIRCH, i * (w / 2 - 0.009), 0, 0)));
-    g.add(box(w - 0.036, 0.018, 0.3, BIRCH, 0, s - 0.018, 0.01));
-    g.add(box(w - 0.036, 0.2, 0.018, BIRCH, 0, h - 0.22, -0.15));
+    // לפי ה-RFQ: 2 מסגרות צד מחיתוך CNC (רגל קדמית, רגל אחורית עד המשענת, קושרות), מושב 300×300, משענת 300×200 עם חור אחיזה
+    const s = c.seat || 0.3, dd = Math.min(d, 0.35), leg = 0.04, t = 0.018;
+    [-1, 1].forEach(i => {
+      const x = i * (w / 2 - t / 2);
+      g.add(box(t, s - t, leg, BIRCH, x, 0, dd / 2 - leg / 2));            // רגל קדמית
+      g.add(box(t, h, leg, BIRCH, x, 0, -dd / 2 + leg / 2));               // רגל אחורית + משענת
+      g.add(box(t, 0.05, dd, BIRCH, x, s - t - 0.05, 0));                  // קושרת מתחת למושב
+      g.add(box(t, 0.04, dd, BIRCH, x, 0.08, 0));                          // קושרת תחתונה
+    });
+    g.add(box(w - 2 * t, t, dd - 0.01, BIRCH, 0, s - t, 0));               // מושב
+    // משענת עם חור אחיזה (שני חלקים ופס עליון)
+    const bh = 0.2, by = h - bh, bz = -dd / 2 + leg / 2;
+    g.add(box(w - 2 * t, bh * 0.55, t, BIRCH, 0, by, bz));
+    g.add(box(w - 2 * t, bh * 0.2, t, BIRCH, 0, h - bh * 0.2, bz));
+    [-1, 1].forEach(i => g.add(box((w - 2 * t) * 0.3, bh * 0.25, t, BIRCH, i * (w - 2 * t) * 0.35, by + bh * 0.55, bz)));
+    g.add(box(w - 2 * t, 0.05, t, PINE, 0, 0.1, -dd / 2 + leg));         // קושרת נסתרת
   } else if (c.type === 'shelf') {
     const t = 0.018, cols = Math.round(w / 0.4), rows = 4, cw = (w - t) / cols, rh = (h - t) / rows;
     g.add(box(w, t, d, BIRCH, 0, 0, 0)); g.add(box(w, t, d, BIRCH, 0, h - t, 0));
@@ -116,6 +128,20 @@ function buildItem(it) {
     lg.position.set(0.55, z0 + h + 0.2, 0.0); g.add(lg);
     const tx = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.2), new THREE.MeshBasicMaterial({ map: textTex('מרחב המייקרים', 1100, 200, '#0f3d3a'), transparent: true }));
     tx.position.set(-0.45, z0 + h + 0.2, 0.0); g.add(tx);
+  } else if (c.type === 'bins') {
+    // ארון נגרות עם תאים פתוחים וקופסאות צבעוניות נשלפות
+    const t = 0.018, cols = c.cols || 3, rows = c.rows || 4, base = 0.06, cw = (w - t) / cols, rh = (h - base - t) / rows;
+    g.add(box(w, base, d - 0.04, PINE, 0, 0, 0));
+    g.add(box(w, t, d, BIRCH, 0, base, 0)); g.add(box(w, t, d, BIRCH, 0, h - t, 0));
+    for (let i = 0; i <= cols; i++) g.add(box(t, h - base, d, BIRCH, -w / 2 + t / 2 + i * cw, base, 0));
+    g.add(box(w, h - base, 0.006, 0xd8c39d, 0, base, -d / 2 + 0.003));
+    let k = 0;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const x = -w / 2 + t + cw * (i + 0.5) - t / 2, y = base + t + j * rh + 0.01;
+      g.add(box(cw - 0.035, rh - 0.03, d - 0.05, LOGO_COLS[k++ % 5], x, y, 0.01));
+      g.add(box(0.08, 0.025, 0.01, 0xffffff, x, y + rh - 0.075, d / 2 - 0.01)); // ידית/תווית
+      if (j) g.add(box(cw - t, 0.008, d - 0.02, BIRCH, x, base + t + j * rh - 0.004, 0)); // מסילה
+    }
   } else if (c.type === 'cabinet') {
     // ארון בירץ' סגור: גוף, שתי דלתות עם חריטה, ידיות
     const t = 0.018;
