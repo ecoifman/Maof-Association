@@ -286,16 +286,17 @@ function paintSel() {
 const ils = v => v == null ? '—' : '₪' + Math.round(v).toLocaleString('he-IL');
 function paintPricing() {
   const box = $('priceCard'); if (!box) return;
-  P.costs = P.costs || {}; if (P.markup == null) P.markup = 30;
+  P.costs = P.costs || {}; if (P.markup == null) P.markup = 80; if (P.delivery == null) P.delivery = 'ta';
   if (!P.material) P.material = 'birch';
-  const pr = E.pricing(P.items, { markup: P.markup, costs: P.costs, material: P.material });
+  const pr = E.pricing(P.items, { markup: P.markup, costs: P.costs, material: P.material, delivery: P.delivery === 'other' ? null : P.delivery, deliveryCost: P.delivery === 'other' ? P.deliveryCost : null, deliveryName: P.deliveryName });
   box.innerHTML = `<h2>תמחור להצעת מחיר</h2>
-    <p class="hint">עלות = מחירון נגרות לפי חומר (שולחן נגרים, שולחן עגול, ספרייה), מחיר האתר של הספק פחות מע״מ (${Math.round(pr.vat * 100)}%), או עלות שהזנתם ידנית (ללא מע״מ). מחיר ללקוח = עלות + אחוז רווח. הטבלה הזו פנימית ולא מודפסת בדוח.</p>
+    <p class="hint">כל העלויות ללא מע״מ: מחירון נגרות לפי חומר, לוח בירץ׳ עם חריטה 2,000, עגלת כלים 1,500, כיסא לפי כיסא התלמיד של יאשה. פריטי יאשה: מחיר האתר פחות 20% הנחה ופחות מע״מ (${Math.round(pr.vat * 100)}%). אפשר לדרוס כל עלות ידנית. הובלה והתקנה נכנסות כמו שהן, בלי רווח. מחיר ללקוח = עלות + אחוז רווח. הטבלה הזו פנימית ולא מודפסת בדוח.</p>
     <div class="row"><div class="f" style="max-width:160px"><label>אחוז רווח</label><input id="mk" type="number" min="0" step="1" value="${P.markup}"></div>
+      <div class="f" style="max-width:220px"><label>הובלה והתקנה</label><select id="dlv">${[['', 'בלי'], ['ta', 'עד תל אביב · 4,000'], ['bs', 'באר שבע · 6,000'], ['other', 'אזור אחר (סכום ידני)']].map(o => `<option value="${o[0]}"${(P.delivery || '') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>${P.delivery === 'other' ? `<input id="dlvName" placeholder="אזור" value="${esc(P.deliveryName || '')}" style="margin-top:4px"><input id="dlvCost" type="number" min="0" placeholder="סכום ללא מע״מ" value="${P.deliveryCost != null ? P.deliveryCost : ''}" style="margin-top:4px">` : ''}</div>
       <div class="f" style="max-width:200px"><label>חומר נגרות (ברירת מחדל)</label><select id="mat">${Object.keys(E.MATERIALS).map(k => `<option value="${k}"${P.material === k ? ' selected' : ''}>${E.MATERIALS[k]}</option>`).join('')}</select></div></div>
     <table class="t"><thead><tr><th>קוד</th><th>פריט</th><th>כמות</th><th>עלות ליח׳ (ללא מע״מ)</th><th>מחיר ללקוח ליח׳</th><th>סה״כ</th></tr></thead><tbody>
     ${pr.rows.map(r => `<tr><td class="ltr">${esc(r.code)}</td><td>${esc(r.name)}${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">↗</a>` : ''}</td><td>${r.qty}</td>
-      <td><input data-cost="${esc(r.key)}" type="number" min="0" step="1" style="width:110px" value="${r.cost != null ? r.cost : ''}" placeholder="${r.cost == null ? 'חסר מחיר' : ''}">${r.costSrc === 'std' ? ' <span class="muted">מחירון</span>' : ''}${r.costSrc === 'site' ? ' <span class="muted" title="מחיר האתר ' + r.price + ' ₪ כולל מע״מ">אתר</span>' : ''}</td>
+      <td>${r.delivery ? ils(r.cost) : `<input data-cost="${esc(r.key)}" type="number" min="0" step="1" style="width:110px" value="${r.cost != null ? r.cost : ''}" placeholder="${r.cost == null ? 'חסר מחיר' : ''}">${r.costSrc === 'std' ? ' <span class="muted">מחירון</span>' : ''}${r.costSrc === 'site' ? ' <span class="muted" title="מחיר האתר ' + r.price + ' ₪ כולל מע״מ, פחות הנחת ספק">אתר</span>' : ''}`}</td>
       <td class="ltr">${ils(r.unit)}</td><td class="ltr">${ils(r.total)}</td></tr>`).join('')}
     </tbody><tfoot>
       <tr><td></td><td colspan="4"><b>סה״כ ללא מע״מ</b></td><td class="ltr"><b>${ils(pr.subtotal)}</b></td></tr>
@@ -305,14 +306,16 @@ function paintPricing() {
     </tfoot></table>
     ${pr.missing ? `<p class="hint" style="color:#b45309">⚠️ ל-${pr.missing} פריטים אין עדיין מחיר. הזינו עלות, או השלימו אותה במסך ההצעה.</p>` : ''}
     <div class="row"><button class="btn" id="toQuote">💰 צור הצעת מחיר במערכת</button><span class="hint">נפתח מסך "הצעת מחיר חדשה" עם כל פריטי החדר. שם בוחרים ליד ושולחים כרגיל.</span></div>`;
+  $('dlv').onchange = () => { P.delivery = $('dlv').value; save(); paintPricing(); };
+  if ($('dlvCost')) { $('dlvCost').onchange = () => { P.deliveryCost = $('dlvCost').value === '' ? null : +$('dlvCost').value; save(); paintPricing(); }; $('dlvName').onchange = () => { P.deliveryName = $('dlvName').value; save(); paintPricing(); }; }
   $('mat').onchange = () => { P.material = $('mat').value; save(); paintPricing(); };
   $('mk').onchange = () => { P.markup = Math.max(0, +$('mk').value || 0); save(); paintPricing(); };
   box.querySelectorAll('[data-cost]').forEach(inp => inp.onchange = () => {
     const k = inp.getAttribute('data-cost'); if (inp.value === '') delete P.costs[k]; else P.costs[k] = +inp.value; save(); paintPricing();
   });
   $('toQuote').onclick = () => {
-    const items = pr.rows.map(r => ({ code: (r.code === 'X6' ? 'X6-' + Math.round(r.w * 1000) : r.code) + (r.material ? '-' + r.material : ''), name: r.name, desc: (r.supplier ? r.supplier + ' · ' : '') + Math.round(r.w * 100) + '×' + Math.round(r.d * 100) + '×' + Math.round(r.h * 100) + ' ס״מ',
-      qty: r.qty, price: r.unit || 0, unit: 'יח׳', makers: true, cost: r.cost || 0, costCurrency: 'ILS', fx: 1, markupPct: P.markup }));
+    const items = pr.rows.map(r => ({ code: (r.code === 'X6' ? 'X6-' + Math.round(r.w * 1000) : r.code) + (r.material ? '-' + r.material : ''), name: r.name, desc: r.delivery ? '' : (r.supplier ? r.supplier + ' · ' : '') + Math.round(r.w * 100) + '×' + Math.round(r.d * 100) + '×' + Math.round(r.h * 100) + ' ס״מ',
+      qty: r.qty, price: r.unit || 0, unit: r.delivery ? '' : 'יח׳', makers: !r.delivery, cost: r.cost || 0, costCurrency: 'ILS', fx: 1, markupPct: P.markup }));
     localStorage.setItem('maofmk_quoteDraft', JSON.stringify({ items, subject: 'הצעת מחיר: מרחב מייקרים · ' + P.name, note: 'תכנון לפי תקן מעוף לחינוך. חדר ' + r2(P.room.L) + '×' + r2(P.room.W) + ' מ׳.', at: Date.now() }));
     location.href = '../?makersQuote=1';
   };
