@@ -298,16 +298,25 @@ function paintPricing() {
       <div class="f" style="max-width:220px"><label>הובלה והתקנה</label><select id="dlv">${[['', 'בלי'], ['ta', 'עד תל אביב · 4,000'], ['bs', 'באר שבע · 6,000'], ['other', 'אזור אחר (סכום ידני)']].map(o => `<option value="${o[0]}"${(P.delivery || '') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>${P.delivery === 'other' ? `<input id="dlvName" placeholder="אזור" value="${esc(P.deliveryName || '')}" style="margin-top:4px"><input id="dlvCost" type="number" min="0" placeholder="סכום ללא מע״מ" value="${P.deliveryCost != null ? P.deliveryCost : ''}" style="margin-top:4px">` : ''}</div>
       <div class="f" style="max-width:160px"><label>אבזור וכלים</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="tls"${P.tools !== false ? ' checked' : ''}> לכלול (~5,000)</label></div>
       <div class="f" style="max-width:200px"><label>חומר נגרות (ברירת מחדל)</label><select id="mat">${Object.keys(E.MATERIALS).map(k => `<option value="${k}"${P.material === k ? ' selected' : ''}>${E.MATERIALS[k]}</option>`).join('')}</select></div></div>
-    <table class="t"><thead><tr><th>קוד</th><th>פריט</th><th>כמות</th><th>עלות בפועל ליח׳ (כולל מע״מ)</th><th>רווח</th><th>מחיר ללקוח ליח׳</th><th>סה״כ</th></tr></thead><tbody>
+    <table class="t"><thead><tr><th>קוד</th><th>פריט</th><th>כמות</th><th>עלות בפועל ליח׳ (כולל מע״מ)</th><th>רווח</th><th>מחיר ללקוח ליח׳</th><th>סה״כ עלות</th><th>סה״כ ללקוח</th><th>רווח ₪</th></tr></thead><tbody>
     ${pr.rows.map(r => `<tr><td class="ltr">${esc(r.code)}</td><td>${esc(r.name)}${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">↗</a>` : ''}</td><td>${r.qty}</td>
       <td>${r.delivery ? ils(r.cost) : r.kit ? `<input id="tlsCost" type="number" min="0" step="100" style="width:110px" value="${r.cost}">` : `<input data-cost="${esc(r.key)}" type="number" min="0" step="1" style="width:110px" value="${r.cost != null ? r.cost : ''}" placeholder="${r.cost == null ? 'חסר מחיר' : ''}">${r.costSrc === 'std' ? ' <span class="muted">מחירון</span>' : ''}${r.costSrc === 'site' ? ' <span class="muted" title="מחיר האתר ' + r.price + ' ₪ באתר, פחות הנחת ספק">אתר</span>' : ''}`}</td>
-      <td class="ltr">${r.delivery ? '—' : r.markup + '%'}</td><td class="ltr">${ils(r.unit)}</td><td class="ltr">${ils(r.total)}</td></tr>`).join('')}
+      <td class="ltr">${r.delivery ? '—' : r.markup + '%'}</td><td class="ltr">${ils(r.unit)}</td><td class="ltr">${ils(r.costTotal)}</td><td class="ltr">${ils(r.total)}</td><td class="ltr">${r.total != null && r.costTotal != null ? ils(r.total - r.costTotal) : '—'}</td></tr>`).join('')}
     </tbody><tfoot>
-      ${pr.vatExempt ? `<tr><td></td><td colspan="5"><b>סה״כ ללקוח</b> <span class="muted">(עמותה, ללא תוספת מע״מ)</span></td><td class="ltr"><b>${ils(pr.total)}</b></td></tr>` : `<tr><td></td><td colspan="5"><b>סה״כ ללא מע״מ</b></td><td class="ltr"><b>${ils(pr.subtotal)}</b></td></tr>
-      <tr><td></td><td colspan="5">מע״מ ${Math.round(pr.vat * 100)}%</td><td class="ltr">${ils(pr.vatAmount)}</td></tr>
-      <tr><td></td><td colspan="5"><b>סה״כ כולל מע״מ</b></td><td class="ltr"><b>${ils(pr.total)}</b></td></tr>`}
-      <tr class="muted"><td></td><td colspan="5">עלות כוללת / רווח (פנימי)</td><td class="ltr">${ils(pr.cost)} / ${ils(pr.profit)}</td></tr>
+      <tr><td></td><td colspan="5"><b>סה״כ</b>${pr.vatExempt ? ' <span class="muted">(עמותה, ללא תוספת מע״מ ללקוח)</span>' : ' <span class="muted">(ללא מע״מ)</span>'}</td><td class="ltr"><b>${ils(pr.cost)}</b></td><td class="ltr"><b>${ils(pr.subtotal)}</b></td><td class="ltr"><b>${ils(pr.profit)}</b></td></tr>
+      ${pr.vatExempt ? '' : `<tr><td></td><td colspan="6">מע״מ ${Math.round(pr.vat * 100)}%</td><td class="ltr">${ils(pr.vatAmount)}</td><td></td></tr><tr><td></td><td colspan="6"><b>סה״כ כולל מע״מ</b></td><td class="ltr"><b>${ils(pr.total)}</b></td><td></td></tr>`}
     </tfoot></table>
+    <h3 style="margin-top:14px">סיכום עלות ורווח</h3>
+    <table class="t" style="max-width:640px"><thead><tr><th>קבוצה</th><th>עלות</th><th>ללקוח</th><th>רווח</th><th>% מההצעה</th><th>% מעל עלות</th></tr></thead><tbody>
+    ${(() => {
+      const G = [['נגרות וייצור', r => !r.purchased && !r.delivery], ['רכש (ספקים, כיסאות, כלים)', r => r.purchased], ['הובלה והתקנה', r => r.delivery]].map(([n, f]) => {
+        const rs = pr.rows.filter(f), c = rs.reduce((a, r) => a + (r.costTotal || 0), 0), t = rs.reduce((a, r) => a + (r.total || 0), 0);
+        return { n, c, t, p: t - c };
+      }).filter(g => g.t || g.c);
+      G.push({ n: 'סה״כ', c: pr.cost, t: pr.subtotal, p: pr.profit, b: 1 });
+      return G.map(g => `<tr${g.b ? ' style="font-weight:700"' : ''}><td>${g.n}</td><td class="ltr">${ils(g.c)}</td><td class="ltr">${ils(g.t)}</td><td class="ltr">${ils(g.p)}</td><td class="ltr">${g.t ? Math.round(g.p / g.t * 100) + '%' : '—'}</td><td class="ltr">${g.c ? Math.round(g.p / g.c * 100) + '%' : '—'}</td></tr>`).join('');
+    })()}
+    </tbody></table>
     ${pr.missing ? `<p class="hint" style="color:#b45309">⚠️ ל-${pr.missing} פריטים אין עדיין מחיר. הזינו עלות, או השלימו אותה במסך ההצעה.</p>` : ''}
     <div class="row"><button class="btn" id="toQuote">💰 צור הצעת מחיר במערכת</button><span class="hint">נפתח מסך "הצעת מחיר חדשה" עם כל פריטי החדר. שם בוחרים ליד ושולחים כרגיל.</span></div>`;
   $('tls').onchange = () => { P.tools = $('tls').checked; save(); paintPricing(); };
