@@ -17,7 +17,11 @@
     gather: 1.2,         // רדיוס שטח פתוח להתכנסות כל הקבוצה / הצגת פרויקטים (עיגול בקוטר 2.4 מ')
     tall: 1.2,           // פריט מעל גובה זה חוסם קו ראייה
     quietGap: 3.0,       // מרחק רצוי בין הפינה הרכה לשולחן הנגרים
-    weights: { circulation: 22, egress: 14, rules: 18, capacity: 15, sightline: 9, open: 9, zoning: 7, balance: 3, daylight: 6 }
+    weights: { circulation: 22, egress: 14, rules: 18, capacity: 15, workflow: 8, safetyPoint: 6, sightline: 9, open: 9, zoning: 7, balance: 3, daylight: 6, colorBalance: 6, contrast: 5 },
+    safetyClear: 1.0,    // מטר פנוי מול עמדת בטיחות (תקן המייקרספייס של קלגרי 2023)
+    accentMax: 0.3,      // 60-30-10: עד 30% מהקירות והרצפה בצבע (השאר ניטרלי ועץ)
+    neutrals: ['white', 'cream', 'grey', 'sand', 'birch'],
+    lux: { work: 500, general: 300 } // EN 12464-1: משטחי עבודה בכיתות ובחדרי מלאכה
   };
   var NAMES = {
     circulation: 'מעבר ראשי (0.9 מ׳) מהדלת לכל אזור',
@@ -27,10 +31,24 @@
     sightline: 'קו ראייה לקיר המרכזי',
     open: 'שטח פתוח להתכנסות והצגה',
     zoning: 'הפרדה בין אזור רועש לשקט',
+    workflow: 'בלי מעבר דרך אזור העבודה בכלים',
+    safetyPoint: 'מקום לעמדת בטיחות ליד הדלת (מטף ועזרה ראשונה)',
+    colorBalance: 'צבע 60-30-10 (רוב ניטרלי, מעט הדגשה)',
+    contrast: 'לוח התלייה בולט על הקיר המרכזי',
     balance: 'איזון חזותי',
     daylight: 'חלונות ואור יום פנויים'
   };
 
+  var FLOOR_NEUTRAL = { tile: true, wood: true, vinyl: true, rubber: false };
+  function overlapArea(a, b) { return Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)); }
+  /* ΔE76 בין שני צבעי hex (מרחב Lab) */
+  function lab(hex) {
+    var v = [1, 3, 5].map(function (i) { var c = parseInt(hex.substr(i, 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
+    var X = (v[0] * 0.4124 + v[1] * 0.3576 + v[2] * 0.1805) / 0.95047, Y = v[0] * 0.2126 + v[1] * 0.7152 + v[2] * 0.0722, Z = (v[0] * 0.0193 + v[1] * 0.1192 + v[2] * 0.9505) / 1.08883;
+    var f = function (t) { return t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116; };
+    return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
+  }
+  function deltaE(a, b) { var p = lab(a), q = lab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); }
   function clamp01(v) { return Math.max(0, Math.min(1, v)); }
   function cat(it) { return E.CATALOG[it.code] || {}; }
   function fpBox(it) { return E.bbox(E.footprint(it)); }
@@ -219,11 +237,12 @@
     if (maxR < CFG.gather * 0.8) tips.push('לפנות שטח פתוח של כ-' + (2 * CFG.gather).toFixed(1) + ' מ׳ להתכנסות והצגת פרויקטים');
 
     // 6. אזור שקט (פינה רכה) רחוק מאזור רועש (שולחן נגרים)
-    if (!rug || !bench) put('zoning', null);
+    var noisy = items.filter(function (i) { return i.id === 'bench' || cat(i).type === 'printer'; });
+    if (!rug || !noisy.length) put('zoning', null);
     else {
-      var rb = fpBox(rug), bb = fpBox(bench), gx = Math.max(0, rb.x0 - bb.x1, bb.x0 - rb.x1), gy = Math.max(0, rb.y0 - bb.y1, bb.y0 - rb.y1), gap = Math.hypot(gx, gy);
-      put('zoning', (gap - 1) / (CFG.quietGap - 1), 'הפינה הרכה במרחק ' + gap.toFixed(1) + ' מ׳ משולחן הנגרים (רצוי ' + CFG.quietGap + '+)');
-      if (gap < CFG.quietGap - 0.5) tips.push('להרחיק את הפינה הרכה משולחן הנגרים');
+      var rb = fpBox(rug), bb = noisy.map(fpBox).reduce(function (best, b) { var gg = Math.hypot(Math.max(0, rb.x0 - b.x1, b.x0 - rb.x1), Math.max(0, rb.y0 - b.y1, b.y0 - rb.y1)); return !best || gg < best.g ? { g: gg, b: b } : best; }, null).b, gx = Math.max(0, rb.x0 - bb.x1, bb.x0 - rb.x1), gy = Math.max(0, rb.y0 - bb.y1, bb.y0 - rb.y1), gap = Math.hypot(gx, gy);
+      put('zoning', (gap - 1) / (CFG.quietGap - 1), 'הפינה הרכה במרחק ' + gap.toFixed(1) + ' מ׳ מאזור רועש (שולחן נגרים / מדפסת, רצוי ' + CFG.quietGap + '+)');
+      if (gap < CFG.quietGap - 0.5) tips.push('להרחיק את הפינה הרכה משולחן הנגרים ומהמדפסת');
     }
 
     // 7. איזון חזותי: מרכז הכובד (שטח × גובה) קרוב למרכז החדר
@@ -252,6 +271,60 @@
       });
       put('daylight', 1 - blocked / tot, blocked > 0.05 ? (blocked).toFixed(1) + ' מ׳ מתוך ' + tot.toFixed(1) + ' מ׳ חלון מוסתרים' : 'החלונות פנויים');
       if (blocked > 0.05) tips.push('להזיז פריט גבוה מהחלון');
+    }
+
+    // 9. זרימת עבודה: אפשר להגיע מהדלת לשולחנות ולפינה הרכה בלי לעבור ברצועת העבודה מול שולחן הנגרים
+    if (!bench || !src.length) put('workflow', null);
+    else {
+      var band = frontBand(room, bench, 0.9), g2 = { nx: g.nx, ny: g.ny, c: g.c, dist: Float64Array.from(g.dist) };
+      cellsIn(g, band).forEach(function (p) { g2.dist[p] = 0; });
+      var seen2 = flood(g2, src, CFG.secondary);
+      var others = zones.filter(function (z) { return z.name !== 'שולחן הנגרים' && overlapArea(z.b, band) <= 0; }), through = [];
+      others.forEach(function (z) { if (reached(g, seenS, z.b) && !reached(g2, seen2, z.b)) through.push(z.name); });
+      put('workflow', others.length ? 1 - through.length / others.length : 1, through.length ? 'הדרך אל ' + through.join(', ') + ' עוברת מול שולחן הנגרים' : 'אין מעבר דרך אזור העבודה');
+      if (through.length) tips.push('לפתוח דרך אל ' + through.join(', ') + ' שלא עוברת מול שולחן הנגרים');
+    }
+
+    // 10. עמדת בטיחות (מטף + עזרה ראשונה) על קיר פנוי עד 2.5 מ' מהדלת, עם מטר פנוי מולה
+    var doors = (room.openings || []).filter(function (o) { return o.type === 'door'; });
+    if (!doors.length) put('safetyPoint', null);
+    else {
+      var spot = null;
+      doors.some(function (d) {
+        var dc = E.doorZone(room, d), dcx = (dc.x0 + dc.x1) / 2, dcy = (dc.y0 + dc.y1) / 2;
+        return E.WALLS.some(function (w) {
+          return E.freeSegmentsZ(room, w, 0.9, 1.7).some(function (sg) {
+            for (var t = sg[0] + 0.3; t <= sg[1] - 0.3 + 1e-9; t += 0.1) {
+              var pos = E.onWall(room, w, t, 0.15);
+              if (Math.hypot(pos.x - dcx, pos.y - dcy) > 2.5) continue;
+              var onIt = items.some(function (o) { if (o.wall !== w) return false; var sz = E.itemSize(o), ot = w === 'S' || w === 'N' ? o.x : o.y; return Math.abs(ot - t) < sz.w / 2 + 0.3 && (E.onFloor(o.code) || cat(o).type === 'panel'); });
+              if (onIt) continue;
+              var k1 = CFG.safetyClear, fb = w === 'S' ? { x0: t - 0.3, x1: t + 0.3, y0: 0, y1: k1 } : w === 'N' ? { x0: t - 0.3, x1: t + 0.3, y0: room.W - k1, y1: room.W } : w === 'W' ? { x0: 0, x1: k1, y0: t - 0.3, y1: t + 0.3 } : { x0: room.L - k1, x1: room.L, y0: t - 0.3, y1: t + 0.3 };
+              if (cellsIn(g, fb).some(function (p) { return g.occ[p]; })) continue;
+              spot = { w: w, t: t }; return true;
+            }
+            return false;
+          });
+        });
+      });
+      put('safetyPoint', spot ? 1 : 0, spot ? 'יש מקום ליד הדלת על ה' + E.WALL_NAMES[spot.w] + ' עם מטר פנוי מולו' : 'אין קיר פנוי ליד הדלת עם מטר פנוי מולו');
+      if (!spot) tips.push('לפנות קטע קיר ליד הדלת למטף ולעזרה ראשונה, עם מטר פנוי מולו');
+    }
+
+    // 11-12. צבע: 60-30-10 ובולטות לוח התלייה מול הקיר המרכזי (לפי הבחירה בעיצוב)
+    if (!opts.look) { put('colorBalance', null); put('contrast', null); }
+    else {
+      var lk = E.lookOf(opts.look), H = room.H || 2.8, cwall = (panel && panel.wall) || opts.centralWall;
+      var wallArea = function (w) { return E.wallLen(room, w) * H - (room.openings || []).filter(function (o) { return o.wall === w && o.type !== 'obstacle'; }).reduce(function (a, o) { return a + o.width * (o.height || 2.1); }, 0); };
+      var total = room.L * room.W, colored = FLOOR_NEUTRAL[lk.floor] ? 0 : room.L * room.W, wallCols = {};
+      E.WALLS.forEach(function (w) { var a = wallArea(w), k = w === cwall ? lk.central : w === lk.accentWall ? lk.accent : lk.wall; total += a; wallCols[w] = k; if (CFG.neutrals.indexOf(k) < 0) colored += a; });
+      var share = colored / total;
+      put('colorBalance', CFG.neutrals.indexOf(lk.wall) < 0 ? 0.2 : 1 - Math.max(0, share - CFG.accentMax) / 0.3, Math.round(share * 100) + '% מהקירות והרצפה צבעוניים (רצוי עד ' + Math.round(CFG.accentMax * 100) + '%)' + (CFG.neutrals.indexOf(lk.wall) < 0 ? '. צבע הקירות הכללי צריך להיות ניטרלי' : ''));
+      if (CFG.neutrals.indexOf(lk.wall) < 0) tips.push('קירות כלליים בצבע ניטרלי (לבן חם, קרם, אפור בהיר, חול), והצבע רק בקיר המרכזי או בקיר ההדגשה');
+      else if (share > CFG.accentMax + 0.05) tips.push('יותר מדי צבע: לוותר על קיר ההדגשה או לבחור רצפה ניטרלית');
+      var pal = E.PALETTE, cc = pal[lk.central] ? pal[lk.central][0] : null, de = cc ? deltaE(cc, pal.birch[0]) : null;
+      put('contrast', de == null ? null : (de - 8) / 12, de == null ? '' : 'ניגוד ΔE ' + Math.round(de) + ' בין הבירץ׳ לצבע הקיר המרכזי (רצוי 20+)');
+      if (de != null && de < 15) tips.push('לבחור לקיר המרכזי צבע שמבליט את לוח הבירץ׳ (למשל טורקיז או כחול מעומעם)');
     }
 
     var W = 0, S = 0;

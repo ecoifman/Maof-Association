@@ -30,4 +30,18 @@ assert.strictEqual(b.centralWall, 'N');
 assert.strictEqual(E.validate(room, b.items).filter(x => x.level === 'error').length, 0);
 const rows = LS.bestLayout(room, { seating: 'benchRows' });
 assert.ok(rows.score.total >= 85, 'bench rows score');
+// בטיחות, זרימת עבודה וצבע
+const lo = Object.assign({ look: {} }, opts);
+const sl = LS.score(room, L.items, lo), m = k => sl.metrics.find(x => x.key === k);
+assert.strictEqual(m('safetyPoint').score, 1, 'safety point near door');
+assert.strictEqual(m('workflow').score, 1, 'no route through the work zone');
+assert.strictEqual(m('colorBalance').score, 1, 'default look is 60-30-10');
+assert.strictEqual(m('contrast').score, 1, 'teal makes the birch panel stand out');
+const loud = LS.score(room, L.items, Object.assign({}, opts, { look: { wall: 'red', floor: 'rubber', accentWall: 'E' } }));
+assert.ok(loud.metrics.find(x => x.key === 'colorBalance').score < 0.5 && loud.tips.some(t => /ניטרלי/.test(t)), 'too much colour flagged');
+const flat = LS.score(room, L.items, Object.assign({}, opts, { look: { central: 'birch' } }));
+assert.strictEqual(flat.metrics.find(x => x.key === 'contrast').score, 0, 'birch on birch flagged');
+// כוורת צמודה לדלת: אין מקום לעמדת בטיחות
+const crowd = L.items.concat([{ id: 'k1', code: '5.1', x: 1.3, y: 0.2, rot: 0, wall: 'S' }, { id: 'k2', code: '5.1', x: 0.2, y: 3.2, rot: 90, wall: 'W' }]);
+console.log('crowded safety:', LS.score(room, crowd, lo).metrics.find(x => x.key === 'safetyPoint').detail);
 console.log('OK layout-score', s.total, sb.total, op.before + '->' + op.after, b.score.total, rows.score.total);
