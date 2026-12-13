@@ -1,0 +1,25 @@
+// הרצה: node admin/makers/test/engine.test.js
+const assert = require('assert');
+const E = require('../engine.js');
+const room = E.sampleRoom();
+const L = E.autoLayout(room);
+console.log('notes:', L.notes);
+L.items.forEach(i => console.log(i.id, i.code, i.x, i.y, i.rot, i.wall || ''));
+const v = E.validate(room, L.items);
+console.log('validation:', v);
+assert.strictEqual(L.centralWall, 'N');
+assert.ok(L.items.find(i => i.code === '6.1'), 'panel 6.1');
+assert.ok(L.items.find(i => i.code === '1.1'), 'bench 1.1');
+assert.ok(L.items.find(i => E.CATALOG[i.code].type === 'shelf'), 'shelf');
+assert.strictEqual(L.items.filter(i => i.code === '3.1').length, 2, '2 round tables');
+assert.strictEqual(v.filter(x => x.level === 'error').length, 0, 'no errors on auto layout');
+// הזזת שולחן לתוך הדלת → שגיאה
+const moved = L.items.map(i => i.id === 'rt0' ? Object.assign({}, i, { x: 0.6, y: 1.4 }) : i);
+assert.ok(E.validate(room, moved).some(x => x.rule === 'door' || x.rule === 'obstacle'), 'door block detected');
+// חדר קטן: שולחן אחד
+const small = { L: 4, W: 5, H: 2.7, openings: [{ wall: 'S', type: 'door', offset: 0.3, width: 0.9, sill: 0, height: 2.1 }] };
+const s = E.autoLayout(small);
+console.log('small:', s.centralWall, s.notes, E.bom(s.items));
+assert.strictEqual(s.centralWall, 'N');
+console.log('BOM:', E.bom(L.items));
+console.log('OK');
