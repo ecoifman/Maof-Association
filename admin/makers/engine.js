@@ -571,6 +571,7 @@
   }
   // רכש (פריטי ספק, עגלה, כיסאות שנקנים): פער 30% ולא יותר; ייצור עצמי (נגרות): רווח הפרויקט
   var PURCHASE_MARKUP_MAX = 30;
+  var TOOLS_KIT = { name: 'אבזור וכלים: מברגות, מסורים, מברגים, פטישים, פצירות, משקפי מגן, אטמי אוזניים', cost: 5000 }; // אייל 13.12: בערך 5000 ללא מע״מ, רכש
   function isPurchased(code) { var c = CATALOG[code]; return !!c && (!!c.supplier || c.type === 'cart' || c.type === 'chair'); }
   function hasMaterial(code) { var c = CATALOG[code]; return !!c && !!RFQ_COSTS[c.type]; }
   function bom(items, defMaterial) {
@@ -600,6 +601,11 @@
       if (CATALOG[r.code].type === 'printer') r = Object.assign({}, r, { name: r.name + ' · המדפסת עצמה לא כלולה' });
       return Object.assign({}, r, { key: key, markup: mk, purchased: isPurchased(r.code), cost: cost, costSrc: manual != null && manual !== '' ? 'manual' : std != null ? 'std' : r.price ? 'site' : '', unit: unit, total: unit != null ? unit * r.qty : null, costTotal: cost != null ? cost * r.qty : null });
     });
+    // אבזור וכלים: שורה אחת, רכש (פער 30% לכל היותר)
+    if (opts.tools !== false) {
+      var tc = opts.toolsCost != null ? Number(opts.toolsCost) : TOOLS_KIT.cost, tm = Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX), tu = Math.round(tc * (1 + tm / 100));
+      rows.push({ key: 'TLS', code: 'TLS', name: TOOLS_KIT.name, qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: true, markup: tm, cost: tc, costSrc: opts.toolsCost != null ? 'manual' : 'std', unit: tu, total: tu, costTotal: tc });
+    }
     // הובלה והתקנה: לפי אזור, מחיר ללקוח בלי רווח נוסף; אזור אחר = סכום ידני
     var dv = opts.delivery && (DELIVERY[opts.delivery] || (opts.deliveryCost != null ? { name: 'הובלה והתקנה' + (opts.deliveryName ? ' (' + opts.deliveryName + ')' : ''), cost: Number(opts.deliveryCost) } : null));
     if (dv) rows.push({ key: 'DLV', code: 'DLV', name: dv.name, qty: 1, w: 0, d: 0, h: 0, delivery: true, markup: 0, cost: dv.cost, costSrc: 'std', unit: dv.cost, total: dv.cost, costTotal: dv.cost });
@@ -644,7 +650,7 @@
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, sampleRoom: sampleRoom,
+    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, TOOLS_KIT: TOOLS_KIT, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, sampleRoom: sampleRoom,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize
   };

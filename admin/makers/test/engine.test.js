@@ -74,3 +74,6 @@ assert.strictEqual(pd.rows.find(r => r.code === '3.1').unit, 7200, 'carpentry 80
 assert.strictEqual(E.pricing(L2.items, { markup: 80 }).rows.find(r => r.code === '2.1').cost, 4000, 'square = round');
 assert.strictEqual(pd.rows.find(r => r.code === '4.1').markup, 30, 'chair purchase 30%');
 console.log('OK9');
+assert.strictEqual(pd.rows.find(r => r.code === 'TLS').total, 6500, 'tools kit 5000 + 30%');
+assert.ok(!E.pricing(L.items, { tools: false }).rows.some(r => r.code === 'TLS'));
+console.log('OK10');
