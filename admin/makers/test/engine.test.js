@@ -34,3 +34,23 @@ assert.ok(L2.items.find(i => i.code === 'K1') && L2.items.find(i => i.code === '
 assert.strictEqual(v2.filter(x => x.level === 'error').length, 0, 'v2 no errors');
 console.log('BOM2:', E.bom(L2.items).map(r => r.code + ' ' + r.name + ' ×' + r.qty).join(' | '));
 console.log('OK2');
+// v3: רהיטים מהעץ של יאשה
+const L3 = E.autoLayout(room, { extras: ['Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6'] });
+console.log('v3 notes:', L3.notes);
+L3.items.filter(i => /^x|^st|^m/.test(i.id)).forEach(i => console.log(i.id, i.code, i.x, i.y, i.rot, i.wall || ''));
+const v3 = E.validate(room, L3.items);
+console.log('v3 validation:', v3.map(x => x.level + ' ' + x.msg));
+['Y1', 'Y2', 'Y3'].forEach(c => assert.ok(L3.items.find(i => i.code === c), c + ' placed'));
+const L4 = E.autoLayout(room, { extras: ['Y6', 'Y4'] });
+const m = L4.items.find(i => i.code === 'Y6');
+assert.ok(m && m.z === 0.75, 'magnet strips on wall at child height');
+assert.ok(L4.items.find(i => i.code === 'Y4') && L4.items.filter(i => i.group === L4.items.find(j => j.code === 'Y4').group).length === 5, 'light table + 4 chairs');
+assert.strictEqual(E.validate(room, L4.items).filter(x => x.level === 'error').length, 0, 'v4 no errors');
+assert.strictEqual(v3.filter(x => x.level === 'error').length, 0, 'v3 no errors');
+assert.ok(E.bom(L3.items).some(r => r.supplier === 'העץ של יאשה'), 'supplier in BOM');
+console.log('OK3');
+const L5 = E.autoLayout(room, { extras: ['Y7'], softCorner: true, roundTables: 1 });
+const sg = L5.items.find(i => i.code === 'Y7'), rug = L5.items.find(i => i.id === 'rug');
+console.log('sign', sg, 'rug', rug && [rug.x, rug.y]);
+assert.ok(sg && sg.z === 1.45, 'sign placed');
+console.log('OK5');

@@ -221,9 +221,10 @@ function viewPlan() {
   $('re').onclick = () => { P.prefs = Object.assign(prefs(), collectExtras()); relayout(P); save(); viewPlan(); toast('הסידור עודכן עם כל הפריטים'); };
   $('addIt').onclick = () => {
     const code = $('addSel').value, it = { id: E.uid('u'), code, x: r2(P.room.L / 2), y: r2(P.room.W / 2), rot: 0 };
-    if (C[code].type === 'round' || C[code].type === 'square') it.group = it.id;
+    if (E.isTable(code)) it.group = it.id;
     if (C[code].type === 'panel') { it.wall = P.centralWall || 'N'; Object.assign(it, { x: r2(P.room.L / 2), y: r2(P.room.W - 0.025), rot: 180, z: E.RULES.panelBottom }); }
-    if (['cabinet', 'printer', 'shelf', 'cart'].includes(C[code].type)) { it.wall = 'S'; Object.assign(it, { y: r2(C[code].d / 2), rot: 0 }); }
+    if (E.isWallItem(code)) { it.wall = 'S'; Object.assign(it, { y: r2(C[code].d / 2), rot: 0 }); }
+    if (C[code].wallMount) { it.wall = 'S'; Object.assign(it, { y: r2(C[code].d / 2), rot: 0, z: C[code].z }); }
     P.items.push(it); P.sel = it.id; save(); paint();
     toast('נוסף. גררו למקום, או לחצו "סידור מחדש עם כל הפריטים"');
   };
@@ -236,6 +237,7 @@ function collectExtras() {
   ['cabinet', 'printer', 'square'].forEach(t => T(t).forEach(i => extras.push(i.code)));
   T('shelf').slice(1).forEach(i => extras.push(i.code));
   T('cart').forEach(i => extras.push(i.code));
+  P.items.filter(i => C[i.code] && C[i.code].supplier).forEach(i => extras.push(i.code)); // ספקים (העץ של יאשה)
   const rounds = T('round');
   const out = { extras, roundTables: rounds.length, cart: false };
   if (rounds[0]) out.roundCode = rounds[0].code;
@@ -265,9 +267,9 @@ function paintSel() {
   const it = P.items.find(i => i.id === P.sel), box = $('selBox'); if (!box) return;
   if (!it) { box.innerHTML = 'לחצו על פריט בתוכנית. גוררים כדי להזיז (קפיצות של 5 ס״מ); שולחן זז עם הכיסאות שלו.'; return; }
   const c = C[it.code];
-  box.innerHTML = `<b style="color:var(--ink)">${esc(it.code)} · ${esc(c.name)}</b><div>${Math.round(c.w * 1000)}×${Math.round(c.d * 1000)} מ״מ, גובה ${Math.round(c.h * 1000)}</div>
+  box.innerHTML = `<b style="color:var(--ink)">${esc(it.code)} · ${esc(c.name)}</b><div>${Math.round(c.w * 1000)}×${Math.round(c.d * 1000)} מ״מ, גובה ${Math.round(c.h * 1000)}</div>${c.supplier ? `<div>${esc(c.supplier)}${c.price ? ' · ' + c.price + ' ₪' : ''} · <a href="${esc(c.url)}" target="_blank" rel="noopener">דף המוצר</a></div>${c.img ? `<img src="${esc(c.img)}" alt="" style="max-width:140px;max-height:110px;margin-top:6px;border-radius:6px">` : ''}${c.dimGuess ? `<div style="color:#b45309">⚠️ ${esc(c.dimGuess)}</div>` : ''}` : ''}
     <div class="f3" style="margin-top:6px"><div class="f"><label>X מ׳</label><input id="sx" type="number" step="0.05" value="${it.x}"></div><div class="f"><label>Y מ׳</label><input id="sy" type="number" step="0.05" value="${it.y}"></div>
-    ${c.type === 'panel' ? `<div class="f"><label>גובה תחתית מ׳</label><input id="sz" type="number" step="0.05" value="${it.z != null ? it.z : E.RULES.panelBottom}"></div>` : `<div class="f"><label>סיבוב°</label><input id="sr" type="number" step="15" value="${it.rot || 0}"></div>`}</div>
+    ${c.type === 'panel' || c.wallMount ? `<div class="f"><label>גובה תחתית מ׳</label><input id="sz" type="number" step="0.05" value="${it.z != null ? it.z : (c.z != null ? c.z : E.RULES.panelBottom)}"></div>` : `<div class="f"><label>סיבוב°</label><input id="sr" type="number" step="15" value="${it.rot || 0}"></div>`}</div>
     <div class="row"><button class="btn ghost sm" id="rot90">⟳ 90°</button>${c.type !== 'panel' ? `<select id="swap" style="width:auto">${Object.keys(C).filter(k => C[k].type === c.type).map(k => `<option${k === it.code ? ' selected' : ''}>${k}</option>`).join('')}</select>` : ''}<button class="btn danger sm" id="delIt">מחיקה</button></div>`;
   const upd = () => { save(); paint(); };
   $('sx').onchange = () => { it.x = r2(+$('sx').value); upd(); }; $('sy').onchange = () => { it.y = r2(+$('sy').value); upd(); };
@@ -418,7 +420,7 @@ function viewOut() {
     </section>
     ${renders.length ? `<section><h3>הדמיות</h3><div class="two">${renders.map(r => `<img class="full" src="${esc(r.url)}" alt="">`).join('')}</div></section>` : ''}
     <section><h3>רשימת כמויות (קודי התמחור מבקשת הצעת המחיר)</h3><table class="t"><thead><tr><th>קוד</th><th>פריט</th><th>מידות (מ״מ)</th><th>כמות</th><th>הערה</th></tr></thead><tbody>
-      ${b.map(r => `<tr><td class="ltr">${r.comfort ? '—' : esc(r.code)}</td><td>${esc(r.name)}</td><td class="ltr">${Math.round(r.w * 1000)}×${Math.round(r.d * 1000)}×${Math.round(r.h * 1000)}</td><td>${r.qty}</td><td class="muted">${r.comfort ? 'שכבת נוחות, לא בבקשה להצעת מחיר' : r.extra ? 'פריט נוסף, לא בבקשה להצעת המחיר הנוכחית' : r.optional ? 'אופציונלי' : ''}</td></tr>`).join('')}
+      ${b.map(r => `<tr><td class="ltr">${r.comfort ? '—' : esc(r.code)}</td><td>${esc(r.name)}</td><td class="ltr">${Math.round(r.w * 1000)}×${Math.round(r.d * 1000)}×${Math.round(r.h * 1000)}</td><td>${r.qty}</td><td class="muted">${r.comfort ? 'שכבת נוחות, לא בבקשה להצעת מחיר' : r.supplier ? esc(r.supplier) + (r.price ? ' · ' + r.price + ' ₪ ליח׳ (מחיר אתר)' : '') + (r.dimGuess ? ' · ' + esc(r.dimGuess) : '') : r.extra ? 'פריט נוסף, לא בבקשה להצעת המחיר הנוכחית' : r.optional ? 'אופציונלי' : ''}</td></tr>`).join('')}
       <tr><td class="ltr">—</td><td>הובלה והתקנה</td><td></td><td>1</td><td></td></tr>
     </tbody></table></section>
   </div>`;

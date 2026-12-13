@@ -2,7 +2,7 @@
 const E = window.MakerEngine;
 const C = E.CATALOG;
 const M = 0.7; // שוליים למידות
-const COLORS = { bench: '#d9b98a', square: '#e8d2ad', round: '#e8d2ad', chair: '#c9a46c', shelf: '#b98d57', panel: '#0f766e', cart: '#b91c1c', cabinet: '#c8a06a', printer: '#94a3b8', rug: '#fde68a', pouf: '#f9a8d4' };
+const COLORS = { bench: '#d9b98a', square: '#e8d2ad', round: '#e8d2ad', chair: '#c9a46c', shelf: '#b98d57', panel: '#0f766e', cart: '#b91c1c', cabinet: '#c8a06a', printer: '#94a3b8', rug: '#fde68a', pouf: '#f9a8d4', shadow: '#f1e4cc', cubby: '#e3c99c', locker: '#d4b384', lighttable: '#fef9c3', legotable: '#86efac', magnet: '#d9a89a', sign: '#a16207' };
 const fmt = v => (Math.round(v * 100) / 100).toFixed(2);
 
 function sy(room, y) { return room.W - y; }
@@ -22,16 +22,23 @@ function itemShape(room, it) {
   let inner;
   if (c.type === 'round') inner = `<circle cx="0" cy="0" r="${w / 2}" fill="${col}" stroke="#7c5a2e" stroke-width="0.015"/>`;
   else if (c.type === 'pouf') inner = `<circle cx="0" cy="0" r="${w / 2}" fill="${col}" stroke="#9d174d" stroke-width="0.01"/>`;
-  else {
+  else if (c.wallMount) { // תלוי על הקיר: פס דק בצד הפנימי של הקיר
+    const t = 0.06;
+    inner = `<rect x="${-w / 2}" y="${d / 2 - t}" width="${w}" height="${t}" fill="${col}" stroke="#7c2d12" stroke-width="0.008" stroke-dasharray="0.03 0.02"/>`;
+  } else {
     inner = `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}" rx="0.02" fill="${col}" stroke="#7c5a2e" stroke-width="0.015" ${c.type === 'rug' ? 'fill-opacity="0.6" stroke-dasharray="0.05 0.04"' : ''}/>`;
     if (c.type === 'chair') inner += `<rect x="${-w / 2}" y="${d / 2 - 0.06}" width="${w}" height="0.06" fill="#7c5a2e"/>`; // משענת מאחור
     if (c.type === 'cabinet') inner += `<line x1="0" y1="${-d / 2}" x2="0" y2="${d / 2}" stroke="#7c5a2e" stroke-width="0.012"/>`;
     if (c.type === 'printer') inner += `<rect x="-0.22" y="-0.22" width="0.44" height="0.44" fill="#334155" rx="0.03"/>`;
+    if (c.type === 'locker') for (let i = 1; i < 3; i++) inner += `<line x1="${-w / 2 + w * i / 3}" y1="${-d / 2}" x2="${-w / 2 + w * i / 3}" y2="${d / 2}" stroke="#7c5a2e" stroke-width="0.01"/>`;
+    if (c.type === 'shadow') inner += `<line x1="${-w / 2 + 0.04}" y1="0" x2="${w / 2 - 0.04}" y2="0" stroke="#fff" stroke-width="0.03"/>`;
+    if (c.type === 'legotable') for (let i = -2; i <= 2; i++) for (let j = -1; j <= 1; j++) inner += `<circle cx="${i * w / 6}" cy="${j * d / 4}" r="0.02" fill="#15803d"/>`;
+    if (c.type === 'lighttable') inner += `<rect x="${-w / 2 + 0.05}" y="${-d / 2 + 0.05}" width="${w - 0.1}" height="${d - 0.1}" fill="#fff" stroke="#facc15" stroke-width="0.01"/>`;
     if (c.type === 'shelf') for (let i = 1; i < 4; i++) inner += `<line x1="${-w / 2 + w * i / 4}" y1="${-d / 2}" x2="${-w / 2 + w * i / 4}" y2="${d / 2}" stroke="#7c5a2e" stroke-width="0.01"/>`;
   }
   // ב-SVG ציר y הפוך: rot 0 = פונה צפונה (+y בתוכנית) = למעלה במסך
   const rot = it.rot || 0; // rot 0 = פונה צפונה = למעלה במסך; SVG מסובב עם כיוון השעון
-  const lbl = c.type === 'chair' || c.type === 'pouf' ? '' : `<text x="0" y="0.04" font-size="0.14" text-anchor="middle" fill="#3b2a12" transform="rotate(${-rot})" style="pointer-events:none">${it.code}</text>`;
+  const lbl = c.type === 'chair' || c.type === 'pouf' || c.wallMount ? '' : `<text x="0" y="0.04" font-size="0.14" text-anchor="middle" fill="#3b2a12" transform="rotate(${-rot})" style="pointer-events:none">${it.code}</text>`;
   return `<g transform="translate(${it.x},${sy(room, it.y)}) rotate(${rot})">${inner}${lbl}</g>`;
 }
 
@@ -92,7 +99,7 @@ export function drawPlan(host, room, items, opts) {
   s += dimLine(0, room.W, room.L, room.W, fmt(room.L) + ' מ׳', 0.35);
   s += dimLine(0, room.W, 0, 0, fmt(room.W) + ' מ׳', -0.35);
   // פריטים
-  items.filter(it => C[it.code]).sort((a, b) => (C[a.code].type === 'rug' ? -1 : 0) - (C[b.code].type === 'rug' ? -1 : 0)).forEach(it => {
+  items.filter(it => C[it.code]).sort((a, b) => ((C[a.code].type === 'rug' ? -1 : 0) + (C[a.code].wallMount ? 1 : 0)) - ((C[b.code].type === 'rug' ? -1 : 0) + (C[b.code].wallMount ? 1 : 0))).forEach(it => {
     s += `<g class="it${it.id === opts.selected ? ' sel' : ''}${bad.has(it.id) ? ' bad' : ''}" data-id="${it.id}">${itemShape(room, it)}</g>`;
   });
   // מרחקים לפריט הנבחר
@@ -125,7 +132,7 @@ export function drawPlan(host, room, items, opts) {
     svg.querySelectorAll('.it.sel').forEach(n => n.classList.remove('sel')); g.classList.add('sel');
     // גרירת שולחן מזיזה גם את הכיסאות שלו
     const grp = it.group && C[it.code].type !== 'chair' && C[it.code].type !== 'pouf' ? items.filter(i => i.group === it.group || i.id === it.id) : [it];
-    if (it.group && (C[it.code].type === 'round' || C[it.code].type === 'square' || C[it.code].type === 'rug')) grp.splice(0, grp.length, ...items.filter(i => i.group === it.group || i.id === it.id));
+    if (it.group && (E.isTable(it.code) || C[it.code].type === 'rug')) grp.splice(0, grp.length, ...items.filter(i => i.group === it.group || i.id === it.id));
     drag = { id, moved: false, p0: p, orig: grp.map(i => ({ i, x: i.x, y: i.y, g: svg.querySelector('.it[data-id="' + i.id + '"] > g') })) };
     svg.setPointerCapture(ev.pointerId);
     ev.preventDefault();

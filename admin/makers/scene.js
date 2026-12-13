@@ -145,6 +145,42 @@ function buildItem(it) {
     g.add(box(w, h - 0.1, d, 0xb91c1c, 0, 0.1, 0));
     for (let i = 0; i < 6; i++) g.add(box(w * 0.55, 0.01, 0.005, 0x9ca3af, -w * 0.18, 0.2 + i * 0.11, d / 2 + 0.003));
     wheels(g, [[-w / 2 + 0.05, -d / 2 + 0.05], [w / 2 - 0.05, -d / 2 + 0.05], [-w / 2 + 0.05, d / 2 - 0.05], [w / 2 - 0.05, d / 2 - 0.05]]);
+  } else if (c.type === 'shadow') {
+    // לוח צל: מסגרת עץ עומדת עם מסך לבן שקוף-למחצה, רגליים לעומק
+    const t = 0.04;
+    [-1, 1].forEach(s => { g.add(box(t, h, t, BIRCH, s * (w / 2 - t / 2), 0, 0)); g.add(box(t, 0.03, d, BIRCH, s * (w / 2 - t / 2), 0, 0)); });
+    g.add(box(w, t, t, BIRCH, 0, h - t, 0)); g.add(box(w, 0.12, 0.018, BIRCH, 0, 0.35, 0));
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(w - 2 * t, h - 0.47 - t), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff7e6, emissiveIntensity: 0.25, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+    scr.position.set(0, 0.47 + (h - 0.47 - t) / 2, 0); g.add(scr);
+  } else if (c.type === 'cubby') {
+    // ארונית מודולרית צרה: 8 מגשים נשלפים
+    const t = 0.018, n = 8, rh = (h - 2 * t) / n;
+    g.add(box(t, h, d, BIRCH, -w / 2 + t / 2, 0, 0)); g.add(box(t, h, d, BIRCH, w / 2 - t / 2, 0, 0));
+    g.add(box(w, t, d, BIRCH, 0, 0, 0)); g.add(box(w, t, d, BIRCH, 0, h - t, 0)); g.add(box(w, h, 0.006, 0xd8c39d, 0, 0, -d / 2 + 0.003));
+    for (let j = 0; j < n; j++) g.add(box(w - 2 * t - 0.01, rh * 0.55, d - 0.04, 0xf3e6cf, 0, t + j * rh + 0.01, 0.01));
+  } else if (c.type === 'locker') {
+    // כוורת לוקרים סגורה 3×3
+    const t = 0.018, cw = (w - t) / 3, rh = (h - t) / 3;
+    g.add(box(w, h, d - t, BIRCH, 0, 0, -t / 2));
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+      g.add(box(cw - 0.012, rh - 0.012, t, 0xf1e2c6, -w / 2 + t / 2 + cw * (i + 0.5), t / 2 + rh * j + 0.006, d / 2 - t / 2));
+      g.add(cyl(0.012, 0.015, 0x6b4f2a, -w / 2 + t / 2 + cw * (i + 0.5) + cw * 0.3, t / 2 + rh * (j + 0.5), d / 2 + 0.004, 10));
+    }
+  } else if (c.type === 'lighttable' || c.type === 'legotable') {
+    const top = c.type === 'lighttable'
+      ? new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfffbea, emissiveIntensity: 0.9 })
+      : mat(0x22a050);
+    g.add(box(w, 0.09, d, BIRCH, 0, h - 0.09, 0));
+    const tp = new THREE.Mesh(new THREE.BoxGeometry(w - 0.08, 0.006, d - 0.08), top); tp.position.set(0, h + 0.003, 0); g.add(tp);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(p => g.add(box(0.05, h - 0.09 - (c.type === 'legotable' ? 0.05 : 0), 0.05, BIRCH, p[0] * (w / 2 - 0.04), c.type === 'legotable' ? 0.05 : 0, p[1] * (d / 2 - 0.04))));
+    if (c.type === 'legotable') wheels(g, [[-w / 2 + 0.04, -d / 2 + 0.04], [w / 2 - 0.04, -d / 2 + 0.04], [-w / 2 + 0.04, d / 2 - 0.04], [w / 2 - 0.04, d / 2 - 0.04]]);
+  } else if (c.type === 'magnet') {
+    const z0 = it.z != null ? it.z : c.z, sw = 0.23, gap = w - 2 * sw;
+    [-1, 1].forEach(s => g.add(box(sw, h, 0.004, 0xd9a89a, s * (sw / 2 + gap / 2), z0, d / 2 - 0.002)));
+  } else if (c.type === 'sign') {
+    const z0 = it.z != null ? it.z : c.z;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: textTex('READING CORNER', 900, 120, '#8a5a2b'), transparent: true }));
+    m.position.set(0, z0 + h / 2, d / 2 + 0.002); g.add(m);
   } else if (c.type === 'rug') {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(0xe9c98f)); m.rotation.x = -Math.PI / 2; m.position.y = 0.006; m.receiveShadow = true; g.add(m);
   } else if (c.type === 'pouf') {
