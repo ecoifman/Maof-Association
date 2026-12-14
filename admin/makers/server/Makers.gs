@@ -22,6 +22,8 @@ function makersRoute(body, user) {
     switch (body.action) {
       case 'mk_estimate': return mkEstimate_(body);
       case 'mk_design': return mkDesign_(body);
+      case 'mk_designer': return mkDesigner_(body);
+      case 'mk_design_feedback': return mkDesignFeedback_(body, user);
       case 'mk_render': return mkRender_(body);
       case 'mk_render_status': return mkRenderStatus_(body);
       case 'mk_config': return mkConfig_();
@@ -120,6 +122,59 @@ function mkDesign_(body) {
   var out = JSON.parse(txt), t2 = (out.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('');
   var parsed = JSON.parse(t2.slice(t2.indexOf('{'), t2.lastIndexOf('}') + 1));
   return { ok: true, ops: (parsed.ops || []).slice(0, 40), summary: String(parsed.summary || '').slice(0, 600) };
+}
+
+/* ---------- סוכן מעצב: קונספטים שלמים, סבב שיפור לפי הציון, ולמידה מאהבתי/לא אהבתי ----------
+   ספר הכללים (design-rules.js) מגיע מהלקוח, כך ששינוי כלל לא דורש פריסה מחדש של השרת.
+   דוגמאות המשוב נשמרות ב-Script Properties (MK_DESIGN_EXAMPLES) ונכנסות לכל סבב. */
+var MK_DESIGNER_ROLE = [
+  'You are the senior interior designer of "מעוף לחינוך" (Maof), designing school maker rooms with a fixed furniture catalog.',
+  'You propose complete designs as structured operations. You never set coordinates: a rules engine places everything and scores it.',
+  'Follow the rulebook strictly. Make the concepts clearly different from each other (seating, accent colour and wall, decor story), and each one coherent and impressive.'
+].join('\n');
+
+function mkDesignExamples_() {
+  try { return JSON.parse(mkProp_('MK_DESIGN_EXAMPLES', '[]')) || []; } catch (e) { return []; }
+}
+
+function mkDesigner_(body) {
+  var key = mkProp_('ANTHROPIC_API_KEY');
+  if (!key) return { ok: false, error: 'config', message: 'חסר ANTHROPIC_API_KEY ב-Script Properties' };
+  var mode = body.mode === 'refine' ? 'refine' : 'concepts', n = Math.max(1, Math.min(4, +body.n || 3));
+  var ex = mkDesignExamples_();
+  var liked = ex.filter(function (e) { return e.liked; }), disliked = ex.filter(function (e) { return !e.liked; });
+  var system = [
+    { type: 'text', text: MK_DESIGNER_ROLE + '\n\n' + String(body.rulebook || '').slice(0, 12000) + '\n\n' + String(body.output || '').slice(0, 4000), cache_control: { type: 'ephemeral' } }
+  ];
+  var ctx = 'CATALOG: ' + JSON.stringify(body.catalog || []) + '\nPALETTE: ' + JSON.stringify(body.palette || []) + '\nFLOORS: ' + JSON.stringify(body.floors || []) +
+    '\nPREF KEYS: ' + JSON.stringify(body.prefKeys || {}) + '\nCURRENT STATE: ' + JSON.stringify(body.state || {}) +
+    (liked.length ? '\n\nDESIGNS EYAL LIKED (learn from them):\n' + liked.map(function (e) { return '- ' + e.name + ': ' + e.idea + (e.comment ? ' | comment: ' + e.comment : '') + ' | ops: ' + JSON.stringify(e.ops); }).join('\n') : '') +
+    (disliked.length ? '\n\nDESIGNS EYAL DISLIKED (avoid what made them weak):\n' + disliked.map(function (e) { return '- ' + e.name + ': ' + e.idea + (e.comment ? ' | comment: ' + e.comment : ''); }).join('\n') : '') +
+    (body.brief ? '\n\nBRIEF FROM THE USER (Hebrew): ' + String(body.brief).slice(0, 1500) : '');
+  if (mode === 'concepts') ctx += '\n\nTASK: propose ' + n + ' different complete design concepts for this room.';
+  else ctx += '\n\nYOUR CONCEPTS AFTER THE RULES ENGINE PLACED AND SCORED THEM (score 0-100, weak metrics, tips, rejected ops):\n' + JSON.stringify(body.concepts || []).slice(0, 20000) +
+    '\n\nTASK: improve each concept so its score rises and it looks more impressive, keeping its idea. Return the SAME number of concepts, each with its COMPLETE ops list (applied again to the current state from scratch). Fix rejected ops. Update "idea" if it changed.';
+  var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+    payload: JSON.stringify({ model: mkProp_('MK_DESIGNER_MODEL', mkProp_('MK_CLAUDE_MODEL', 'claude-sonnet-5-5')), max_tokens: 6000, system: system, messages: [{ role: 'user', content: ctx }] })
+  });
+  var code = res.getResponseCode(), txt = res.getContentText();
+  if (code !== 200) return { ok: false, error: 'ai', message: 'Claude ' + code + ': ' + txt.slice(0, 300) };
+  var out = JSON.parse(txt), t2 = (out.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('');
+  var parsed = JSON.parse(t2.slice(t2.indexOf('{'), t2.lastIndexOf('}') + 1));
+  var concepts = (parsed.concepts || []).slice(0, 4).map(function (c) { return { name: String(c.name || '').slice(0, 60), idea: String(c.idea || '').slice(0, 400), ops: (c.ops || []).slice(0, 40) }; });
+  return { ok: true, concepts: concepts, examples: ex.length };
+}
+
+function mkDesignFeedback_(body, user) {
+  var c = body.concept || {};
+  var e = { liked: !!body.liked, name: String(c.name || '').slice(0, 60), idea: String(c.idea || '').slice(0, 300), comment: String(body.comment || '').slice(0, 300), ops: (c.ops || []).slice(0, 25), at: new Date().toISOString().slice(0, 10) };
+  var ex = mkDesignExamples_().filter(function (x) { return !(x.name === e.name && x.idea === e.idea); });
+  ex.push(e);
+  while (ex.length > 12 || JSON.stringify(ex).length > 8500) ex.shift(); // מגבלת Script Property: 9KB לערך
+  PropertiesService.getScriptProperties().setProperty('MK_DESIGN_EXAMPLES', JSON.stringify(ex));
+  return { ok: true, count: ex.length };
 }
 
 /* ---------- הדמיה (Higgsfield) ---------- */
