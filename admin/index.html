@@ -194,6 +194,7 @@ var TILES = [
   { key: 'quotes', ic: '💰', c: '#ffedd5', name: 'הצעות מחיר', desc: 'הצעה בלחיצה מתוך המחירון, שליחה בוואטסאפ/מייל ופולו-אפ אוטומטי' },
   { key: 'mailing', ic: '✉️', c: '#fae8ff', name: 'תפוצה', desc: 'מייל עם פלייר לרשימות תפוצה, תבניות ותצוגה מקדימה (שליחה כבויה בשלב זה)' },
   { key: 'site', ic: '📈', c: '#e0e7ff', name: 'ביצועי האתר', desc: 'Google Analytics וביצועי החיפוש בגוגל, בלחיצה אחת', admin: true },
+  { key: 'profit', ic: '💹', c: '#dcfce7', name: 'רווחיות ותזרים', desc: 'רווח חודשי מהירידים, עלות לליד וצפי תזרים לשישה חודשים', admin: true },
   { key: 'suppliers', ic: '🏭', c: '#e0f2fe', name: 'ספקים', desc: 'ספקי חינוך: מיילים, קטלוג ומחירי עלות — מתעדכנים אוטומטית' },
   { key: 'makers', ic: '🛠', c: '#ccfbf1', name: 'חדרי מייקרים', desc: 'תמונות של חדר ← תכנון לפי תקן מעוף, תלת-ממד בפרופורציות אמיתיות, הדמיה ורשימת כמויות', href: 'makers/' },
   { key: 'users', ic: '🔐', c: '#e0f2fe', name: 'משתמשים והרשאות', desc: 'מי נכנס למערכת ולאילו מודולים', admin: true }
@@ -335,7 +336,7 @@ function render() {
   document.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-go')); }; });
   $('ub').onclick = function (e) { e.stopPropagation(); S.menu = !S.menu; render(); };
   if (S.menu) { $('mpw').onclick = function () { S.menu = false; render(); pwModal(); }; $('mlo').onclick = function () { S.menu = false; logout(); }; }
-  ({ home: viewHome, hours: viewHours, users: viewUsers, materials: viewMaterials, quotes: viewQuotes, suppliers: viewSuppliers, mailing: viewMailing, site: viewSite }[S.view] || viewHome)();
+  ({ home: viewHome, hours: viewHours, users: viewUsers, materials: viewMaterials, quotes: viewQuotes, suppliers: viewSuppliers, mailing: viewMailing, site: viewSite, profit: viewProfit }[S.view] || viewHome)();
 }
 document.addEventListener('click', function () { if (S.menu) { S.menu = false; render(); } });
 function go(v) { S.view = v; S.menu = false; window.scrollTo(0, 0); render(); }
@@ -376,6 +377,50 @@ function viewSite() {
       return '<a class="tile" href="' + l.u + '" target="_blank" rel="noopener"><span class="ti" style="--tc:#e0e7ff">' + l.ic + '</span><h3>' + esc(l.t) + '</h3><p>' + esc(l.d) + '</p><span class="ext">↗</span></a>';
     }).join('') + '</div>';
   $('siteBoth').onclick = function () { SITE_LINKS.forEach(function (l) { window.open(l.u, '_blank', 'noopener'); }); };
+}
+
+/* ---------- רווחיות ותזרים ---------- */
+// החישוב עצמו רץ בגיליון הלידים, בלשוניות "רווחיות חודשית" ו"צפי תזרים". המסך מציג אותן אם בשרת יש את הפעולה profit_panel
+// (הקוד שלה ב-admin/server/profit_panel.gs), ואם אין — מציג קישורים ישירים ללשוניות בחשבון הגוגל של העמותה.
+var PROFIT_SHEET = 'https://docs.google.com/spreadsheets/d/1a6kyWBY1S797DKwkBhOq_2eBFaQJqqncBKgj7DsUOG0/edit?authuser=' + encodeURIComponent(SITE_GOOGLE);
+var PROFIT_TABS = [
+  { gid: 770001, ic: '💹', t: 'רווחיות חודשית', d: 'הכנסות, עלות דרונדן כולל מע״מ, עמלות, פרסום ורווח נקי לכל חודש' },
+  { gid: 770002, ic: '🏦', t: 'צפי תזרים', d: 'שישה חודשים קדימה: תקבולים, תשלומים ויתרה בסוף כל חודש' },
+  { gid: 770003, ic: '🎪', t: 'ירידים', d: 'כאן מזינים כל יריד שנסגר: סוג, תאריך, שעות, סכום וסטטוס' },
+  { gid: 770004, ic: '🧾', t: 'הוצאות חודשיות', d: 'פרסום במטא בפועל, עלויות קבועות והוצאות אחרות' },
+  { gid: 770005, ic: '⚙️', t: 'הגדרות רווחיות', d: 'מע״מ, עמלה, תעריפי דרונדן, תקציב פרסום ויתרת בנק' }
+];
+function viewProfit() {
+  $('main').innerHTML =
+    '<div class="hello"><div><h1>רווחיות ותזרים</h1><p>מתעדכן לבד מגיליון הלידים. יריד נספר בחודש שבו הוא מתקיים.</p></div>' +
+    '<a class="btn" href="' + PROFIT_SHEET + '#gid=770001" target="_blank" rel="noopener">פתיחת הגיליון</a></div>' +
+    '<div id="pfb"><div class="loading"><span class="spin"></span> טוען…</div></div>' +
+    '<div class="tiles" style="margin-top:18px">' + PROFIT_TABS.map(function (l) {
+      return '<a class="tile" href="' + PROFIT_SHEET + '#gid=' + l.gid + '" target="_blank" rel="noopener"><span class="ti" style="--tc:#dcfce7">' + l.ic + '</span><h3>' + esc(l.t) + '</h3><p>' + esc(l.d) + '</p><span class="ext">↗</span></a>';
+    }).join('') + '</div>';
+  api('profit_panel').then(function (r) { if (S.view === 'profit') drawProfit(r); },
+    function () { if (S.view === 'profit') $('pfb').innerHTML = '<div class="hint">המספרים מחושבים בגיליון. הכפתורים למטה פותחים כל לשונית.</div>'; });
+}
+function drawProfit(r) {
+  var mo = r.monthly || [], cf = r.cash || [], k = r.kpi || {};
+  var now = new Date(), key = ('0' + (now.getMonth() + 1)).slice(-2) + '/' + now.getFullYear();
+  var cur = mo.filter(function (x) { return x.month === key; })[0] || {};
+  var low = cf.reduce(function (a, x) { return a == null || x.closing < a.closing ? x : a; }, null);
+  var neg = function (n) { return Number(n) < 0 ? ' class="num" style="color:var(--danger)"' : ' class="num"'; };
+  $('pfb').innerHTML =
+    '<div class="kpis">' +
+      '<div class="kpi hl"><small>רווח נקי החודש</small><b class="num">' + ils(cur.net) + '</b></div>' +
+      '<div class="kpi"><small>ירידים החודש</small><b class="num">' + (cur.fairs || 0) + '</b></div>' +
+      '<div class="kpi"><small>עלות לליד של לקוח</small><b class="num">' + (k.costPerLead ? ils(k.costPerLead) : '—') + '</b></div>' +
+      '<div class="kpi' + (low && low.closing < 0 ? ' bad' : '') + '"><small>היתרה הנמוכה בצפי' + (low ? ' (' + esc(low.month) + ')' : '') + '</small><b class="num">' + (low ? ils(low.closing) : '—') + '</b></div>' +
+    '</div>' +
+    '<div class="card"><table><thead><tr><th>חודש</th><th>ירידים</th><th>הכנסות</th><th class="hide-sm">דרונדן</th><th class="hide-sm">עמלות</th><th>פרסום</th><th>רווח נקי</th></tr></thead><tbody>' +
+      mo.map(function (x) { return '<tr><td class="nw">' + esc(x.month) + '</td><td class="num">' + (x.fairs || 0) + '</td><td class="num">' + ils(x.revenue) + '</td><td class="num hide-sm">' + ils(x.supplier) + '</td><td class="num hide-sm">' + ils(x.commission) + '</td><td class="num">' + ils(x.ads) + '</td><td' + neg(x.net) + '><b>' + ils(x.net) + '</b></td></tr>'; }).join('') +
+    '</tbody></table></div>' +
+    '<h3 style="margin:18px 0 8px">צפי תזרים</h3>' +
+    '<div class="card"><table><thead><tr><th>חודש</th><th>נכנס</th><th>יוצא</th><th>יתרה בסוף החודש</th></tr></thead><tbody>' +
+      cf.map(function (x) { return '<tr><td class="nw">' + esc(x.month) + '</td><td class="num">' + ils(x.inflow) + '</td><td class="num">' + ils(x.outflow) + '</td><td' + neg(x.closing) + '><b>' + ils(x.closing) + '</b></td></tr>'; }).join('') +
+    '</tbody></table></div>';
 }
 
 /* ---------- דיווחי שעות ---------- */
