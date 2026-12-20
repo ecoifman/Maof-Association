@@ -38,7 +38,7 @@
     'K1': { type: 'cabinet', name: 'ארון בירץ׳ סגור עם דלתות וחריטה, גבוה', w: 1.0, d: 0.45, h: 2.0, extra: true },
     'K2': { type: 'cabinet', name: 'ארון בירץ׳ סגור עם דלתות וחריטה, חצי גובה', w: 1.0, d: 0.45, h: 1.0, extra: true },
     // כוורת נגרות עם קופסאות שקופות נשלפות (אייל 13.12): כמו הכוורת שאנחנו בונים, 160×200, בפנים קופסאות שקופות. עלות: כמו כוורת (הנחה שלי, לאישור)
-    'K3': { type: 'bins', name: 'כוורת 1600×2000 עם קופסאות שקופות נשלפות', w: 1.6, d: 0.4, h: 2.0, extra: true, cols: 4, rows: 6, dimGuess: 'עומק 40 ס״מ ו-4×6 קופסאות משוערים. עלות כמו כוורת, לאישור' },
+    'K3': { type: 'bins', name: 'כוורת 1600×2000 עם קופסאות שקופות נשלפות', w: 1.6, d: 0.4, h: 2.0, extra: true, cols: 4, rows: 6, dimGuess: '4×6 קופסאות משוער. עלות לפי הכוורת בהצעת יאשה (160×200×40)' },
     'A1': { type: 'cart', name: 'עגלת כלים Enduro YS-277', w: 0.84, d: 0.46, h: 0.96, optional: true },
     // שכבת נוחות (תקן מעוף), ללא קוד תמחור בבקשה להצעת מחיר
     // העץ של יאשה (yashas-wood.co.il): מידות מדף המוצר באתר
@@ -608,13 +608,19 @@
   }
 
   /* ---------- רשימת כמויות ---------- */
-  /* עלויות נגרות (אייל, 13.12): ש״ח ליחידה ללא מע״מ, לפי חומר. חל על כל המידות של אותו סוג */
+  /* עלויות נגרות: הצעת המחיר של העץ של יאשה (15.12.2026), ש״ח ליחידה ללא מע״מ. נגרות כולה נרכשת מיאשה, והרווח עליה הוא רווח
+     הנגרות (80%, אייל 20.12). ההצעה היא מחיר אחד (רגלי אורן), לכן אותו מחיר לאורן ולבירץ׳ עד שיגיע מחיר שונה לבירץ׳.
+     שולחן נגרים 240×60×60 על גלגלים 1,400; מרובע 120×120 900; עגול Ø110 כולל 6 כיסאות 2,150; כוורת גובה 160, רוחב עד 200,
+     עומק 40 1,950 (גם לספריית החומרים וגם לכוורת הקופסאות); פגבורד מודולרי 240×100 1,800; התקנה 1,000 לסט.
+     עד 15.12: אורן 2,500–2,700 / בירץ׳ 4,000, לוח 2,000 (אייל 13.12). */
   var MATERIALS = { pine: 'אורן מלא (ללא בירץ׳)', birch: 'בירץ׳' };
-  var RFQ_COSTS = { bench: { pine: 2700, birch: 4000 }, round: { pine: 2500, birch: 4000 }, square: { pine: 2500, birch: 4000 }, shelf: { pine: 2500, birch: 4000 }, bins: { pine: 2500, birch: 4000 } };
-  // עלויות קבועות ללא מע״מ (אייל 13.12): לוח בירץ׳ עם חריטה ~2000 (לוח בהתאמה לפי רוחב יחסית ל-2.4 מ׳), עגלת כלים 1500, כיסא = כיסא התלמיד של יאשה
-  var FLAT_COSTS = { panel: 2000, cart: 1500, printer: 1800 }; // ארון מדפסת 1800 (אייל 13.12), המדפסת עצמה לא כלולה
+  var RFQ_COSTS = { bench: { pine: 1400, birch: 1400 }, round: { pine: 2150, birch: 2150 }, square: { pine: 900, birch: 900 }, shelf: { pine: 1950, birch: 1950 }, bins: { pine: 1950, birch: 1950 } };
+  var ROUND_CHAIRS = 6; // השולחן העגול של יאשה כולל 6 כיסאות, לכן הם לא מתומחרים שוב
+  var INSTALL = { name: 'התקנה (העץ של יאשה)', cost: 1000 }; // לסט (חדר), ללא מע״מ
+  // עלויות קבועות ללא מע״מ: פגבורד יאשה 1,800 (לוח בהתאמה לפי רוחב יחסית ל-2.4 מ׳); עגלת כלים 1,500; כיסא = כיסא התלמיד של יאשה
+  var FLAT_COSTS = { panel: 1800, cart: 1500, printer: 1800 }; // ארון מדפסת 1800 (אייל 13.12), המדפסת עצמה לא כלולה
   var SOFT_CORNER = { name: 'פינה רכה (שטיח ופופים)', cost: 2500 }; // אייל 13.12, ללא מע״מ
-  var SUPPLIER_DISCOUNT = { 'העץ של יאשה': 0.2 };
+  var SUPPLIER_DISCOUNT = { 'העץ של יאשה': 0.35 }; // אביזרים מהאתר: 35% הנחה (הצעת יאשה 15.12; עד אז 20%)
   var DELIVERY = { ta: { name: 'הובלה והתקנה (עד תל אביב)', cost: 4000 }, bs: { name: 'הובלה והתקנה (באר שבע)', cost: 6000 } };
   /* מעוף היא עמותה: לא מזדכה על מע״מ ולא מוסיפה מע״מ ללקוח (אייל 13.12). לכן העלות = מה שמשלמים בפועל כולל מע״מ:
      מחיר אתר (כולל מע״מ) פחות הנחה; מחירי ספקים "לפני מע״מ" × 1.18. exempt=false מחזיר את המודל העסקי (עלות ללא מע״מ, מע״מ ללקוח) */
@@ -708,6 +714,21 @@
       if (CATALOG[r.code].type === 'printer') r = Object.assign({}, r, { name: r.name + ' · המדפסת עצמה לא כלולה' });
       return Object.assign({}, r, { key: key, markup: mk, purchased: isPurchased(r.code), cost: cost, costSrc: manual != null && manual !== '' ? 'manual' : std != null ? 'std' : r.price ? 'site' : '', unit: unit, total: unit != null ? unit * r.qty : null, costTotal: cost != null ? cost * r.qty : null });
     });
+    // הכיסאות סביב שולחן עגול כלולים במחיר השולחן (יאשה): מורידים 6 כיסאות לכל שולחן עגול משורות הכיסאות
+    var nRound = rows.reduce(function (a, r) { return a + (CATALOG[r.code].type === 'round' ? r.qty : 0); }, 0), incl = nRound * ROUND_CHAIRS;
+    if (incl) {
+      rows = rows.map(function (r) {
+        if (CATALOG[r.code].type === 'round') return Object.assign({}, r, { name: r.name + ' · כולל ' + ROUND_CHAIRS + ' כיסאות' });
+        if (CATALOG[r.code].type !== 'chair' || !incl) return r;
+        var take = Math.min(incl, r.qty), q = r.qty - take; incl -= take;
+        return Object.assign({}, r, { qty: q, inRound: take, total: r.unit != null ? r.unit * q : null, costTotal: r.cost != null ? r.cost * q : null });
+      }).filter(function (r) { return r.qty > 0; });
+    }
+    // התקנה של יאשה: שורה אחת לסט, כשיש נגרות בחדר; רווח הנגרות
+    if (opts.install !== false && rows.some(function (r) { return hasMaterial(r.code) || CATALOG[r.code].type === 'panel'; })) {
+      var ic = opts.installCost != null ? Number(opts.installCost) : Math.round(INSTALL.cost * gross), iu = Math.round(ic * (1 + markup / 100));
+      rows.push({ key: 'INS', code: 'INS', name: INSTALL.name, qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: false, markup: markup, cost: ic, costSrc: opts.installCost != null ? 'manual' : 'std', unit: iu, total: iu, costTotal: ic });
+    }
     // פינה רכה: שורה אחת כשיש שטיח בחדר, רכש (פער 30% לכל היותר)
     if (items.some(function (i) { return i.code === 'C1'; }) && opts.softCorner !== false) {
       var sc = opts.softCornerCost != null ? Number(opts.softCornerCost) : Math.round(SOFT_CORNER.cost * gross), sm = Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX), su = Math.round(sc * (1 + sm / 100));
@@ -950,7 +971,7 @@
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
+    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize
   };
