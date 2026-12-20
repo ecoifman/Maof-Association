@@ -76,13 +76,13 @@ assert.strictEqual(E.pricing(L2.items, { markup: 80 }).rows.find(r => r.code ===
 const pc = E.pricing(L.items.concat([{ id: 'xc', code: '4.1', x: 0, y: 0, rot: 0 }]), {});
 assert.strictEqual(pc.rows.find(r => r.code === '4.1').markup, 30, 'chair purchase 30%');
 console.log('OK9');
-const tk = E.toolsKit(), tkNo = E.toolsKit({ toolsCnc: false }), tls = pd.rows.find(r => r.code === 'TLS');
+const tk = E.toolsKit(), tkNo = E.toolsKit({ tier: 'basic' }), tls = pd.rows.find(r => r.code === 'TLS');
 assert.strictEqual(tls.cost, tk.cost, 'tools kit cost = sum of breakdown');
 assert.strictEqual(tls.total, Math.round(tk.cost * 1.3), 'tools kit + 30%');
 assert.strictEqual(tls.breakdown.length, E.TOOLS_KIT.items.length, 'breakdown has every item');
-assert.ok(tk.rows.some(r => r.g === 'cnc') && !tkNo.rows.some(r => r.g === 'cnc'), 'CNC toggle');
+assert.ok(!tk.rows.some(r => r.g === 'cnc') && tkNo.cost < tk.cost, 'no CNC in kit; basic cheaper');
 assert.strictEqual(Math.round(tkNo.rows.reduce((a, r) => a + r.total, 0)), tkNo.cost, 'kit total');
-assert.strictEqual(E.pricing(L.items, { toolsCnc: false }).rows.find(r => r.code === 'TLS').cost, tkNo.cost);
+assert.strictEqual(E.pricing(L.items, { toolsTier: 'basic' }).rows.find(r => r.code === 'TLS').cost, tkNo.cost);
 assert.strictEqual(E.pricing(L.items, { toolsCost: 6000 }).rows.find(r => r.code === 'TLS').cost, 6000, 'manual override');
 assert.ok(E.toolsKit({ vatExempt: false }).cost < tk.cost, 'business model: ex-VAT cost');
 assert.ok(!E.pricing(L.items, { tools: false }).rows.some(r => r.code === 'TLS'));
@@ -161,4 +161,20 @@ console.log('OK12');
   assert.ok(!E.pricing(L.items, { install: false }).rows.some(r => r.code === 'INS'));
   assert.strictEqual(E.pricing(L.items, { material: 'pine' }).rows.find(r => r.code === '1.1').cost, 1652, 'same Yasha price for pine');
   console.log('OK16 Yasha quote: chairs in round, install');
+}
+{
+  // רמות כלים ותוספות (אייל 20.12): CNC כבוי כברירת מחדל, מדפסת ו-CNC בשורות נפרדות
+  const b = E.toolsKit({ tier: 'basic' }), x = E.toolsKit({ tier: 'ext' });
+  assert.strictEqual(b.rows.find(r => /מברגה/.test(r.name)).qty, 2, 'basic: 2 drills');
+  assert.ok(!b.rows.some(r => /מקדחת עמוד/.test(r.name)) && x.rows.some(r => /מקדחת עמוד/.test(r.name)), 'drill press only in extended');
+  const p0 = E.pricing(L.items, {});
+  assert.ok(!p0.rows.some(r => r.code === 'CNC' || r.code === 'PRN'), 'no add-ons by default');
+  const pf = E.pricing(L.items, { toolsTier: 'full', toolsCnc: true });
+  const prn = pf.rows.find(r => r.code === 'PRN'), cnc = pf.rows.find(r => r.code === 'CNC');
+  assert.strictEqual(prn.cost, 4290, 'printer 4290 incl VAT'); assert.strictEqual(prn.markup, 30);
+  assert.strictEqual(cnc.cost, Math.round(E.TOOL_ADDONS.CNC.price * 1.18 * 100) / 100, 'CNC USD price + VAT');
+  assert.strictEqual(pf.rows.find(r => r.code === 'TLS').cost, x.cost, 'full = extended kit + printer row');
+  assert.ok(E.pricing(L.items, { printer: true, toolsTier: 'basic' }).rows.some(r => r.code === 'PRN'), 'printer add-on with basic');
+  assert.strictEqual(E.pricing(L.items, { toolsCnc: true, costs: { CNC: 9000 } }).rows.find(r => r.code === 'CNC').cost, 9000, 'manual add-on cost');
+  console.log('OK17 tool tiers + add-ons');
 }

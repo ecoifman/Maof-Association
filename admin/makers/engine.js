@@ -643,15 +643,14 @@
   // רכש (פריטי ספק, עגלה, כיסאות שנקנים): פער 30% ולא יותר; ייצור עצמי (נגרות): רווח הפרויקט
   var PURCHASE_MARKUP_MAX = 30;
   /* חבילת כלים (אייל 20.12): שורה אחת בהצעה, עם פירוק לכל פריט. price = המחיר כפי שהמקור נתן אותו; vat = האם הוא כולל מע״מ.
-     est = הערכה ולא מחיר מאומת. קבוצה cnc נכללת רק כשבוחרים CNC (toolsCnc). עלות החבילה = סכום הפריטים ללא מע״מ.
+     est = הערכה ולא מחיר מאומת. ה-CNC יצא מהחבילה לתוספת נפרדת (TOOL_ADDONS, 20.12). עלות החבילה = סכום הפריטים ללא מע״מ.
      לפני 20.12 החבילה הייתה סכום אחד של ~5,000 ללא מע״מ (אייל 13.12). */
   var USD_ILS = 3.32; // שער יציג אחרון שפורסם בביזפורטל, 1.12.2026. הערכה, לעדכן ביום ההזמנה
   var TOOLS_KIT = {
     name: 'חבילת כלים לחדר מייקרים',
     items: [
-      { g: 'power', name: 'מברגה/מקדחה 18V עם סוללה ומטען (מקיטה DHP490 או מקביל)', qty: 4, price: 649.9, vat: true, src: 'הום סנטר, מחיר אתר, אוקטובר 2026 (בסניף 699.90). גוף בלבד DDF484 בזאפ מ-476' },
-      { g: 'power', name: 'מקדחת עמוד שולחנית 13 מ״מ 350W (INGCO)', qty: 1, price: 499.9, vat: true, src: 'הום סנטר, מחיר אתר, דצמבר 2026 (בסניף 599.90)' },
-      { g: 'cnc', name: 'מכונת CNC שולחנית סגורה (Makera Carvera Air, 30×20×13 ס״מ)', qty: 1, price: Math.round(2699 * USD_ILS), vat: false, usd: 2699, est: true, src: 'makera.com: 2,699$ מחיר רגיל (2,199$ במבצע), דצמבר 2026, לפי 3.32 ₪ לדולר. בלי משלוח ומכס, לא נבדקו' },
+      { g: 'power', name: 'מברגה/מקדחה 18V עם סוללה ומטען (מקיטה DHP490 או מקביל)', qty: 4, basicQty: 2, price: 649.9, vat: true, src: 'הום סנטר, מחיר אתר, אוקטובר 2026 (בסניף 699.90). גוף בלבד DDF484 בזאפ מ-476' },
+      { g: 'power', name: 'מקדחת עמוד שולחנית 13 מ״מ 350W (INGCO)', qty: 1, tier: 'ext', price: 499.9, vat: true, src: 'הום סנטר, מחיר אתר, דצמבר 2026 (בסניף 599.90)' },
       { g: 'hand', name: 'קליבת נגרים', qty: 10, price: 10, vat: true, src: 'מקסטוק לפי אייל, אוקטובר 2026' },
       { g: 'hand', name: 'פטיש תפסן', qty: 8, price: 25, vat: true, est: true, src: 'הערכה בטווח מקסטוק 10–30 (אייל, אוקטובר 2026)' },
       { g: 'hand', name: 'שופין / פצירה', qty: 6, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
@@ -672,17 +671,26 @@
       { g: 'store', name: 'מילוי ברגים, אומים ומסמרים', qty: 1, price: 150, vat: true, est: true, src: 'הום סנטר: מארז 400 ברגים 59.90, × 2–3' }
     ]
   };
-  var TOOL_GROUPS = { power: 'כלי חשמל ומקדחות', cnc: 'CNC', hand: 'כלי יד', safety: 'בטיחות', store: 'אחסון וחומרי חיבור' };
+  /* רמות חבילת הכלים (אייל 20.12): בסיסית = כלי יד, בטיחות ואחסון + 2 מברגות; מורחבת = 4 מברגות + מקדחת עמוד;
+     מלאה = מורחבת + מדפסת תלת-ממד. המדפסת וה-CNC הן תוספות, כל אחת בשורה נפרדת בהצעה (רכש, עד 30%). ה-CNC כבוי כברירת מחדל. */
+  var TOOL_TIERS = { basic: 'בסיסית', ext: 'מורחבת', full: 'מלאה (מורחבת + מדפסת תלת-ממד)' };
+  var TOOL_ADDONS = {
+    PRN: { code: 'PRN', name: 'מדפסת תלת-ממד Bambu Lab P2S Combo (עם AMS 2 Pro)', price: 4290, vat: true, src: 'באג, היבואן הרשמי: 4,290 כולל מע״מ, דצמבר 2026 (מכירה מוקדמת)' },
+    CNC: { code: 'CNC', name: 'מכונת CNC שולחנית סגורה (Makera Carvera Air, 30×20×13 ס״מ)', qty: 1, price: Math.round(2699 * USD_ILS), vat: false, usd: 2699, est: true, src: 'makera.com: 2,699$ מחיר רגיל (2,199$ במבצע), דצמבר 2026, לפי 3.32 ₪ לדולר. בלי משלוח ומכס, לא נבדקו' }
+  };
+  var TOOL_GROUPS = { power: 'כלי חשמל ומקדחות', hand: 'כלי יד', safety: 'בטיחות', store: 'אחסון וחומרי חיבור' };
   /* פירוק החבילה: עלות ליחידה וסה״כ, ללא מע״מ (net) ובפועל (gross: כולל מע״מ כשמעוף פטורה) */
+  function addonCost(a, vat, exempt) { var net = a.vat ? a.price / (1 + vat) : a.price; return Math.round((exempt ? net * (1 + vat) : net) * 100) / 100; }
   function toolsKit(opts) {
     opts = opts || {};
-    var vat = opts.vat != null ? opts.vat : VAT, exempt = opts.vatExempt !== false, cnc = opts.toolsCnc !== false;
-    var rows = TOOLS_KIT.items.filter(function (it) { return cnc || it.g !== 'cnc'; }).map(function (it) {
+    var vat = opts.vat != null ? opts.vat : VAT, exempt = opts.vatExempt !== false, tier = TOOL_TIERS[opts.tier] ? opts.tier : 'ext';
+    var rows = TOOLS_KIT.items.filter(function (it) { return tier !== 'basic' || it.tier !== 'ext'; }).map(function (it) {
+      var q = tier === 'basic' && it.basicQty ? it.basicQty : it.qty;
       var net = it.vat ? it.price / (1 + vat) : it.price, unit = Math.round((exempt ? net * (1 + vat) : net) * 100) / 100;
-      return Object.assign({}, it, { group: TOOL_GROUPS[it.g], net: Math.round(net * 100) / 100, unit: unit, total: Math.round(unit * it.qty * 100) / 100 });
+      return Object.assign({}, it, { qty: q, group: TOOL_GROUPS[it.g], net: Math.round(net * 100) / 100, unit: unit, total: Math.round(unit * q * 100) / 100 });
     });
     var total = Math.round(rows.reduce(function (a, r) { return a + r.total; }, 0)), net = Math.round(rows.reduce(function (a, r) { return a + r.net * r.qty; }, 0));
-    return { rows: rows, cost: total, net: net, cnc: cnc, est: rows.filter(function (r) { return r.est; }).length };
+    return { rows: rows, cost: total, net: net, tier: tier, tierName: TOOL_TIERS[tier], est: rows.filter(function (r) { return r.est; }).length };
   }
   function isPurchased(code) { var c = CATALOG[code]; return !!c && (!!c.supplier || c.type === 'cart' || c.type === 'chair'); }
   function hasMaterial(code) { var c = CATALOG[code]; return !!c && !!RFQ_COSTS[c.type]; }
@@ -734,12 +742,19 @@
       var sc = opts.softCornerCost != null ? Number(opts.softCornerCost) : Math.round(SOFT_CORNER.cost * gross), sm = Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX), su = Math.round(sc * (1 + sm / 100));
       rows.push({ key: 'SFT', code: 'SFT', name: SOFT_CORNER.name, qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: true, markup: sm, cost: sc, costSrc: opts.softCornerCost != null ? 'manual' : 'std', unit: su, total: su, costTotal: sc });
     }
-    // אבזור וכלים: שורה אחת, רכש (פער 30% לכל היותר)
+    // אבזור וכלים: שורה אחת לפי רמה, רכש (פער 30% לכל היותר); מדפסת ו-CNC בשורות נפרדות
+    var pm = Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX);
     if (opts.tools !== false) {
-      var tk = toolsKit({ vat: vat, vatExempt: exempt, toolsCnc: opts.toolsCnc });
-      var tc = opts.toolsCost != null ? Number(opts.toolsCost) : tk.cost, tm = Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX), tu = Math.round(tc * (1 + tm / 100));
-      rows.push({ key: 'TLS', code: 'TLS', name: TOOLS_KIT.name + (tk.cnc ? ' (כולל CNC)' : ''), qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: true, markup: tm, cost: tc, costSrc: opts.toolsCost != null ? 'manual' : 'std', unit: tu, total: tu, costTotal: tc, breakdown: tk.rows });
+      var tk = toolsKit({ vat: vat, vatExempt: exempt, tier: opts.toolsTier });
+      var tc = opts.toolsCost != null ? Number(opts.toolsCost) : tk.cost, tu = Math.round(tc * (1 + pm / 100));
+      rows.push({ key: 'TLS', code: 'TLS', name: TOOLS_KIT.name + ' · ' + TOOL_TIERS[tk.tier === 'full' ? 'ext' : tk.tier], qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: true, markup: pm, cost: tc, costSrc: opts.toolsCost != null ? 'manual' : 'std', unit: tu, total: tu, costTotal: tc, breakdown: tk.rows, tier: tk.tier });
     }
+    var addOn = { PRN: opts.tools !== false && opts.toolsTier === 'full' || opts.printer === true, CNC: opts.toolsCnc === true };
+    ['PRN', 'CNC'].forEach(function (k) {
+      if (!addOn[k]) return;
+      var a = TOOL_ADDONS[k], man = costs[k] != null && costs[k] !== '', ac = man ? Number(costs[k]) : addonCost(a, vat, exempt), au = Math.round(ac * (1 + pm / 100));
+      rows.push({ key: k, code: k, name: a.name, qty: 1, w: 0, d: 0, h: 0, addon: true, purchased: true, markup: pm, cost: ac, unit: au, total: au, costTotal: ac, costSrc: man ? 'manual' : 'std', est: !!a.est, src: a.src });
+    });
     // הובלה והתקנה: לפי אזור, מחיר ללקוח בלי רווח נוסף; אזור אחר = סכום ידני
     var dv = opts.delivery && (DELIVERY[opts.delivery] || (opts.deliveryCost != null ? { name: 'הובלה והתקנה' + (opts.deliveryName ? ' (' + opts.deliveryName + ')' : ''), cost: Number(opts.deliveryCost) } : null));
     if (dv && DELIVERY[opts.delivery]) dv = { name: dv.name, cost: Math.round(dv.cost * gross) };
@@ -971,7 +986,7 @@
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
+    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_TIERS: TOOL_TIERS, TOOL_ADDONS: TOOL_ADDONS, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize
   };
