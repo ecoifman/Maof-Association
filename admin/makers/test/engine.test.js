@@ -171,10 +171,13 @@ console.log('OK12');
   assert.ok(!p0.rows.some(r => r.code === 'CNC' || r.code === 'PRN'), 'no add-ons by default');
   const pf = E.pricing(L.items, { toolsTier: 'full', toolsCnc: true });
   const prn = pf.rows.find(r => r.code === 'PRN'), cnc = pf.rows.find(r => r.code === 'CNC');
-  assert.strictEqual(prn.cost, 4290, 'printer 4290 incl VAT'); assert.strictEqual(prn.markup, 30);
+  assert.strictEqual(prn.cost, 1690 + 6 * 96, 'full kit: advanced printer A1 Combo + 6 rolls'); assert.strictEqual(prn.tier, 'adv'); assert.strictEqual(prn.markup, 30);
   assert.strictEqual(cnc.cost, Math.round(E.TOOL_ADDONS.CNC.price * 1.18 * 100) / 100, 'CNC USD price + VAT');
   assert.strictEqual(pf.rows.find(r => r.code === 'TLS').cost, x.cost, 'full = extended kit + printer row');
-  assert.ok(E.pricing(L.items, { printer: true, toolsTier: 'basic' }).rows.some(r => r.code === 'PRN'), 'printer add-on with basic');
+  assert.strictEqual(E.pricing(L.items, { printerTier: 'basic', toolsTier: 'basic' }).rows.find(r => r.code === 'PRN').cost, 1490 + 4 * 96, 'basic printer A1 mini + 4 rolls');
+  const pp3 = E.pricing(L.items, { printerTier: 'pro' }).rows.find(r => r.code === 'PRN');
+  assert.strictEqual(pp3.cost, 4290 + 8 * 96); assert.strictEqual(pp3.unit, Math.round((4290 + 8 * 96) * 1.3), 'pro printer + 30%');
+  assert.strictEqual(E.pricing(L.items, { printerTier: 'pro', vatExempt: false }).rows.find(r => r.code === 'PRN').cost, Math.round((4290 + 8 * 96) / 1.18 * 100) / 100, 'business model ex VAT');
   assert.strictEqual(E.pricing(L.items, { toolsCnc: true, costs: { CNC: 9000 } }).rows.find(r => r.code === 'CNC').cost, 9000, 'manual add-on cost');
   console.log('OK17 tool tiers + add-ons');
 }

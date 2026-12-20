@@ -674,8 +674,17 @@
   /* רמות חבילת הכלים (אייל 20.12): בסיסית = כלי יד, בטיחות ואחסון + 2 מברגות; מורחבת = 4 מברגות + מקדחת עמוד;
      מלאה = מורחבת + מדפסת תלת-ממד. המדפסת וה-CNC הן תוספות, כל אחת בשורה נפרדת בהצעה (רכש, עד 30%). ה-CNC כבוי כברירת מחדל. */
   var TOOL_TIERS = { basic: 'בסיסית', ext: 'מורחבת', full: 'מלאה (מורחבת + מדפסת תלת-ממד)' };
+  /* מדפסת תלת-ממד בשלוש רמות (אייל 20.12), מחירים כולל מע״מ. כל רמה = מדפסת + גלילי פילמנט PLA Basic 1 ק״ג להתחלה.
+     מחירי המדפסות לפי דף המותג של באג (bug.co.il/bambulab) כפי שהופיע בחיפוש, דצמבר 2026; לא נבדק ישירות (האתר חסום מכאן).
+     P2S: בדף המותג 3,299, בדף המוצר 4,290 (מכירה מוקדמת), לקחתי את הגבוה. פילמנט: ספיידר תלת מימד 96 לגליל. */
+  var FILAMENT = { name: 'גליל פילמנט Bambu Lab PLA Basic 1 ק״ג', price: 96, src: 'ספיידר תלת מימד, מחיר אתר, דצמבר 2026 (בחנויות אחרות 89–129)' };
+  var PRINTER_TIERS = {
+    basic: { name: 'בסיסית', model: 'Bambu Lab A1 mini Combo (שולחן 18×18 ס״מ, AMS lite ל-4 צבעים)', price: 1490, rolls: 4, src: 'באג, 1,490 (3DbotX 1,990)' },
+    adv: { name: 'מתקדמת', model: 'Bambu Lab A1 Combo (שולחן 25.6×25.6 ס״מ, AMS lite ל-4 צבעים)', price: 1690, rolls: 6, src: 'באג, 1,690 (3DbotX 1,890)' },
+    pro: { name: 'מקצועית', model: 'Bambu Lab P2S Combo (סגורה עם סינון אוויר, 25.6×25.6 ס״מ, AMS 2 Pro)', price: 4290, rolls: 8, est: true, src: 'באג: 4,290 בדף המוצר (מכירה מוקדמת), 3,299 בדף המותג; קופיטק 3,879, 3DbotX 3,990' }
+  };
+  function printerCost(tier) { var t = PRINTER_TIERS[tier]; return t ? t.price + t.rolls * FILAMENT.price : null; }
   var TOOL_ADDONS = {
-    PRN: { code: 'PRN', name: 'מדפסת תלת-ממד Bambu Lab P2S Combo (עם AMS 2 Pro)', price: 4290, vat: true, src: 'באג, היבואן הרשמי: 4,290 כולל מע״מ, דצמבר 2026 (מכירה מוקדמת)' },
     CNC: { code: 'CNC', name: 'מכונת CNC שולחנית סגורה (Makera Carvera Air, 30×20×13 ס״מ)', qty: 1, price: Math.round(2699 * USD_ILS), vat: false, usd: 2699, est: true, src: 'makera.com: 2,699$ מחיר רגיל (2,199$ במבצע), דצמבר 2026, לפי 3.32 ₪ לדולר. בלי משלוח ומכס, לא נבדקו' }
   };
   var TOOL_GROUPS = { power: 'כלי חשמל ומקדחות', hand: 'כלי יד', safety: 'בטיחות', store: 'אחסון וחומרי חיבור' };
@@ -749,12 +758,17 @@
       var tc = opts.toolsCost != null ? Number(opts.toolsCost) : tk.cost, tu = Math.round(tc * (1 + pm / 100));
       rows.push({ key: 'TLS', code: 'TLS', name: TOOLS_KIT.name + ' · ' + TOOL_TIERS[tk.tier === 'full' ? 'ext' : tk.tier], qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: true, markup: pm, cost: tc, costSrc: opts.toolsCost != null ? 'manual' : 'std', unit: tu, total: tu, costTotal: tc, breakdown: tk.rows, tier: tk.tier });
     }
-    var addOn = { PRN: opts.tools !== false && opts.toolsTier === 'full' || opts.printer === true, CNC: opts.toolsCnc === true };
-    ['PRN', 'CNC'].forEach(function (k) {
-      if (!addOn[k]) return;
-      var a = TOOL_ADDONS[k], man = costs[k] != null && costs[k] !== '', ac = man ? Number(costs[k]) : addonCost(a, vat, exempt), au = Math.round(ac * (1 + pm / 100));
-      rows.push({ key: k, code: k, name: a.name, qty: 1, w: 0, d: 0, h: 0, addon: true, purchased: true, markup: pm, cost: ac, unit: au, total: au, costTotal: ac, costSrc: man ? 'manual' : 'std', est: !!a.est, src: a.src });
-    });
+    // מדפסת: שורה לפי רמה (מדפסת + פילמנט). חבילה מלאה בלי רמה שנבחרה = מתקדמת
+    var ptier = PRINTER_TIERS[opts.printerTier] ? opts.printerTier : opts.tools !== false && opts.toolsTier === 'full' ? 'adv' : null;
+    if (ptier) {
+      var pt = PRINTER_TIERS[ptier], pman = costs.PRN != null && costs.PRN !== '', pc = pman ? Number(costs.PRN) : addonCost({ price: printerCost(ptier), vat: true }, vat, exempt), pu = Math.round(pc * (1 + pm / 100));
+      rows.push({ key: 'PRN', code: 'PRN', name: 'מדפסת תלת-ממד · ' + pt.name + ': ' + pt.model + ' + ' + pt.rolls + ' גלילי PLA', qty: 1, w: 0, d: 0, h: 0, addon: true, purchased: true, markup: pm, cost: pc, costSrc: pman ? 'manual' : 'std', unit: pu, total: pu, costTotal: pc, est: !!pt.est, src: pt.src, tier: ptier,
+        breakdown: [{ name: pt.model, qty: 1, unit: pt.price, total: pt.price, src: pt.src, est: !!pt.est }, { name: FILAMENT.name, qty: pt.rolls, unit: FILAMENT.price, total: FILAMENT.price * pt.rolls, src: FILAMENT.src }] });
+    }
+    if (opts.toolsCnc === true) {
+      var a = TOOL_ADDONS.CNC, man = costs.CNC != null && costs.CNC !== '', ac = man ? Number(costs.CNC) : addonCost(a, vat, exempt), au = Math.round(ac * (1 + pm / 100));
+      rows.push({ key: 'CNC', code: 'CNC', name: a.name, qty: 1, w: 0, d: 0, h: 0, addon: true, purchased: true, markup: pm, cost: ac, costSrc: man ? 'manual' : 'std', unit: au, total: au, costTotal: ac, est: !!a.est, src: a.src });
+    }
     // הובלה והתקנה: לפי אזור, מחיר ללקוח בלי רווח נוסף; אזור אחר = סכום ידני
     var dv = opts.delivery && (DELIVERY[opts.delivery] || (opts.deliveryCost != null ? { name: 'הובלה והתקנה' + (opts.deliveryName ? ' (' + opts.deliveryName + ')' : ''), cost: Number(opts.deliveryCost) } : null));
     if (dv && DELIVERY[opts.delivery]) dv = { name: dv.name, cost: Math.round(dv.cost * gross) };
@@ -986,7 +1000,7 @@
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_TIERS: TOOL_TIERS, TOOL_ADDONS: TOOL_ADDONS, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
+    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_TIERS: TOOL_TIERS, TOOL_ADDONS: TOOL_ADDONS, PRINTER_TIERS: PRINTER_TIERS, FILAMENT: FILAMENT, printerCost: printerCost, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize
   };
