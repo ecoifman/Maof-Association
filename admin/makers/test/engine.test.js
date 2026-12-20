@@ -75,7 +75,15 @@ assert.strictEqual(pd.rows.find(r => r.code === '3.1').unit, Math.round(4720 * 1
 assert.strictEqual(E.pricing(L2.items, { markup: 80 }).rows.find(r => r.code === '2.1').cost, 4720, 'square = round');
 assert.strictEqual(pd.rows.find(r => r.code === '4.1').markup, 30, 'chair purchase 30%');
 console.log('OK9');
-assert.strictEqual(pd.rows.find(r => r.code === 'TLS').total, Math.round(5900 * 1.3), 'tools kit 5000+VAT + 30%');
+const tk = E.toolsKit(), tkNo = E.toolsKit({ toolsCnc: false }), tls = pd.rows.find(r => r.code === 'TLS');
+assert.strictEqual(tls.cost, tk.cost, 'tools kit cost = sum of breakdown');
+assert.strictEqual(tls.total, Math.round(tk.cost * 1.3), 'tools kit + 30%');
+assert.strictEqual(tls.breakdown.length, E.TOOLS_KIT.items.length, 'breakdown has every item');
+assert.ok(tk.rows.some(r => r.g === 'cnc') && !tkNo.rows.some(r => r.g === 'cnc'), 'CNC toggle');
+assert.strictEqual(Math.round(tkNo.rows.reduce((a, r) => a + r.total, 0)), tkNo.cost, 'kit total');
+assert.strictEqual(E.pricing(L.items, { toolsCnc: false }).rows.find(r => r.code === 'TLS').cost, tkNo.cost);
+assert.strictEqual(E.pricing(L.items, { toolsCost: 6000 }).rows.find(r => r.code === 'TLS').cost, 6000, 'manual override');
+assert.ok(E.toolsKit({ vatExempt: false }).cost < tk.cost, 'business model: ex-VAT cost');
 assert.ok(!E.pricing(L.items, { tools: false }).rows.some(r => r.code === 'TLS'));
 console.log('OK10');
 // ספריית CNC
