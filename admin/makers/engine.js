@@ -30,6 +30,7 @@
     '6.3': { type: 'panel', name: 'לוח תלייה 1000×2200', w: 2.2, d: 0.05, h: 1.0 },
     '6.4': { type: 'panel', name: 'לוח תלייה 1000×2000', w: 2.0, d: 0.05, h: 1.0 },
     // לוח תלייה בהתאמה אישית (רוחב לפי הזמנה), להשלמת קיר מקיר לקיר
+    'S1': { type: 'dshelf', name: 'מדף תצוגה לפי מידה לעבודות תלמידים', w: 1.2, d: 0.22, h: 0.32, z: 1.15, extra: true, wallMount: true, customW: true, unpriced: true }, // אייל 23.12: אורך לפי מידה; מחיר עדיין לא נקבע
     'X6': { type: 'panel', name: 'לוח תלייה בהתאמה (רוחב לפי הזמנה) 1200×', w: 1.0, d: 0.05, h: 1.2, extra: true },
     // פריטים נוספים (לא בבקשה להצעת המחיר הנוכחית). מידות משוערות, לעדכון
     // ארון בסיס למדפסת Bambu Lab P2S Combo: מדפסת 392×406×478 + AMS 2 Pro מעליה (368×283×224) ≈ 702 מ"מ.
@@ -858,8 +859,8 @@
       var c = CATALOG[it.code]; if (!c) return;
       var mat = hasMaterial(it.code) ? (it.material || defMaterial || 'birch') : '';
       var sz = c.scales ? (it.size || 'M') : '';
-      var k = (it.code === 'X6' ? 'X6:' + itemSize(it).w : it.code) + (mat ? ':' + mat : '') + (sz ? ':' + sz : ''); // לוח בהתאמה: שורה לכל רוחב; שורה לכל חומר
-      m[k] = m[k] || { code: it.code, key: k, material: mat, name: c.name + (it.code === 'X6' ? Math.round(itemSize(it).w * 1000) : '') + (mat ? ' · ' + MATERIALS[mat] : '') + (sz ? ' · גודל ' + sz : ''), size: sz, qty: 0, comfort: !!c.comfort, optional: !!c.optional, extra: !!c.extra, supplier: c.supplier || '', price: c.price || null, url: c.url || '', dimGuess: c.dimGuess || '', w: itemSize(it).w, d: itemSize(it).d, h: itemSize(it).h };
+      var k = (it.code === 'X6' || c.customW ? it.code + ':' + itemSize(it).w : it.code) + (mat ? ':' + mat : '') + (sz ? ':' + sz : ''); // לוח בהתאמה: שורה לכל רוחב; שורה לכל חומר
+      m[k] = m[k] || { code: it.code, key: k, material: mat, name: c.name + (it.code === 'X6' ? Math.round(itemSize(it).w * 1000) : c.customW ? ' ' + Math.round(itemSize(it).w * 100) + ' ס״מ' : '') + (mat ? ' · ' + MATERIALS[mat] : '') + (sz ? ' · גודל ' + sz : ''), size: sz, qty: 0, comfort: !!c.comfort, optional: !!c.optional, extra: !!c.extra, supplier: c.supplier || '', price: c.price || null, url: c.url || '', dimGuess: c.dimGuess || '', w: itemSize(it).w, d: itemSize(it).d, h: itemSize(it).h };
       m[k].qty++;
     });
     var order = Object.keys(CATALOG);
@@ -1055,6 +1056,7 @@
       has('shelf') ? 'the shelf drawers in the same muted colours as drawn' : '',
       has('rug') ? 'a low-pile rug' + (has('pouf') ? ' and fabric poufs in the same colours as drawn' : '') : '',
       has('cnc') ? 'CNC-cut birch plywood title letters and wall decor, and zone signs as birch plywood plaques with laser-engraved dark Hebrew text, same shapes, sizes and colours as drawn' : '',
+      has('dshelf') ? 'birch wall display shelves with students\' maker projects on them (cardboard models, small robots, clay figures, colourful 3D prints), exactly where drawn' : '',
       has('legotable') ? 'the low mobile LEGO table: its top is a green LEGO baseplate with visible round studs, with colourful LEGO bricks scattered on it and a half-built colourful LEGO model in the middle, clearly recognisable as a LEGO building table' : '',
       sup ? 'supplier furniture in natural light wood' : '',
       'Hebrew text and logos kept exactly as drawn'
