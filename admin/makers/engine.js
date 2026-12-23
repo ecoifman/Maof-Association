@@ -960,6 +960,147 @@
     return out;
   }
 
+  /* ---------- הצמדה חכמה אחרי גרירה או שחרור בתלת-ממד (אייל 23.12) ----------
+     שלטים וקישוטים: לקיר, בלי לחפוף פתחים ופריטים אחרים, מיושרים לגובה השכנים ולמרכז הקיר.
+     ספריות וארונות: צמודים לקיר, מחליקים לקטע פנוי. שולחן נגרים ראשון: לקיר המרכזי, הבאים במרחק מעבר.
+     שולחנות ישיבה: למקום הפנוי הקרוב (בשחרור מהגלריה, עם משיכה למרכז החדר).
+     מחזיר { moved, note } ומשנה את הפריטים במקום. */
+  function wallT(it) { return it.wall === 'S' || it.wall === 'N' ? it.x : it.y; }
+  function groupOf(items, it) {
+    var c = CATALOG[it.code];
+    if (it.group && (isTable(it.code) || c.type === 'rug' || c.type === 'bench')) return items.filter(function (i) { return i.group === it.group || i === it; });
+    return [it];
+  }
+  function groupBox(grp) {
+    var b = null;
+    grp.forEach(function (i) { if (!CATALOG[i.code] || !onFloor(i.code) || CATALOG[i.code].type === 'rug' && grp.length > 1) return; var f = bbox(footprint(i)); b = b ? { x0: Math.min(b.x0, f.x0), y0: Math.min(b.y0, f.y0), x1: Math.max(b.x1, f.x1), y1: Math.max(b.y1, f.y1) } : f; });
+    return b;
+  }
+  function smartPlace(room, items, id, opts) {
+    opts = opts || {};
+    var it = items.filter(function (i) { return i.id === id; })[0]; if (!it || !CATALOG[it.code]) return { moved: false };
+    var c = CATALOG[it.code], cw = opts.centralWall || room.centralWall || 'N';
+    if (c.wallMount || c.type === 'panel') return placeDecor(room, items, it);
+    if (isWallItem(it.code)) return placeWallFloor(room, items, it);
+    if (c.type === 'rug') return { moved: false };
+    return placeFloorGroup(room, items, it, cw, opts);
+  }
+  /* שלט/קישוט על קיר: מלבן (t,z) */
+  function placeDecor(room, items, it) {
+    var c = CATALOG[it.code], wall = it.wall || nearestWallOf(room, it.x, it.y), len = wallLen(room, wall), H = room.H || 2.8;
+    var w = it.w || c.w, h = it.h || c.h, t0 = wallT(it), z0 = it.z != null ? it.z : (c.z != null ? c.z : 1.2), note = null;
+    var blocks = (room.openings || []).filter(function (o) { return o.wall === wall; }).map(function (o) { var oh = o.height || (o.type === 'door' ? 2.1 : 1.2), s = o.sill || 0; return { a: o.offset - 0.03, b: o.offset + o.width + 0.03, z0: s - 0.03, z1: s + oh + 0.03 }; });
+    items.forEach(function (o) {
+      if (o === it || !CATALOG[o.code] || o.wall !== wall) return; var oc = CATALOG[o.code], ow = o.w || oc.w, oh = o.h || oc.h, oz = oc.wallMount || oc.type === 'panel' ? (o.z || 0) : 0;
+      blocks.push({ a: wallT(o) - ow / 2 - 0.05, b: wallT(o) + ow / 2 + 0.05, z0: oz - 0.05, z1: oz + oh + 0.05, other: o });
+    });
+    // יישור: לגובה המרכז של שכן על אותו קיר, ולמרכז הקיר
+    var zc = z0 + h / 2, bestZ = null;
+    blocks.forEach(function (b) { if (!b.other || !(CATALOG[b.other.code].wallMount)) return; var oc = (b.z0 + b.z1) / 2; if (Math.abs(oc - zc) < 0.12 && (bestZ == null || Math.abs(oc - zc) < Math.abs(bestZ - zc))) bestZ = oc; });
+    if (bestZ != null) z0 = bestZ - h / 2;
+    if (Math.abs(t0 - len / 2) < 0.12) t0 = len / 2;
+    var free = function (t, z) {
+      if (t - w / 2 < 0.02 || t + w / 2 > len - 0.02 || z < 0.05 || z + h > H - 0.02) return false;
+      return !blocks.some(function (b) { return t + w / 2 > b.a && t - w / 2 < b.b && z + h > b.z0 && z < b.z1; });
+    };
+    var best = null;
+    if (free(t0, z0)) best = [t0, z0];
+    else for (var r = 0.05; r <= Math.max(len, H) && !best; r += 0.05)
+      for (var k = -r; k <= r + 1e-9 && !best; k += 0.05) { // קודם לאורך הקיר, אחר כך בגובה
+        [[t0 + k, z0 + (r - Math.abs(k))], [t0 + k, z0 - (r - Math.abs(k))]].forEach(function (q) { if (!best && free(q[0], q[1])) best = q; });
+      }
+    if (!best) return { moved: false, note: 'אין מקום פנוי על הקיר הזה' };
+    var p = onWall(room, wall, best[0], it.d || c.d), moved = Math.abs(best[0] - wallT(it)) > 0.01 || Math.abs(best[1] - (it.z || 0)) > 0.01;
+    if (Math.abs(best[0] - t0) > 0.06 || Math.abs(best[1] - z0) > 0.06) note = 'הוזז כדי לא לחפוף פתח או פריט אחר על הקיר';
+    else if (bestZ != null) note = 'יושר לגובה הפריט השכן';
+    Object.assign(it, { x: round2(p.x), y: round2(p.y), rot: p.rot, wall: wall, z: round2(best[1]) });
+    return { moved: moved, note: note };
+  }
+  function nearestWallOf(room, x, y) { var d = { S: y, N: room.W - y, W: x, E: room.L - x }; return Object.keys(d).sort(function (a, b) { return d[a] - d[b]; })[0]; }
+  /* ספרייה/ארון: צמוד לקיר, בקטע פנוי מדלתות/חלונות נמוכים ומפריטי קיר אחרים */
+  function placeWallFloor(room, items, it) {
+    var s = itemSize(it), wall0 = it.wall || nearestWallOf(room, it.x, it.y), x0 = it.x, y0 = it.y;
+    var slotOn = function (wall) {
+      var len = wallLen(room, wall), along = wall === 'S' || wall === 'N', t0 = Math.min(len, Math.max(0, along ? x0 : y0));
+      var occ = wallSpans(room, wall, { belowHeight: s.h }).map(function (q) { return [q[0], q[1]]; });
+      (room.openings || []).forEach(function (o) { if (o.type === 'door' && o.wall !== wall) { var z = doorZone(room, o); if (nearWallDist(room, z, wall) < s.d) occ.push(along ? [z.x0, z.x1] : [z.y0, z.y1]); } });
+      items.forEach(function (o) {
+        if (o === it || !CATALOG[o.code] || !onFloor(o.code)) return; var ob = bbox(footprint(o));
+        if (nearWallDist(room, ob, wall) < s.d - 0.01 && (along ? ob.x1 > 0 && ob.x0 < len : ob.y1 > 0 && ob.y0 < len)) occ.push(along ? [ob.x0, ob.x1] : [ob.y0, ob.y1]);
+      });
+      var free = function (t) { return t - s.w / 2 >= -1e-9 && t + s.w / 2 <= len + 1e-9 && !occ.some(function (q) { return t + s.w / 2 > q[0] + 0.01 && t - s.w / 2 < q[1] - 0.01; }); };
+      for (var r = 0; r <= len; r += 0.05) { if (free(t0 - r)) return t0 - r; if (free(t0 + r)) return t0 + r; }
+      return null;
+    };
+    var best = null;
+    [wall0].concat(WALLS.filter(function (w) { return w !== wall0; })).forEach(function (w) {
+      var t = slotOn(w); if (t == null) return; var p = onWall(room, w, t, s.d), d = Math.hypot(p.x - x0, p.y - y0) + (w === wall0 ? 0 : 0.5);
+      if (!best || d < best.d) best = { w: w, t: t, p: p, d: d };
+    });
+    if (!best) return { moved: false, note: 'אין קטע פנוי לרוחב ' + Math.round(s.w * 100) + ' ס״מ על הקירות' };
+    var moved = Math.abs(best.p.x - x0) > 0.01 || Math.abs(best.p.y - y0) > 0.01 || it.wall !== best.w;
+    var note = best.w !== wall0 ? 'אין מקום על הקיר הזה, הועבר ל' + WALL_NAMES[best.w].split(' (')[0] : best.d > 0.06 ? 'הוחלק לקטע פנוי על הקיר' : null;
+    Object.assign(it, { x: round2(best.p.x), y: round2(best.p.y), rot: best.p.rot, wall: best.w });
+    return { moved: moved, note: note };
+  }
+  /* שולחן נגרים / שולחן ישיבה / פריט רצפה: מקום פנוי קרוב */
+  function placeFloorGroup(room, items, it, cw, opts) {
+    var c = CATALOG[it.code], grp = groupOf(items, it), bench = c.type === 'bench', note = null;
+    var shift = function (dx, dy) { grp.forEach(function (i) { i.x = round2(i.x + dx); i.y = round2(i.y + dy); }); };
+    var others = items.filter(function (o) { return grp.indexOf(o) < 0 && CATALOG[o.code] && onFloor(o.code) && CATALOG[o.code].type !== 'rug'; });
+    var isSeat = function (o) { var oc = CATALOG[o.code]; return isTable(o.code) || oc.type === 'chair' || oc.type === 'bench'; };
+    var hasChairs = grp.some(function (i) { return CATALOG[i.code].type === 'chair'; });
+    if (bench) {
+      var benches = items.filter(function (o) { return o !== it && CATALOG[o.code] && CATALOG[o.code].type === 'bench'; });
+      var onCw = benches.some(function (o) { return o.wall === cw || Math.abs(nearWallDist(room, bbox(footprint(o)), cw)) < 0.05; });
+      var b0 = bbox(footprint(it)), nw = nearestWallOfBox(room, b0), dist = nearWallDist(room, b0, nw);
+      var target = null;
+      if (opts.drop && !onCw) { // הראשון: צמוד לקיר המרכזי, ממורכז מול לוח התלייה
+        var pan = items.filter(function (o) { return o.id === 'panel'; })[0];
+        target = { wall: cw, t: pan ? wallT(pan) : wallLen(room, cw) / 2 };
+        note = 'שולחן הנגרים הראשון הוצמד לקיר המרכזי';
+      } else if (dist < 0.6 && !(opts.drop && onCw)) target = { wall: nw, t: nw === 'S' || nw === 'N' ? it.x : it.y };
+      if (target && !hasChairs) {
+        var p = onWall(room, target.wall, Math.min(wallLen(room, target.wall) - c.w / 2, Math.max(c.w / 2, target.t)), c.d);
+        Object.assign(it, { x: round2(p.x), y: round2(p.y), rot: p.rot, wall: target.wall });
+        if (!note) note = 'הוצמד לקיר';
+      } else { delete it.wall; if (opts.drop && onCw) { var ref = benches.filter(function (o) { return o.wall === cw; })[0] || benches[0]; if (ref && !hasChairs) it.rot = ref.rot; note = 'שולחן נגרים נוסף: במרחק מעבר מהשולחן הראשון'; } }
+    }
+    // מרווחים: בין קבוצות ישיבה 0.8, שולחן נגרים 1.0 מכל מקום ישיבה, אחרת 0.1
+    var gapTo = function (o) { if (isWallItem(o.code) && (hasChairs || isTable(it.code) || bench)) return 0.7; if (bench && isSeat(o) || CATALOG[o.code].type === 'bench' && (hasChairs || isTable(it.code))) return RULES.aisle; return isSeat(o) && (hasChairs || isTable(it.code)) ? RULES.tableGap : 0.1; };
+    var wallM = hasChairs ? 0.3 : 0;
+    var blocks = [];
+    (room.openings || []).forEach(function (o) { if (o.type === 'door') blocks.push(doorZone(room, o)); var r = obstacleRect(room, o); if (r) blocks.push(r); });
+    var B = groupBox(grp); if (!B) return { moved: false };
+    var free = function (dx, dy) {
+      var b = { x0: B.x0 + dx, y0: B.y0 + dy, x1: B.x1 + dx, y1: B.y1 + dy };
+      var flush = bench && it.wall;
+      var m = flush ? 0 : wallM;
+      if (b.x0 < m - 1e-9 || b.y0 < m - 1e-9 || b.x1 > room.L - m + 1e-9 || b.y1 > room.W - m + 1e-9) return false;
+      if (blocks.some(function (k) { return overlapArea(b, k) > 1e-6; })) return false;
+      return !others.some(function (o) { return rectGap(b, bbox(footprint(o))) < gapTo(o) - 1e-6; });
+    };
+    var cx = room.L / 2, cy = room.W / 2, bx = (B.x0 + B.x1) / 2, by = (B.y0 + B.y1) / 2;
+    var pull = opts.drop && !bench ? 0.6 : 0, best = null;
+    if (!pull && free(0, 0)) best = [0, 0, 0];
+    var R = Math.max(room.L, room.W), st = 0.05;
+    if (bench && it.wall) { // מחליק רק לאורך הקיר
+      var along = it.wall === 'S' || it.wall === 'N';
+      for (var r = 0; r <= R && !best; r += st) [-r, r].forEach(function (k) { if (!best && free(along ? k : 0, along ? 0 : k)) best = [along ? k : 0, along ? 0 : k, 0]; });
+    } else {
+      for (var dx = -R; dx <= R; dx += st * 2) for (var dy = -R; dy <= R; dy += st * 2) {
+        var d0 = Math.hypot(dx, dy); if (best && d0 > best[2] + 2) continue;
+        var sc = d0 + pull * Math.hypot(bx + dx - cx, by + dy - cy);
+        if ((!best || sc < best[2]) && free(dx, dy)) best = [dx, dy, sc];
+      }
+    }
+    if (!best) return { moved: false, note: 'אין מקום פנוי שמכבד את המרווחים, בדקו את ההערות' };
+    if (Math.abs(best[0]) > 1e-9 || Math.abs(best[1]) > 1e-9) { shift(best[0], best[1]); if (!note) note = opts.drop && !bench ? 'הונח במקום הפנוי הקרוב למרכז החדר' : 'הוזז למקום פנוי שמכבד את המרווחים'; }
+    return { moved: true, note: note };
+  }
+  function nearestWallOfBox(room, b) { var d = { S: b.y0, N: room.W - b.y1, W: b.x0, E: room.L - b.x1 }; return Object.keys(d).sort(function (a, c) { return d[a] - d[c]; })[0]; }
+  function nearWallDist(room, b, w) { return w === 'S' ? b.y0 : w === 'N' ? room.W - b.y1 : w === 'W' ? b.x0 : room.L - b.x1; }
+
   /* ---------- חדר לדוגמה: חדר 1 (5.60 × 6.56) ---------- */
   function sampleRoom() {
     return {
@@ -980,6 +1121,6 @@
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
     autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
-    obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize
+    obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace
   };
 });
