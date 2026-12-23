@@ -656,10 +656,21 @@ function paintSel() {
     ${c.type === 'panel' || c.wallMount ? `<div class="f"><label>גובה תחתית מ׳</label><input id="sz" type="number" step="0.05" value="${it.z != null ? it.z : (c.z != null ? c.z : E.RULES.panelBottom)}"></div>` : `<div class="f"><label>סיבוב°</label><input id="sr" type="number" step="15" value="${it.rot || 0}"></div>`}</div>
     ${c.scales ? `<div class="f"><label>גודל</label><select id="ssize">${['S', 'M', 'L'].map(k => `<option${(it.size || 'M') === k ? ' selected' : ''}>${k}</option>`).join('')}</select></div><div class="hint">${esc(c.place || '')}</div>${c.img ? `<img src="${esc(c.img)}" alt="" style="max-width:160px;max-height:90px;margin-top:4px">` : ''}` : ''}
     ${E.hasMaterial(it.code) ? `<div class="f"><label>חומר</label><select id="smat"><option value="">ברירת מחדל של הפרויקט (${E.MATERIALS[P.material || 'birch']})</option>${Object.keys(E.MATERIALS).map(k => `<option value="${k}"${it.material === k ? ' selected' : ''}>${E.MATERIALS[k]}</option>`).join('')}</select></div>` : ''}
+    ${c.type === 'legotable' ? `<label style="font-size:13px;color:var(--ink);display:block;margin:4px 0"><input type="checkbox" id="slc"${P.items.some(o => o !== it && o.group && o.group === it.group && C[o.code].type === 'chair') ? ' checked' : ''}> כיסאות סביב השולחן</label>` : ''}
     <div class="row"><button class="btn ghost sm" id="rot90">⟳ 90°</button>${c.type !== 'panel' ? `<select id="swap" style="width:auto">${Object.keys(C).filter(k => C[k].type === c.type).map(k => `<option${k === it.code ? ' selected' : ''}>${k}</option>`).join('')}</select>` : ''}<button class="btn danger sm" id="delIt">מחיקה</button></div>`;
   const upd = () => { save(); paint(); };
   $('sx').onchange = () => { it.x = r2(+$('sx').value); upd(); }; $('sy').onchange = () => { it.y = r2(+$('sy').value); upd(); };
   if ($('sz')) $('sz').onchange = () => { it.z = r2(+$('sz').value); upd(); };
+  if ($('slc')) $('slc').onchange = () => { // שולחן לגו: לבד או עם כיסאות
+    const g = it.group || it.id; it.group = g;
+    P.items = P.items.filter(o => !(o !== it && o.group === g && C[o.code].type === 'chair'));
+    if ($('slc').checked) {
+      const a = (it.rot || 0) * Math.PI / 180, ch = E.tableGroup(it.code, 0, 0, Object.assign({}, P.prefs, { legoChairs: true }), g).slice(1);
+      ch.forEach(o => { const x = o.x, y = o.y; o.x = r2(it.x + x * Math.cos(a) + y * Math.sin(a)); o.y = r2(it.y - x * Math.sin(a) + y * Math.cos(a)); o.rot = ((o.rot || 0) + (it.rot || 0)) % 360; });
+      P.items.push(...ch);
+    }
+    upd(); paintSel();
+  };
   if ($('ssize')) $('ssize').onchange = () => { const k = $('ssize').value, sc = c.scales[k]; const zc = (it.z != null ? it.z : 0) + (it.h || c.h) / 2; Object.assign(it, { size: k, w: r2(c.w * sc), h: r2(c.h * sc) }); if (it.code !== 'T01') it.z = r2(zc - it.h / 2); upd(); };
   if ($('smat')) $('smat').onchange = () => { if ($('smat').value) it.material = $('smat').value; else delete it.material; upd(); };
   if ($('sr')) $('sr').onchange = () => { it.rot = ((+$('sr').value % 360) + 360) % 360; upd(); };
@@ -788,9 +799,12 @@ function view3d() {
   $('orbit').onclick = () => { photoSel = null; view3d(); };
   $('upl').onclick = () => $('fileIn').click();
   $('r3d').onclick = async () => {
-    const shot = scene3.snapshot(1280), ph = P.photos.find(p => p.id === photoSel), labels = labelsFor(scene3, P.items);
+    // הדמיה תמיד מגובה עין: מהתמונה הנבחרת, ואם מסתכלים מבחוץ, מהתמונה המכוילת הראשונה (או מהכניסה)
+    let ph = P.photos.find(p => p.id === photoSel);
+    if (scene3.mode !== 'photo') { ph = P.photos.find(p => p.cam); scene3.setCamera(ph ? ph.cam : defaultCam()); await new Promise(r => setTimeout(r, 300)); toast(ph ? 'ההדמיה נוצרת מהזווית של תמונה מכוילת, לא מהמבט מבחוץ' : 'ההדמיה נוצרת מגובה עין מהכניסה, לא מהמבט מבחוץ', 5000); }
+    const shot = scene3.snapshot(1280), labels = labelsFor(scene3, P.items), signs = signsFor(scene3, P.items);
     go('render');
-    await renderShot(shot, ph, labels);
+    await renderShot(shot, ph && ph.cam ? ph : (ph || null), labels, signs);
   };
   $('saveCam').onclick = () => { const p = P.photos.find(x => x.id === photoSel); if (p) { p.cam = readCam(); save(); toast('המצלמה נשמרה לתמונה'); } };
   bindPhotos(id => { photoSel = id; view3d(); });
@@ -949,9 +963,34 @@ function labelsFor(sc, items) {
   });
   return out;
 }
+/* עברית מדויקת (אייל 23.12): מודלי התמונה משבשים אותיות. מכל שלט עם טקסט (כותרת, שלטי אזור, לוגו) שומרים את הצורה שלו בתמונה,
+   ומעל ההדמיה מציירים את אותו אזור מהתלת-ממד, שבו העברית נכונה. אותה מצלמה, לכן אותו מקום בתמונה */
+function signsFor(sc, items) {
+  const out = [];
+  items.forEach(it => {
+    const c = C[it.code]; if (!c || c.type !== 'cnc' || ['T', 'Z', 'L'].indexOf(c.group) < 0) return;
+    const sz = E.itemSize(it), z0 = it.z != null ? it.z : (c.z != null ? c.z : 1.2), a = (it.rot || 0) * Math.PI / 180, ax = Math.cos(a), ay = Math.sin(a), pw = sz.w / 2 + 0.03;
+    const pts = [[-pw, z0 - 0.03], [pw, z0 - 0.03], [pw, z0 + sz.h + 0.03], [-pw, z0 + sz.h + 0.03]].map(([t, z]) => sc.project(it.x + ax * t, it.y + ay * t, z));
+    if (pts.every(q => q.front)) out.push(pts.map(q => [Math.round(q.u * 1000) / 1000, Math.round(q.v * 1000) / 1000]));
+  });
+  return out;
+}
+const signFixOn = () => P.signFix !== false;
+const signFixHtml = r => r && r.signs && r.signs.length && r.scene && signFixOn() ? `<canvas class="signfix" data-sf="${esc(r.id)}"></canvas>` : '';
+function paintSignFix(root) {
+  (root || document).querySelectorAll('canvas.signfix').forEach(cv => {
+    const r = P.renders.find(x => x.id === cv.dataset.sf); if (!r) return;
+    const img = new Image(); img.onload = () => {
+      const W = cv.clientWidth || 600, H = cv.clientHeight || 400; cv.width = W * 2; cv.height = H * 2;
+      const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
+      r.signs.forEach(poly => { g.save(); g.beginPath(); poly.forEach(([u, v], i) => i ? g.lineTo(u * cv.width, v * cv.height) : g.moveTo(u * cv.width, v * cv.height)); g.closePath(); g.clip(); g.drawImage(img, 0, 0, cv.width, cv.height); g.restore(); });
+    };
+    img.src = r.scene;
+  });
+}
 const labelsHtml = list => (list || []).map(l => `<span class="lbl lbl-${esc(l.key || '')}" style="left:${(l.u * 100).toFixed(1)}%;top:${(l.v * 100).toFixed(1)}%">${esc(l.text)}</span>`).join('');
 const showLabels = () => P.showLabels !== false;
-const withLabels = (imgHtml, labels) => `<div class="lblwrap">${imgHtml}${showLabels() ? labelsHtml(labels) : ''}</div>`;
+const withLabels = (imgHtml, labels, rec) => `<div class="lblwrap">${imgHtml}${signFixHtml(rec)}${showLabels() ? labelsHtml(labels) : ''}</div>`;
 
 function viewRender() {
   if (!P.promptManual || !P.prompt) P.prompt = E.renderPrompt(P.room, P.items, P.style, P.look); // תמיד לפי התכנון העדכני, אלא אם נערך ידנית
@@ -969,7 +1008,7 @@ function viewRender() {
         <div class="row" style="margin-top:10px"><button class="btn" id="go">✨ יצירת הדמיה ${photoSel ? 'לתמונה הנבחרת' : P.photos.some(p => p.cam) ? 'לכל התמונות המכוילות' : 'מהתלת-ממד'}</button><span class="hint" id="rst"></span></div>
       </div>
     </div>
-    <div><div class="card"><h2>הדמיות <label class="hint" style="font-weight:400;font-size:13px"><input type="checkbox" id="lblOnR"${showLabels() ? ' checked' : ''}> 🏷 תוויות הסבר</label></h2><div class="renders" id="renders"></div></div><div id="three" style="position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1"></div></div></div>`;
+    <div><div class="card"><h2>הדמיות <label class="hint" style="font-weight:400;font-size:13px"><input type="checkbox" id="lblOnR"${showLabels() ? ' checked' : ''}> 🏷 תוויות הסבר</label> <label class="hint" style="font-size:12px;font-weight:400"><input type="checkbox" id="sfOn"${signFixOn() ? ' checked' : ''}> עברית מדויקת בשלטים</label></h2><div class="renders" id="renders"></div></div><div id="three" style="position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1"></div></div></div>`;
   bindPhotos(id => { photoSel = photoSel === id ? null : id; viewRender(); });
   $('style').onchange = () => { P.style = $('style').value; P.prompt = E.renderPrompt(P.room, P.items, P.style, P.look); $('prompt').value = P.prompt; save(); };
   $('prompt').onchange = () => { P.prompt = $('prompt').value; P.promptManual = true; save(); };
@@ -978,19 +1017,21 @@ function viewRender() {
   $('usePhoto').onchange = () => { P.usePhoto = $('usePhoto').checked; save(); };
   $('go').onclick = startRenders;
   $('lblOnR').onchange = () => { P.showLabels = $('lblOnR').checked; save(); paintRenders(); };
+  $('sfOn').onchange = () => { P.signFix = $('sfOn').checked; save(); paintRenders(); };
   paintRenders();
   P.renders.filter(r => r.status === 'pending').forEach(poll);
 }
 function paintRenders() {
   const host = $('renders'); if (!host) return;
-  host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure>${r.url ? `<div class="pair"><a href="${esc(r.url)}" target="_blank">${withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels)}</a><img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה"></div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
+  host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure>${(() => { const ph = r.photoId && P.photos.find(p => p.id === r.photoId); return ph ? `<div class="vsphoto"><img src="${ph.data}" alt=""><span>התמונה שבחרת${ph.cam ? '' : ' (לא מכוילת)'}</span></div>` : ''; })()}${r.url ? `<div class="pair"><a href="${esc(r.url)}" target="_blank">${withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r)}</a><img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה"></div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
     <figcaption><span>${r.status === 'pending' ? '⏳ בעבודה…' : r.status === 'done' ? '✅ ' + new Date(r.created).toLocaleString('he-IL') : '⛔ ' + esc(r.error || 'נכשל')}${r.model ? ' · ' + esc((E.RENDER_MODELS.find(m => m.id === r.model) || {}).name || r.model) : ''}</span>
     <span><label><input type="checkbox" data-pick="${r.id}"${r.inReport ? ' checked' : ''}> בדוח</label> <button data-rdel="${r.id}">🗑</button></span></figcaption></figure>`).join('') : '<p class="hint">עוד אין הדמיות.</p>';
+  paintSignFix(host);
   host.querySelectorAll('[data-pick]').forEach(c => c.onchange = () => { P.renders.find(r => r.id === c.dataset.pick).inReport = c.checked; save(); });
   host.querySelectorAll('[data-rdel]').forEach(b => b.onclick = () => { P.renders = P.renders.filter(r => r.id !== b.dataset.rdel); save(); paintRenders(); });
 }
-async function renderShot(shot, ph, labels) {
-  const rec = { id: E.uid('r'), photoId: ph ? ph.id : null, scene: shot, labels: labels || [], model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };
+async function renderShot(shot, ph, labels, signs) {
+  const rec = { id: E.uid('r'), photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };
   P.renders.push(rec); P.lastScene = shot; save(); paintRenders();
   try {
     const r = await api('mk_render', { prompt: (P.promptManual && P.prompt ? P.prompt : E.renderPrompt(P.room, P.items, P.style, P.look)) + (ph && P.usePhoto ? '\nThe real-room photo shows the room as it is today. Treat it as an empty shell: take only bare wall paint, floor, ceiling, windows, doors and daylight from it. Remove everything that is in it today (whiteboard, boards, posters, cabinets, AC units, furniture); none of it appears in the result.' : ''), scene: shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
@@ -999,6 +1040,7 @@ async function renderShot(shot, ph, labels) {
 }
 async function startRenders() {
   // תמונות מכוילות → הדמיה לכל אחת מהזווית שלה. בלי תמונות → הדמיה מזווית ברירת מחדל (מהכניסה אל הקיר המרכזי)
+  if (photoSel && !(P.photos.find(p => p.id === photoSel) || {}).cam) return toast('לתמונה הזו עוד אין זווית מכוילת, ולכן אי אפשר להשוות אליה. בשלב 3 בחרו אותה, כוונו את המצלמה ולחצו "שמירת מצלמה"', 7000);
   let targets = photoSel ? P.photos.filter(p => p.id === photoSel) : P.photos.filter(p => p.cam);
   const fromScene = !targets.length;
   if (fromScene) targets = [null];
@@ -1008,7 +1050,7 @@ async function startRenders() {
   for (const ph of targets) {
     sc.setCamera((ph && ph.cam) || defaultCam());
     await new Promise(r => setTimeout(r, 400));
-    await renderShot(sc.snapshot(1280), ph && ph.cam ? ph : (ph || null), labelsFor(sc, P.items));
+    await renderShot(sc.snapshot(1280), ph && ph.cam ? ph : (ph || null), labelsFor(sc, P.items), signsFor(sc, P.items));
   }
   sc.dispose();
   if ($('go')) $('go').disabled = false;
@@ -1063,9 +1105,9 @@ function viewOut() {
       const pairs = renders.map(r => ({ r, ph: P.photos.find(p => p.id === r.photoId && p.cam) })).filter(x => x.ph);
       const seen = new Set(), last = pairs.slice().reverse().filter(x => !seen.has(x.ph.id) && seen.add(x.ph.id)).reverse(); // ההדמיה האחרונה לכל תמונה
       if (!last.length) return P.photos.length ? '<section class="noprint"><p class="hint">להשוואה לפני/אחרי מאותה זווית: בשלב 3 בוחרים תמונה, מיישרים את המצלמה, שומרים מצלמה לתמונה, ויוצרים לה הדמיה.</p></section>' : '';
-      return `<section><h3>השוואה: המרחב היום מול ההדמיה, מאותה זווית</h3>${last.map(x => `<div class="cmp"><figure><img class="full" src="${x.ph.data}" alt=""><figcaption>היום</figcaption></figure><figure>${withLabels(`<img class="full" src="${esc(x.r.url)}" alt="">`, x.r.labels)}<figcaption>אחרי: מרחב מייקרים מעוף</figcaption></figure></div>`).join('')}</section>`;
+      return `<section><h3>השוואה: המרחב היום מול ההדמיה, מאותה זווית</h3>${last.map(x => `<div class="cmp"><figure><img class="full" src="${x.ph.data}" alt=""><figcaption>היום</figcaption></figure><figure>${withLabels(`<img class="full" src="${esc(x.r.url)}" alt="">`, x.r.labels, x.r)}<figcaption>אחרי: מרחב מייקרים מעוף</figcaption></figure></div>`).join('')}</section>`;
     })()}
-    ${renders.length ? `<section><h3>הדמיות</h3><div class="two">${renders.map(r => withLabels(`<img class="full" src="${esc(r.url)}" alt="">`, r.labels)).join('')}</div></section>` : ''}
+    ${renders.length ? `<section><h3>הדמיות</h3><div class="two">${renders.map(r => withLabels(`<img class="full" src="${esc(r.url)}" alt="">`, r.labels, r)).join('')}</div></section>` : ''}
     <section><h3>רשימת כמויות (קודי התמחור מבקשת הצעת המחיר)</h3><table class="t"><thead><tr><th>קוד</th><th>פריט</th><th>מידות (מ״מ)</th><th>כמות</th><th>הערה</th></tr></thead><tbody>
       ${b.map(r => `<tr><td class="ltr">${r.comfort ? '—' : esc(r.code)}</td><td>${esc(r.name)}</td><td class="ltr">${Math.round(r.w * 1000)}×${Math.round(r.d * 1000)}×${Math.round(r.h * 1000)}</td><td>${r.qty}</td><td class="muted">${r.comfort ? 'שכבת נוחות, לא בבקשה להצעת מחיר' : r.supplier ? esc(r.supplier) + (r.price ? ' · ' + r.price + ' ₪ ליח׳ (מחיר אתר)' : '') + (r.dimGuess ? ' · ' + esc(r.dimGuess) : '') : r.extra ? 'פריט נוסף, לא בבקשה להצעת המחיר הנוכחית' : r.optional ? 'אופציונלי' : ''}</td></tr>`).join('')}
       <tr><td class="ltr">—</td><td>הובלה והתקנה</td><td></td><td>1</td><td></td></tr>
@@ -1073,6 +1115,7 @@ function viewOut() {
   </div>`;
   paintPricing();
   $('lblOnO').onchange = () => { P.showLabels = $('lblOnO').checked; save(); viewOut(); };
+  paintSignFix($("main"));
   $('print').onclick = () => window.print();
   $('snap').onclick = () => {
     const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1'; document.body.appendChild(d);

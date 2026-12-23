@@ -1055,6 +1055,7 @@
       has('shelf') ? 'the shelf drawers in the same muted colours as drawn' : '',
       has('rug') ? 'a low-pile rug' + (has('pouf') ? ' and fabric poufs in the same colours as drawn' : '') : '',
       has('cnc') ? 'CNC-cut birch plywood title letters and wall decor, and zone signs as birch plywood plaques with laser-engraved dark Hebrew text, same shapes, sizes and colours as drawn' : '',
+      has('legotable') ? 'the low mobile LEGO table: its top is a green LEGO baseplate with visible round studs, with colourful LEGO bricks scattered on it and a half-built colourful LEGO model in the middle, clearly recognisable as a LEGO building table' : '',
       sup ? 'supplier furniture in natural light wood' : '',
       'Hebrew text and logos kept exactly as drawn'
     ].filter(Boolean).join('; ');
@@ -1123,6 +1124,7 @@
   function tableGroup(code, x, y, prefs, gid) {
     var tc = CATALOG[code], out = [{ id: gid, code: code, x: x, y: y, rot: 0, group: gid }];
     prefs = Object.assign({ chairCode: '4.1', chairsPerRound: 6 }, prefs || {});
+    if (tc.type === 'legotable' && !prefs.legoChairs) return out; // שולחן לגו עומד לבד (אייל 23.12), כיסאות רק כשמבקשים
     if (tc.table) { // שולחן מלבני של ספק: 2 כיסאות בכל צד ארוך
       [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q, j) {
         var px = q[0] * tc.w / 4, py = q[1] * (tc.d / 2 + 0.1);
