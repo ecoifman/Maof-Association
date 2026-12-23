@@ -263,7 +263,17 @@ function buildItem(it) {
     g.add(box(w, 0.09, d, BIRCH, 0, h - 0.09, 0));
     const tp = new THREE.Mesh(new THREE.BoxGeometry(w - 0.08, 0.006, d - 0.08), top); tp.position.set(0, h + 0.003, 0); g.add(tp);
     [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(p => g.add(box(0.05, h - 0.09 - (c.type === 'legotable' ? 0.05 : 0), 0.05, BIRCH, p[0] * (w / 2 - 0.04), c.type === 'legotable' ? 0.05 : 0, p[1] * (d / 2 - 0.04))));
-    if (c.type === 'legotable') wheels(g, [[-w / 2 + 0.04, -d / 2 + 0.04], [w / 2 - 0.04, -d / 2 + 0.04], [-w / 2 + 0.04, d / 2 - 0.04], [w / 2 - 0.04, d / 2 - 0.04]]);
+    if (c.type === 'legotable') { // לוח לגו עם בליטות, לבנים צבעוניות ודגם חצי בנוי, שיהיה ברור שזה לגו
+      const sm = mat(0x26a656), st = new THREE.CylinderGeometry(0.0048, 0.0048, 0.0034, 8), nx = Math.floor((w - 0.1) / 0.032), nz = Math.floor((d - 0.1) / 0.032);
+      const studs = new THREE.InstancedMesh(st, sm, nx * nz); let k = 0; const m4 = new THREE.Matrix4();
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { m4.makeTranslation(-(nx - 1) * 0.016 + i * 0.032, h + 0.0077, -(nz - 1) * 0.016 + j * 0.032); studs.setMatrixAt(k++, m4); }
+      studs.castShadow = true; g.add(studs);
+      const cols = [0xd93a2b, 0xf2c230, 0x2f6fd6, 0xffffff, 0xf28c28, 0x2fa84f], rnd = (a => () => (a = (a * 16807) % 2147483647) / 2147483647)(7 + Math.round(w * 100));
+      const brick = (bw, bd, bh, col, x, y, z, ry) => { const b = box(bw, bh, bd, col, x, y, z); b.rotation.y = ry || 0; g.add(b); };
+      for (let i = 0; i < 14; i++) brick(rnd() < 0.5 ? 0.064 : 0.032, 0.032, 0.019, cols[i % cols.length], (rnd() - 0.5) * (w - 0.16), h + 0.006, (rnd() - 0.5) * (d - 0.14), rnd() * Math.PI);
+      // דגם חצי בנוי: מגדל/בית קטן באמצע
+      for (let lv = 0; lv < 5; lv++) for (let q = 0; q < 4 - (lv > 2 ? 2 : 0); q++) brick(0.064, 0.032, 0.019, cols[(lv + q) % cols.length], -0.05 + (q % 2) * 0.066 + (lv % 2) * 0.016, h + 0.006 + lv * 0.0195, -0.02 + Math.floor(q / 2) * 0.034);
+      wheels(g, [[-w / 2 + 0.04, -d / 2 + 0.04], [w / 2 - 0.04, -d / 2 + 0.04], [-w / 2 + 0.04, d / 2 - 0.04], [w / 2 - 0.04, d / 2 - 0.04]]); }
   } else if (c.type === 'magnet') {
     const z0 = it.z != null ? it.z : c.z, sw = 0.23, gap = w - 2 * sw;
     [-1, 1].forEach(s => g.add(box(sw, h, 0.004, 0xd9a89a, s * (sw / 2 + gap / 2), z0, d / 2 - 0.002)));
@@ -515,7 +525,7 @@ export function createScene(host) {
   /* נקודה בחדר (x,y בתוכנית, z גובה) → מיקום יחסי על התמונה (0..1), כפי שהמצלמה הנוכחית רואה אותה */
   function project(x, y, z) {
     camera.updateMatrixWorld(); const v = P(x, y, z).project(camera), u = (v.x + 1) / 2, w = (1 - v.y) / 2;
-    return { u, v: w, vis: v.z > -1 && v.z < 1 && u > 0.02 && u < 0.98 && w > 0.02 && w < 0.98 };
+    return { u, v: w, front: v.z > -1 && v.z < 1, vis: v.z > -1 && v.z < 1 && u > 0.02 && u < 0.98 && w > 0.02 && w < 0.98 };
   }
   function setOnFrame(fn) { onFrame = fn; invalidate(false); }
   function pickWall(cx, cy) {
