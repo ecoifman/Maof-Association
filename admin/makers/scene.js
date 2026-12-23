@@ -274,6 +274,18 @@ function buildItem(it) {
       // דגם חצי בנוי: מגדל/בית קטן באמצע
       for (let lv = 0; lv < 5; lv++) for (let q = 0; q < 4 - (lv > 2 ? 2 : 0); q++) brick(0.064, 0.032, 0.019, cols[(lv + q) % cols.length], -0.05 + (q % 2) * 0.066 + (lv % 2) * 0.016, h + 0.006 + lv * 0.0195, -0.02 + Math.floor(q / 2) * 0.034);
       wheels(g, [[-w / 2 + 0.04, -d / 2 + 0.04], [w / 2 - 0.04, -d / 2 + 0.04], [-w / 2 + 0.04, d / 2 - 0.04], [w / 2 - 0.04, d / 2 - 0.04]]); }
+  } else if (c.type === 'dshelf') { // מדף תצוגה לפי מידה עם עבודות תלמידים
+    const z0 = it.z != null ? it.z : c.z, dd = c.d;
+    g.add(box(w, 0.022, dd, BIRCH, 0, z0, 0));
+    for (let bx = -w / 2 + 0.08; bx <= w / 2 - 0.07; bx += Math.max(0.5, (w - 0.16) / Math.max(1, Math.round((w - 0.16) / 0.6)))) g.add(box(0.02, 0.12, 0.02, BIRCH, bx, z0 - 0.12, -dd / 2 + 0.012));
+    const cols = [0xc46a55, 0xd8b062, 0x5e9e9c, 0x4d6c9c, 0xc56b8e, 0xb98b5a], n = Math.max(2, Math.floor(w / 0.22));
+    for (let i = 0; i < n; i++) {
+      const x = -w / 2 + (i + 0.5) * w / n, col = cols[i % cols.length], k = i % 4, y = z0 + 0.022;
+      if (k === 0) { g.add(box(0.1, 0.12, 0.09, 0xc9a77c, x, y, 0)); g.add(box(0.05, 0.05, 0.092, col, x, y + 0.04, 0)); } // דגם קרטון
+      else if (k === 1) { g.add(box(0.07, 0.07, 0.06, 0x9aa3ad, x, y, 0)); g.add(box(0.05, 0.05, 0.05, 0x9aa3ad, x, y + 0.07, 0)); g.add(cyl(0.008, 0.04, col, x, y + 0.12, 0)); } // רובוט
+      else if (k === 2) { g.add(cyl(0.04, 0.08, col, x, y, 0, 14)); g.add(cyl(0.025, 0.05, cols[(i + 2) % cols.length], x, y + 0.08, 0, 12)); } // פסל חימר
+      else g.add(box(0.12, 0.09, 0.012, col, x, y, -dd / 2 + 0.03)); // ציור/לוח עבודה
+    }
   } else if (c.type === 'magnet') {
     const z0 = it.z != null ? it.z : c.z, sw = 0.23, gap = w - 2 * sw;
     [-1, 1].forEach(s => g.add(box(sw, h, 0.004, 0xd9a89a, s * (sw / 2 + gap / 2), z0, d / 2 - 0.002)));
