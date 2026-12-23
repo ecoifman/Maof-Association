@@ -189,17 +189,32 @@
   }
 
   /* ---------- בחירת הקיר המרכזי ---------- */
+  /* מה קיר יכול להכיל: קטע ללוח התלייה (גובה 0.8 עד 1.8/2.0, חלון מעל אדן 0.9 חוסם) וקטע רצפה לשולחן הנגרים
+     (רק דלת או מכשול נמוך חוסמים; מתחת לחלון אפשר) */
+  function wallCaps(room, w) {
+    var lng = function (segs) { return segs.reduce(function (b, q) { return !b || q[1] - q[0] > b[1] - b[0] ? q : b; }, null); };
+    var floor = freeSegments(room, w, 0.65);
+    // בין קטעים פנויים ללוח מעדיפים את זה ששולחן הנגרים (2.4 + מלחציים) נכנס ממורכז מתחתיו
+    var fitsUnder = function (q) { var m = (q[0] + q[1]) / 2, h = 1.2 + RULES.viseClear; return floor.some(function (f) { return f[0] <= m - h + 1e-9 && f[1] >= m + h - 1e-9; }); };
+    var pick = function (segs) { return segs.reduce(function (b, q) { var sc = Math.min(q[1] - q[0], 3) + (fitsUnder(q) ? 1 : 0); return !b || sc > b.sc + 1e-9 ? { q: q, sc: sc } : b; }, null); };
+    var p12 = pick(freeSegmentsZ(room, w, RULES.panelBottom, RULES.panelBottom + 1.2)), p10 = pick(freeSegmentsZ(room, w, RULES.panelBottom, RULES.panelBottom + 1.0));
+    var panelSeg = p12 && p12.q[1] - p12.q[0] >= 2.6 ? p12.q : p10 && p10.q, panelSpan = panelSeg ? panelSeg[1] - panelSeg[0] : 0;
+    var mid = panelSeg ? (panelSeg[0] + panelSeg[1]) / 2 : null;
+    var benchSeg = (mid != null && floor.filter(function (q) { return q[0] <= mid && q[1] >= mid; })[0]) || lng(floor);
+    return { panelSeg: panelSeg, panelSpan: panelSpan, benchSeg: benchSeg, benchSpan: benchSeg ? benchSeg[1] - benchSeg[0] : 0 };
+  }
   function pickCentralWall(room) {
     if (room.centralWall) return room.centralWall;
     var best = null;
     WALLS.forEach(function (w) {
       var hasWin = (room.openings || []).some(function (o) { return o.wall === w && o.type === 'window'; });
       var hasDoor = (room.openings || []).some(function (o) { return o.wall === w && o.type === 'door'; });
-      var seg = longestFree(room, w, 2.2), span = seg ? seg[1] - seg[0] : 0;
+      var cap = wallCaps(room, w);
       var facesDoor = (room.openings || []).some(function (o) { return o.type === 'door' && o.wall === opposite(w); });
       var hasBoard = (room.openings || []).some(function (o) { return o.wall === w && /לוח|board/i.test(o.label || ''); });
-      // קיר ארוך ופנוי, בלי חלונות, מול הכניסה (נראה מהדלת), לא הקיר של הלוח המחיק
-      var score = span - (hasWin ? 3 : 0) - (hasDoor ? 1.5 : 0) - (hasBoard ? 2 : 0) + (facesDoor ? 1.2 : 0);
+      // קודם כל: שלוח התלייה ושולחן הנגרים באמת נכנסים (אייל 23.12). אחר כך: פנוי, בלי חלונות, מול הכניסה, לא קיר הלוח המחיק
+      var fits = (cap.panelSpan >= 2.2 ? 6 : 0) + (cap.benchSpan >= 2.0 + 2 * RULES.viseClear ? 6 : cap.benchSpan >= 2.0 ? 3 : 0);
+      var score = fits + Math.min(cap.panelSpan, 4) * 0.4 - (hasWin ? 1 : 0) - (hasDoor ? 1.5 : 0) - (hasBoard ? 2 : 0) + (facesDoor ? 1.2 : 0);
       if (!best || score > best.score) best = { wall: w, score: score };
     });
     return best.wall;
@@ -215,10 +230,12 @@
     notes.push('קיר מרכזי: ' + WALL_NAMES[cw]);
 
     // 1. לוח תלייה + שולחן נגרים במרכז הקטע הפנוי הארוך בקיר המרכזי
-    var seg = longestFree(room, cw, 2.2) || [0, wallLen(room, cw)];
-    var span = seg[1] - seg[0];
-    var benchCode = span >= 2.4 + 2 * RULES.viseClear ? '1.1' : span >= 2.2 + 2 * RULES.viseClear ? '1.2' : span >= 2.0 + 2 * RULES.viseClear ? '1.3' : null;
+    var cap = wallCaps(room, cw), seg = cap.panelSeg || cap.benchSeg || [0, wallLen(room, cw)];
+    var span = cap.panelSpan, bseg = cap.benchSeg || seg, bspan = cap.benchSpan;
     var panelCode = span >= 2.6 ? '6.1' : span >= 2.4 ? '6.3' : span >= 2.2 ? '6.4' : null;
+    // שולחן הנגרים: הגדול שנכנס עם מקום למלחציים; אם אין, הקטן שנכנס בלי (עם הערה), כדי שתמיד יהיה שולחן צמוד לקיר המרכזי
+    var benchCode = ['1.1', '1.2', '1.3'].filter(function (c) { return bspan >= CATALOG[c].w + 2 * RULES.viseClear; })[0] || null, tightVise = false;
+    if (!benchCode) { benchCode = ['1.1', '1.2', '1.3'].filter(function (c) { return bspan >= CATALOG[c].w; })[0] || null; tightVise = !!benchCode; }
     var mid = (seg[0] + seg[1]) / 2;
     if (panelCode) {
       var pp = onWall(room, cw, mid, CATALOG[panelCode].d);
@@ -248,6 +265,10 @@
       }
     } else notes.push('אין בקיר המרכזי קטע פנוי של 2.2 מ׳ ללוח תלייה');
     if (benchCode) {
+      // ממורכז מתחת ללוח, אבל בתוך הקטע הפנוי ברצפה (עם מקום למלחציים אם אפשר)
+      var bm = tightVise ? 0 : RULES.viseClear, bw0 = CATALOG[benchCode].w;
+      mid = Math.min(bseg[1] - bw0 / 2 - bm, Math.max(bseg[0] + bw0 / 2 + bm, mid));
+      if (tightVise) notes.push('אין בקיר המרכזי 40 ס״מ פנויים בכל צד של שולחן הנגרים למלחציים');
       var bp = onWall(room, cw, mid, CATALOG[benchCode].d);
       items.push({ id: 'bench', code: benchCode, x: bp.x, y: bp.y, rot: bp.rot, wall: cw });
       // כיסאות מול שולחן הנגרים
@@ -262,7 +283,7 @@
 
     // 2. ספריית חומרים: קיר צמוד לקיר המרכזי, קרוב לפינה, לא מול חלון/דלת
     var shelfPlaced = false;
-    adjacent(cw).concat([opposite(cw)]).some(function (w) {
+    [0.65, 0].some(function (clr0) { return adjacent(cw).concat([opposite(cw)]).some(function (w) {
       var segs = freeSegments(room, w, CATALOG['5.1'].h);
       // מעדיפים קטע קרוב לקיר המרכזי
       var nearEnd = (cw === 'N' || cw === 'E') ? 1 : 0; // 1 = סוף הציר
@@ -274,7 +295,7 @@
         return da - db;
       });
       return segs.some(function (s) {
-        var clr = 0.65; // מרווח מהפינה (מקום לכיסאות/מעבר מול הספסל)
+        var clr = clr0; // מרווח מהפינה (מקום לכיסאות/מעבר מול הספסל); בחדר צפוף מוותרים עליו
         var code = ['5.3', '5.2', '5.1'].filter(function (c) { return s[1] - s[0] - clr >= CATALOG[c].w; })[0];
         if (!code) return false;
         var len = wallLen(room, w), cw2 = CATALOG[code].w, t;
@@ -289,7 +310,19 @@
         if (blocked) return false;
         items.push(cand); shelfPlaced = true; return true;
       });
-    });
+    }); });
+    if (!shelfPlaced) { // מוצא אחרון: הקיר המרכזי, בצד שולחן הנגרים (מחוץ לאזור המלחציים)
+      var bi = items.filter(function (i) { return i.id === 'bench'; })[0], len0 = wallLen(room, cw);
+      var bz = bi ? (function () { var f = bbox(footprint(bi)); return cw === 'S' || cw === 'N' ? [f.x0 - RULES.viseClear, f.x1 + RULES.viseClear] : [f.y0 - RULES.viseClear, f.y1 + RULES.viseClear]; })() : null;
+      freeSegments(room, cw, CATALOG['5.1'].h).some(function (s0) {
+        var parts = bz ? [[s0[0], Math.min(s0[1], bz[0])], [Math.max(s0[0], bz[1]), s0[1]]] : [s0];
+        return parts.some(function (s) {
+          var code = ['5.3', '5.2', '5.1'].filter(function (c) { return s[1] - s[0] >= CATALOG[c].w; })[0]; if (!code) return false;
+          var t = s[0] < len0 / 2 ? s[0] + CATALOG[code].w / 2 : s[1] - CATALOG[code].w / 2, p = onWall(room, cw, t, CATALOG[code].d);
+          items.push({ id: 'shelf', code: code, x: p.x, y: p.y, rot: p.rot, wall: cw }); shelfPlaced = true; notes.push('ספריית החומרים הוצבה בקיר המרכזי, ליד שולחן הנגרים (אין מקום בקירות האחרים)'); return true;
+        });
+      });
+    }
     if (!shelfPlaced) notes.push('לא נמצא קיר פנוי לספריית החומרים (כוורת 1.6 מ׳ לפחות)');
 
     // 2ב. פריטי קיר נוספים שהמשתמש הוסיף (ארונות, מדפסת, כוורות, עגלה): צמודים לקיר, קרוב לפינות, לא מול דלת/חלון
@@ -354,6 +387,15 @@
     if (cw === 'N') zone.y1 -= benchBand; else if (cw === 'S') zone.y0 += benchBand; else if (cw === 'W') zone.x0 += benchBand; else zone.x1 -= benchBand;
     var fixedBlocks = doorBlocks;
     var blockers = items.filter(function (o) { return onFloor(o.code); }).map(footprint).map(bbox).concat(fixedBlocks);
+    // שולחנות עגולים: במקום רצועה לכל רוחב הקיר המרכזי, חוסמים רק את אזור שולחן הנגרים בפועל (שולחן + כיסאות + מעבר),
+    // כך שהשטח שליד השולחן לא מתבזבז (אייל 23.12: "שולחנות במרכז", חדר 6.8×4.9)
+    if (prefs.seating !== 'benchRows' && benchIt) {
+      zone = { x0: 0, y0: 0, x1: room.L, y1: room.W };
+      var bArea = items.filter(function (o) { return o === benchIt || o.group === 'bench'; }).map(function (o) { return bbox(footprint(o)); })
+        .reduce(function (a, q) { return { x0: Math.min(a.x0, q.x0), y0: Math.min(a.y0, q.y0), x1: Math.max(a.x1, q.x1), y1: Math.max(a.y1, q.y1) }; });
+      bArea = inflate(bArea, RULES.aisle - 0.3);
+      blockers.push({ x0: bArea.x0 - RULES.viseClear, y0: bArea.y0, x1: bArea.x1 + RULES.viseClear, y1: bArea.y1 });
+    }
     // מול פריטי קיר משאירים 0.7 מ׳ פנויים
     items.forEach(function (o) { if (o.wall && onFloor(o.code)) blockers.push(inflate(bbox(footprint(o)), 0.2)); });
     // פינה רכה: שטיח + פופים בפינה הרחוקה מהקיר המרכזי, לא מול דלת. עם שולחנות עגולים נשמרת לפניהם; עם שורות שולחנות נגרים, אחריהן
@@ -453,6 +495,7 @@
         items.push({ id: 'm' + i + '-' + code, code: code, x: round2(tp.x), y: round2(tp.y), rot: tp.rot, wall: mainPanel.wall, z: round2(pz + ps.h + 0.12), w: c.w, h: c.h, size: size });
         return;
       }
+      if (code === 'Z05' && !items.some(function (o) { return o.id === 'rug'; })) { notes.push('שלט "פינת שיח" לא נתלה כי אין פינה רכה בחדר'); return; }
       // שלטי אזור ליד האזור שלהם: Z01 שולחן נגרים, Z02 מעל הכוורת, Z03 שולחנות, Z05 פינה רכה
       var tgtId = { Z01: 'bench', Z02: 'shelf', Z03: 'rt0', Z05: 'rug' }[code], tgt = tgtId && items.filter(function (o) { return o.id === tgtId || (tgtId === 'rt0' && /^(rt|st)\d+$/.test(o.id)); })[0];
       if (code === 'Z02' && tgt) z0 = Math.max(z0, round2(itemSize(tgt).h + 0.1));
@@ -469,6 +512,8 @@
               return Math.min(t + c.w / 2, ot + sz.w / 2) - Math.max(t - c.w / 2, ot - sz.w / 2) > -0.05 && Math.min(z1, oz0 + sz.h) - Math.max(z0, oz0) > 0;
             });
             if (hit) continue;
+            // לכל היותר 2 שלטי אזור על קיר אחד (R10)
+            if (c0.group === 'Z' && items.filter(function (o) { return o.wall === w && CATALOG[o.code] && CATALOG[o.code].group === 'Z'; }).length >= 2) continue;
             var p0 = onWall(room, w, t, c.d), rug = items.filter(function (o) { return o.id === 'rug'; })[0];
             // שלט "פינת קריאה" מעל הפינה הרכה; השאר באמצע קיר פנוי
             var score = tgt ? Math.hypot(p0.x - tgt.x, p0.y - tgt.y) + (w === cw && code !== 'Z06' ? 5 : 0) : c.type === 'sign' && rug ? Math.hypot(p0.x - rug.x, p0.y - rug.y) : wi * 10 + Math.abs(t - len / 2) * 0.1;
@@ -548,6 +593,17 @@
       var c = CATALOG[it.code]; if (!it.wall || c.h < 1.0) return;
       var fp = footprint(it), a0 = it.wall === 'S' || it.wall === 'N' ? fp.x0 : fp.y0, a1 = it.wall === 'S' || it.wall === 'N' ? fp.x1 : fp.y1;
       wallSpans(room, it.wall).forEach(function (s) { if (s[2].type === 'window' && (s[2].sill || 0) < c.h && Math.min(a1, s[1]) - Math.max(a0, s[0]) > 0.05) add('warn', 'window', c.name + ' מסתיר חלון', [it.id]); });
+    });
+    // R5ב שלט, קישוט או לוח שנתלה על חלון או דלת (אייל 23.12)
+    items.forEach(function (it) {
+      var c = CATALOG[it.code]; if (!c || !it.wall || !(c.wallMount || c.type === 'panel')) return;
+      var sz = itemSize(it), t = it.wall === 'S' || it.wall === 'N' ? it.x : it.y, z0 = it.z != null ? it.z : (c.z || 0);
+      (room.openings || []).forEach(function (o) {
+        if (o.wall !== it.wall || (o.type !== 'window' && o.type !== 'door')) return;
+        var oz0 = o.sill || 0, oz1 = oz0 + (o.height || (o.type === 'door' ? 2.1 : 1.2));
+        if (Math.min(t + sz.w / 2, o.offset + o.width) - Math.max(t - sz.w / 2, o.offset) > 0.02 && Math.min(z0 + sz.h, oz1) - Math.max(z0, oz0) > 0.02)
+          add('warn', 'window', c.name + ' תלוי על ' + (o.type === 'door' ? 'דלת' : 'חלון'), [it.id]);
+      });
     });
     // R6 הקיר המרכזי: לוח תלייה מעל שולחן הנגרים, גבהים
     var panel = items.filter(function (i) { return CATALOG[i.code].type === 'panel'; })[0];

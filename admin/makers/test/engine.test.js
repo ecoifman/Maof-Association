@@ -230,6 +230,6 @@ console.log('OK12');
   const sh2 = { id: 'lib', code: '5.1', x: 0, y: 0, rot: 0 }; Object.assign(sh2, E.onWall(room, door.wall, door.offset + door.width / 2, 0.4), { wall: door.wall }); items.push(sh2);
   E.smartPlace(room, items, 'lib');
   const tl = t(sh2);
-  assert.ok(tl + 0.8 <= door.offset + 0.011 || tl - 0.8 >= door.offset + door.width - 0.011, 'library off the door');
+  assert.ok(sh2.wall !== door.wall || tl + 0.8 <= door.offset + 0.011 || tl - 0.8 >= door.offset + door.width - 0.011, 'library off the door');
   console.log('OK19 smart placement (sign, table, bench, library)', errs0);
 }

@@ -11,7 +11,7 @@ assert.ok(s.total >= 85, 'auto layout scores high: ' + s.total);
 const bad = L.items.map(i => (i.group === 'rt0' ? Object.assign({}, i, { y: i.y + 0.9 }) : i.group === 'rt1' ? Object.assign({}, i, { x: i.x - 0.6 }) : i));
 const sb = LS.score(room, bad, opts);
 assert.ok(sb.total < s.total, 'degraded layout scores lower');
-const op = LS.optimize(room, bad, opts);
+const op = LS.optimize(room, bad, Object.assign({ iters: 600 }, opts));
 assert.ok(op.after > op.before, 'optimizer improves');
 const v = E.validate(room, op.items);
 assert.strictEqual(v.filter(x => x.level === 'error').length, 0, 'no errors after optimize');
