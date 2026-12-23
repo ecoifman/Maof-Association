@@ -1157,6 +1157,29 @@
     grp.forEach(function (i) { if (!CATALOG[i.code] || !onFloor(i.code) || CATALOG[i.code].type === 'rug' && grp.length > 1) return; var f = bbox(footprint(i)); b = b ? { x0: Math.min(b.x0, f.x0), y0: Math.min(b.y0, f.y0), x1: Math.max(b.x1, f.x1), y1: Math.max(b.y1, f.y1) } : f; });
     return b;
   }
+  /* מה זז יחד עם פריט שגוררים או מסובבים (אייל 23.12: "הכסאות יהיו מוצמדים"): שולחן (גם שולחן נגרים) + הכיסאות שלו.
+     כיסא שייך לשולחן הקרוב אליו מבין השולחנות באותה קבוצה. שטיח + הפופים. כיסא לבד זז לבד */
+  function attachedGroup(items, it) {
+    var c = CATALOG[it.code]; if (!c || c.type === 'chair' || c.type === 'pouf') return [it];
+    var g = it.group || ((it.id === 'bench' || it.id === 'bench2') ? 'bench' : null); if (!g) return [it];
+    if (c.type === 'rug') return items.filter(function (o) { return o === it || o.group === g; });
+    if (!isTable(it.code) && c.type !== 'bench') return [it];
+    var parents = items.filter(function (o) { var oc = CATALOG[o.code]; return oc && (isTable(o.code) || oc.type === 'bench') && (o.group || ((o.id === 'bench' || o.id === 'bench2') ? 'bench' : null)) === g; });
+    var d2 = function (a, b) { return (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y); };
+    return [it].concat(items.filter(function (o) {
+      if (o === it || o.group !== g || !CATALOG[o.code] || CATALOG[o.code].type !== 'chair') return false;
+      var best = parents.reduce(function (b, t) { return !b || d2(o, t) < d2(o, b) ? t : b; }, null);
+      return best === it;
+    }));
+  }
+  /* פריט רצפה שנגרר נשאר איפה ששחררו. רק מעדכנים אם הוא צמוד לקיר (גב עד 5 ס"מ מהקיר) */
+  function wallOfFloorItem(room, it) {
+    var s = itemSize(it), r = ((it.rot || 0) % 360 + 360) % 360, half = (r === 90 || r === 270) ? s.w / 2 : s.d / 2, halfX = (r === 90 || r === 270) ? s.d / 2 : s.w / 2;
+    var hy = (r === 90 || r === 270) ? s.w / 2 : s.d / 2;
+    var d = { S: it.y - hy, N: room.W - it.y - hy, W: it.x - halfX, E: room.L - it.x - halfX };
+    var w = Object.keys(d).sort(function (a, b) { return d[a] - d[b]; })[0];
+    return d[w] < 0.06 ? w : null;
+  }
   function smartPlace(room, items, id, opts) {
     opts = opts || {};
     var it = items.filter(function (i) { return i.id === id; })[0]; if (!it || !CATALOG[it.code]) return { moved: false };
@@ -1329,6 +1352,6 @@
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
     autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
-    obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace, wallCaps: wallCaps, emptyCanvas: emptyCanvas, labelPoints: labelPoints, LABELS: LABELS
+    obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace, attachedGroup: attachedGroup, wallOfFloorItem: wallOfFloorItem, wallCaps: wallCaps, emptyCanvas: emptyCanvas, labelPoints: labelPoints, LABELS: LABELS
   };
 });
