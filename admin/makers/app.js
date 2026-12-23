@@ -577,6 +577,13 @@ function archScoreHtml() {
     ${s.tips.length ? '<ul class="issues" style="margin-top:6px">' + s.tips.map(t => `<li class="info">💡 ${esc(t)}</li>`).join('') + '</ul>' : ''}`;
 }
 function snapWall() {
+  const it0 = P.items.find(i => i.id === P.sel); if (!it0) return;
+  if (E.onFloor(it0.code) && !C[it0.code].wallMount && C[it0.code].type !== 'panel') { // פריט רצפה נשאר איפה ששחררו (אייל 23.12), רק מסמנים אם הוא צמוד לקיר
+    const w = E.wallOfFloorItem(P.room, it0); if (w) it0.wall = w; else delete it0.wall; return;
+  }
+  snapWallDecor();
+}
+function snapWallDecor() {
   // פריט קיר שנגרר: נצמד לקיר הקרוב
   const it = P.items.find(i => i.id === P.sel); if (!it || !it.wall) return;
   const c = C[it.code], d = { S: it.y, N: P.room.W - it.y, W: it.x, E: P.room.L - it.x };
@@ -600,7 +607,7 @@ function paintSel() {
   if ($('ssize')) $('ssize').onchange = () => { const k = $('ssize').value, sc = c.scales[k]; const zc = (it.z != null ? it.z : 0) + (it.h || c.h) / 2; Object.assign(it, { size: k, w: r2(c.w * sc), h: r2(c.h * sc) }); if (it.code !== 'T01') it.z = r2(zc - it.h / 2); upd(); };
   if ($('smat')) $('smat').onchange = () => { if ($('smat').value) it.material = $('smat').value; else delete it.material; upd(); };
   if ($('sr')) $('sr').onchange = () => { it.rot = ((+$('sr').value % 360) + 360) % 360; upd(); };
-  $('rot90').onclick = () => { it.rot = ((it.rot || 0) + 90) % 360; if (it.wall) delete it.wall; upd(); };
+  $('rot90').onclick = () => { E.attachedGroup(P.items, it).forEach(i => { const dx = i.x - it.x, dy = i.y - it.y; i.x = r2(it.x + dy); i.y = r2(it.y - dx); i.rot = ((i.rot || 0) + 90) % 360; }); if (it.wall) delete it.wall; upd(); };
   if ($('swap')) $('swap').onchange = () => { it.code = $('swap').value; upd(); };
   $('delIt').onclick = () => { P.items = P.items.filter(i => i !== it && !(it.group && i.group === it.group && C[it.code].type !== 'chair' && C[i.code].type === 'chair')); P.sel = null; upd(); };
 }
@@ -781,7 +788,7 @@ function bind3dEditing(host) {
       clampIn(added[0]);
     }
     P.items.push(...added); sel3 = added[0].id; P.sel = sel3;
-    const sp = E.smartPlace(P.room, P.items, added[0].id, { drop: true, centralWall: P.centralWall });
+    const sp = isWallish(code) ? E.smartPlace(P.room, P.items, added[0].id, { drop: true, centralWall: P.centralWall }) : null; // פריט רצפה נשאר איפה ששחררו
     save(); refresh();
     toast('נוסף: ' + c.name + (sp && sp.note ? ' · ' + sp.note : ''));
   };
@@ -795,9 +802,9 @@ function bind3dEditing(host) {
     const it = P.items.find(i => i.id === hit.id); if (!it) return;
     ev.stopImmediatePropagation(); // לא לסובב את המצלמה בזמן גרירת פריט
     sel3 = it.id; P.sel = it.id; scene3.highlight(sel3); paintSel3();
-    let grp = [it];
-    if (it.group && (E.isTable(it.code) || C[it.code].type === 'rug' || C[it.code].type === 'bench')) grp = P.items.filter(i => i.group === it.group || i.id === it.id);
-    drag = { it, grp, f0: hit.floor, orig: grp.map(i => ({ i, x: i.x, y: i.y })), moved: false, wallish: !!it.wall || isWallish(it.code) };
+    const grp = E.attachedGroup(P.items, it);
+    // רק שלטים, קישוטים ולוחות נצמדים לקיר. פריטי רצפה (גם שולחן נגרים וארונות) נגררים חופשי על הרצפה
+    drag = { it, grp, f0: hit.floor, orig: grp.map(i => ({ i, x: i.x, y: i.y })), moved: false, wallish: !!(C[it.code].wallMount || C[it.code].type === 'panel' || !E.onFloor(it.code)) };
     scene3.setOrbitEnabled(false); cv.setPointerCapture(ev.pointerId); ev.preventDefault();
   }, true);
   // גרירה מהירה: אירוע אחד לכל פריים, ורק הפריט הנגרר מתעדכן. בדיקת חוקים, הצמדה ושמירה רק בשחרור
@@ -821,7 +828,9 @@ function bind3dEditing(host) {
   const end = () => {
     if (!drag) return; if (raf) { cancelAnimationFrame(raf); raf = 0; step(); }
     const d = drag; drag = null; scene3.setOrbitEnabled(true); if (!d.moved) return;
-    const sp = E.smartPlace(P.room, P.items, d.it.id, { centralWall: P.centralWall });
+    let sp = null;
+    if (d.wallish) sp = E.smartPlace(P.room, P.items, d.it.id, { centralWall: P.centralWall }); // שלט/קישוט: נשאר על הקיר בלי לחפוף
+    else { const w = E.wallOfFloorItem(P.room, d.it); if (w) d.it.wall = w; else delete d.it.wall; } // פריט רצפה נשאר בדיוק איפה ששחררו; מרווחים רק כאזהרה
     save(); refresh(); if (sp && sp.note) toast(sp.note);
   };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
@@ -831,10 +840,11 @@ function bind3dEditing(host) {
     if (ev.key === 'Delete' || ev.key === 'Backspace') { delSel3(); ev.preventDefault(); }
   };
   function rotSel3() {
-    const it = P.items.find(i => i.id === sel3); if (!it || it.wall || C[it.code].wallMount) return;
+    const it = P.items.find(i => i.id === sel3); if (!it || C[it.code].wallMount || C[it.code].type === 'panel' || !E.onFloor(it.code)) return;
     // שולחן מסתובב יחד עם הכיסאות שלו סביב המרכז שלו
-    const grp = it.group && (E.isTable(it.code) || C[it.code].type === 'rug') ? P.items.filter(i => i.group === it.group || i === it) : [it];
+    const grp = E.attachedGroup(P.items, it);
     grp.forEach(i => { const dx = i.x - it.x, dy = i.y - it.y; i.x = r2(it.x + dy); i.y = r2(it.y - dx); i.rot = ((i.rot || 0) + 90) % 360; });
+    { const w = E.wallOfFloorItem(P.room, it); if (w) it.wall = w; else delete it.wall; }
     save(); refresh();
   }
   function delSel3() { const it = P.items.find(i => i.id === sel3); if (!it) return; P.items = P.items.filter(i => i !== it && !(it.group && i.group === it.group && C[it.code].type !== 'chair' && C[i.code].type === 'chair')); sel3 = null; P.sel = null; save(); refresh(); }

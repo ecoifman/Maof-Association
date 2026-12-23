@@ -131,8 +131,7 @@ export function drawPlan(host, room, items, opts) {
     const id = g.getAttribute('data-id'), it = items.find(i => i.id === id), p = toRoom(ev);
     svg.querySelectorAll('.it.sel').forEach(n => n.classList.remove('sel')); g.classList.add('sel');
     // גרירת שולחן מזיזה גם את הכיסאות שלו
-    const grp = it.group && C[it.code].type !== 'chair' && C[it.code].type !== 'pouf' ? items.filter(i => i.group === it.group || i.id === it.id) : [it];
-    if (it.group && (E.isTable(it.code) || C[it.code].type === 'rug')) grp.splice(0, grp.length, ...items.filter(i => i.group === it.group || i.id === it.id));
+    const grp = E.attachedGroup(items, it);
     drag = { id, moved: false, p0: p, orig: grp.map(i => ({ i, x: i.x, y: i.y, g: svg.querySelector('.it[data-id="' + i.id + '"] > g') })) };
     svg.setPointerCapture(ev.pointerId);
     ev.preventDefault();
