@@ -404,13 +404,16 @@
     var cands = wallCandidates(room), results = [];
     cands.forEach(function (w, wi) {
       var r2 = Object.assign({}, room, { centralWall: w });
-      var base = E.autoLayout(r2, prefs), opt = optimize(r2, base.items, opts), sc = score(r2, opt.items, opts);
+      var base = E.autoLayout(r2, prefs);
+      if (base.centralWall !== w) { w = base.centralWall; r2 = Object.assign({}, room, { centralWall: w }); } // המנוע העביר את הקיר המרכזי (אין בו מקום)
+      if (results.some(function (x) { return x.wall === w; })) return;
+      var opt = optimize(r2, base.items, opts), sc = score(r2, opt.items, opts);
       // הקיר שמנוע מעוף בחר מקבל עדיפות קטנה: חלופה צריכה להיות טובה ממנו בבירור
       results.push({ wall: w, base: base, opt: opt, sc: sc, rank: sc.total - sc.errors * 30 + (wi === 0 ? 4 : 0) });
     });
     results.sort(function (a, b) { return b.rank - a.rank; });
     var r = results[0], notes = r.base.notes.slice();
-    if (r.wall !== cands[0]) notes.push('ציון אדריכלי: נבחר ' + E.WALL_NAMES[r.wall] + ' כקיר מרכזי, כי הסידור סביבו קיבל ציון גבוה יותר (' + r.sc.total + ' לעומת ' + results.filter(function (x) { return x.wall === cands[0]; })[0].sc.total + ')');
+    if (r.wall !== cands[0] && results.some(function (x) { return x.wall === cands[0]; })) notes.push('ציון אדריכלי: נבחר ' + E.WALL_NAMES[r.wall] + ' כקיר מרכזי, כי הסידור סביבו קיבל ציון גבוה יותר (' + r.sc.total + ' לעומת ' + results.filter(function (x) { return x.wall === cands[0]; })[0].sc.total + ')');
     notes.push('ציון אדריכלי ' + r.sc.total + '/100' + (r.opt.after > r.opt.before ? ' (לפני שיפור ' + r.opt.before + ')' : ''));
     return { centralWall: r.wall, items: r.opt.items, notes: notes, seating: r.base.seating, score: r.sc, alternatives: results.map(function (x) { return { wall: x.wall, total: x.sc.total }; }) };
   }
