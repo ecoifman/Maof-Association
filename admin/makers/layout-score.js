@@ -412,7 +412,7 @@
     var r = results[0], notes = r.base.notes.slice();
     if (r.wall !== cands[0]) notes.push('ציון אדריכלי: נבחר ' + E.WALL_NAMES[r.wall] + ' כקיר מרכזי, כי הסידור סביבו קיבל ציון גבוה יותר (' + r.sc.total + ' לעומת ' + results.filter(function (x) { return x.wall === cands[0]; })[0].sc.total + ')');
     notes.push('ציון אדריכלי ' + r.sc.total + '/100' + (r.opt.after > r.opt.before ? ' (לפני שיפור ' + r.opt.before + ')' : ''));
-    return { centralWall: r.wall, items: r.opt.items, notes: notes, score: r.sc, alternatives: results.map(function (x) { return { wall: x.wall, total: x.sc.total }; }) };
+    return { centralWall: r.wall, items: r.opt.items, notes: notes, seating: r.base.seating, score: r.sc, alternatives: results.map(function (x) { return { wall: x.wall, total: x.sc.total }; }) };
   }
 
   return { CFG: CFG, NAMES: NAMES, score: score, seatsWanted: seatsWanted, optimize: optimize, bestLayout: bestLayout, wallCandidates: wallCandidates, _flood: flood, _buildGrid: buildGrid };

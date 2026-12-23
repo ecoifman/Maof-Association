@@ -180,4 +180,15 @@ console.log('OK12');
   assert.strictEqual(E.pricing(L.items, { printerTier: 'pro', vatExempt: false }).rows.find(r => r.code === 'PRN').cost, Math.round((4290 + 8 * 96) / 1.18 * 100) / 100, 'business model ex VAT');
   assert.strictEqual(E.pricing(L.items, { toolsCnc: true, costs: { CNC: 9000 } }).rows.find(r => r.code === 'CNC').cost, 9000, 'manual add-on cost');
   console.log('OK17 tool tiers + add-ons');
+  // מה באמת נכנס (אייל 23.12): חדר 1, 3 שולחנות עגולים × 6 כיסאות לא נכנסים; החלופות שמוצעות כן נכנסות
+  const r1 = { name: 'r1', L: 5.6, W: 6.56, H: 2.8, centralWall: 'N', openings: [{ id: 'o1', wall: 'W', type: 'door', offset: 1, width: 0.93, sill: 0, height: 2.1 }, { id: 'o2', wall: 'W', type: 'obstacle', offset: 2.3, width: 1.2, sill: 0, height: 2.4, depth: 0.6 }, { id: 'o3', wall: 'E', type: 'window', offset: 0.7, width: 1.5, sill: 0.9, height: 1.3 }, { id: 'o4', wall: 'E', type: 'window', offset: 2.55, width: 1.5, sill: 0.9, height: 1.3 }, { id: 'o5', wall: 'E', type: 'window', offset: 4.4, width: 1.5, sill: 0.9, height: 1.3 }] };
+  const pr = { roundTables: 3, chairsPerRound: 6, benchChairs: 4, roundCode: '3.1', chairCode: '4.1', softCorner: true, panelFull: true, extras: ['P1', 'A1'] };
+  const L = E.autoLayout(r1, pr);
+  assert.strictEqual(L.seating.wanted, 3); assert.ok(L.seating.placed < 3, 'third table does not fit');
+  assert.ok(E.unmetNotes(L.notes).some(n => /נכנסו רק/.test(n)), 'unmet note');
+  const f = E.fitAlternatives(r1, pr, L);
+  assert.ok(f.missing > 0 && f.alts.length > 0, 'alternatives offered');
+  f.alts.forEach(a => { const L2 = E.autoLayout(r1, Object.assign({}, pr, a.patch)); assert.strictEqual(L2.seating.missing.length, 0, a.label + ' fits'); assert.strictEqual(E.chairCount(L2.items), a.chairs); });
+  assert.strictEqual(E.fitAlternatives(r1, Object.assign({}, pr, { roundTables: 2 })).alts.length, 0, 'nothing to suggest when all fits');
+  console.log('OK18 fit check + alternatives');
 }
