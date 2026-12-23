@@ -249,7 +249,7 @@
     if (!benchCode) { benchCode = ['1.1', '1.2', '1.3'].filter(function (c) { return bspan >= CATALOG[c].w; })[0] || null; tightVise = !!benchCode; }
     var mid = (seg[0] + seg[1]) / 2;
     // 1א. קיר כוח (אייל 23.12): קיר מרכזי ארוך ופנוי מקבל 2 שולחנות נגרים עם מלחציים, לוח בירץ׳ מעל כל אחד ואחסון באותו קיר
-    var power = prefs.powerWall !== false && (prefs.seating === 'auto' || prefs.seating === 'power') ? powerWall() : null;
+    var power = prefs.powerWall !== false ? powerWall() : null; // תמיד, בכל סידור ישיבה (אייל 23.12: "בכל מקרה תמיד קיר אחד ... קיר כוח")
     function powerWall() {
       var a = bseg[0], b = bseg[1], v = RULES.viseClear, chD = (CATALOG[prefs.chairCode] || CATALOG['4.1']).d;
       var dzs = (room.openings || []).filter(function (o) { return o.type === 'door'; }).map(function (o) { return doorZone(room, o); });
@@ -289,7 +289,7 @@
           });
           if (sc) { var sp = onWall(room, cw, ts, CATALOG[sc].d); out.push({ id: 'shelf', code: sc, x: sp.x, y: sp.y, rot: sp.rot, wall: cw }); }
           // מקיר לקיר (אייל 23.12): משלימים לוחות בירץ׳ בכל הרווחים לאורך הקיר, מעל האחסון לא
-          if (prefs.panelFull !== false) {
+          if (true) { // בקיר כוח תמיד מקיר לקיר
             var pw = CATALOG[pc].w, zs0 = zsegs.filter(function (q) { return q[0] <= t1 - pw / 2 + 0.01 && q[1] >= t2 + pw / 2 - 0.01; })[0];
             if (zs0) {
               var lo = zs0[0] + 0.03, hi = zs0[1] - 0.03, kk = 0;
@@ -316,7 +316,7 @@
     if (panelCode) {
       var pp = onWall(room, cw, mid, CATALOG[panelCode].d);
       items.push({ id: 'panel', code: panelCode, x: pp.x, y: pp.y, rot: pp.rot, wall: cw, z: RULES.panelBottom });
-      if (prefs.panelFull) {
+      if (prefs.panelFull !== false) {
         // משלימים לוחות משני הצדדים עד סוף הקטע הפנוי בגובה הלוח (דלת/חלון/לוח מחיק עוצרים)
         var z0 = RULES.panelBottom, z1 = z0 + CATALOG[panelCode].h, pw = CATALOG[panelCode].w, gap = 0.02;
         var zs = freeSegmentsZ(room, cw, z0, z1).filter(function (q) { return q[0] <= mid - pw / 2 + 0.01 && q[1] >= mid + pw / 2 - 0.01; })[0];
@@ -472,8 +472,8 @@
 
     // 3. שולחנות ישיבה (עגולים + מרובעים שנוספו) בשטח הפתוח
     var area = room.L * room.W;
-    var rowsMode = power || prefs.seating === 'benchRows';
-    var nTables = power ? (prefs.roundTables != null ? prefs.roundTables : 2) : prefs.seating === 'benchRows' ? (prefs.roundTables || 0) : prefs.roundTables != null ? prefs.roundTables : area < 25 ? 1 : area < 50 ? 2 : 3;
+    var autoSeat = prefs.seating === 'auto' || prefs.seating === 'power', rowsMode = (power && autoSeat) || prefs.seating === 'benchRows';
+    var nTables = power && autoSeat ? (prefs.roundTables != null ? prefs.roundTables : 2) : prefs.seating === 'benchRows' ? (prefs.roundTables || 0) : prefs.roundTables != null ? prefs.roundTables : area < 25 ? 1 : area < 50 ? 2 : 3;
     var tables = [];
     // שולחנות שהמשתמש הוסיף במפורש קודם; אם אין מקום, יורד שולחן עגול מהתקן
     tableExtras.forEach(function (c) { tables.push(c); });
@@ -577,7 +577,8 @@
       });
       placed = bestSet.pl.map(function (p) { return p.c; });
     }
-    if (placed.length < tables.length) notes.push('נכנסו רק ' + placed.length + ' שולחנות ישיבה מתוך ' + tables.length + ' עם מעברים של ' + RULES.tableGap + ' מ׳. לא נכנסו: ' + tables.slice(placed.length).map(function (c) { return CATALOG[c].name; }).join(', '));
+    var optionalRounds = power && autoSeat && prefs.roundTables == null && !(prefs.extras || []).some(function (c) { return CATALOG[c] && CATALOG[c].table; }); // בקיר כוח השולחנות העגולים הם "אולי": אם אין מקום לא מתריעים
+    if (placed.length < tables.length && !optionalRounds) notes.push('נכנסו רק ' + placed.length + ' שולחנות ישיבה מתוך ' + tables.length + ' עם מעברים של ' + RULES.tableGap + ' מ׳. לא נכנסו: ' + tables.slice(placed.length).map(function (c) { return CATALOG[c].name; }).join(', '));
     placed.forEach(function (c, ti) {
       var code = tables[ti], tc = CATALOG[code], gid = (tc.type === 'round' ? 'rt' : 'st') + ti;
       tableGroup(code, c[0], c[1], prefs, gid).forEach(function (o) { items.push(o); });
