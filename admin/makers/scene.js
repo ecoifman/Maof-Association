@@ -1,15 +1,42 @@
 /* סצנת תלת-ממד בקנה מידה 1:1 (מטרים). התוכנית: x→X, y→-Z, גובה→Y. */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const E = window.MakerEngine, C = E.CATALOG;
 const BIRCH = 0xe9d3b0, PINE = 0xd6b17a, WALL = 0xf6f1e9, TEAL = 0x8fbfb8;
 const LOGO_COLS = [0xd9645a, 0xe59bb6, 0x5eada3, 0xe8c55a, 0x5b8fc9]; // צבעי הלוגו, מעומעמים
 
+/* סיבי עץ: מרקם בהיר עם סיבים עדינים, נכפל בצבע העץ (בירץ׳/אורן) */
+let woodMap = null;
+function woodTex() {
+  if (woodMap) return woodMap;
+  const n = 512, c = document.createElement('canvas'); c.width = c.height = n;
+  const x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, n, n);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 140; i++) {
+    const y0 = rnd() * n, a = 0.025 + rnd() * 0.07, amp = 2 + rnd() * 6, f = 1 + rnd() * 3, ph = rnd() * 6;
+    x.strokeStyle = `rgba(${110 + rnd() * 40 | 0},${80 + rnd() * 30 | 0},${50 + rnd() * 20 | 0},${a})`; x.lineWidth = 0.6 + rnd() * 2.2; x.beginPath();
+    for (let u = 0; u <= n; u += 8) { const v = y0 + Math.sin(u / n * Math.PI * 2 * f + ph) * amp; u ? x.lineTo(u, v) : x.moveTo(u, v); }
+    x.stroke();
+  }
+  const im = x.getImageData(0, 0, n, n), d = im.data; for (let i = 0; i < d.length; i += 4) { const k = (rnd() - 0.5) * 10; d[i] += k; d[i + 1] += k; d[i + 2] += k; }
+  x.putImageData(im, 0, 0);
+  woodMap = new THREE.CanvasTexture(c); woodMap.colorSpace = THREE.SRGBColorSpace; woodMap.anisotropy = 8; woodMap.wrapS = woodMap.wrapT = THREE.RepeatWrapping;
+  return woodMap;
+}
+const WOODS = new Set([0xe9d3b0, 0xd6b17a]);
 const mats = {};
 function mat(color, opts) {
   const k = color + JSON.stringify(opts || {});
-  if (!mats[k]) mats[k] = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: 0.75, metalness: 0 }, opts || {}));
+  if (!mats[k]) {
+    const wood = WOODS.has(color) && !(opts && (opts.map || opts.emissive));
+    mats[k] = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: wood ? 0.62 : 0.75, metalness: 0 }, wood ? { map: woodTex() } : {}, opts || {}));
+  }
   return mats[k];
 }
 function box(w, h, d, color, x, y, z, opts) {
@@ -88,9 +115,14 @@ function engraveTex(w, h) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 function floorTex(tile, L, W, base) {
-  const px = 64, c = document.createElement('canvas'); c.width = px; c.height = px;
-  const x = c.getContext('2d'); x.fillStyle = base || '#d9d6cf'; x.fillRect(0, 0, px, px); x.strokeStyle = 'rgba(0,0,0,0.12)'; x.lineWidth = 2; x.strokeRect(0, 0, px, px);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(L / tile, W / tile); t.colorSpace = THREE.SRGBColorSpace; return t;
+  // אריח עם גוון משתנה קל ופוגה דקה, כדי שהרצפה לא תיראה כמו משטח פלסטיק אחיד
+  const px = 256, c = document.createElement('canvas'); c.width = px; c.height = px;
+  const x = c.getContext('2d'); x.fillStyle = base || '#d9d6cf'; x.fillRect(0, 0, px, px);
+  let seed = 3; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${rnd() < 0.5 ? '0,0,0' : '255,255,255'},${0.02 + rnd() * 0.04})`; const r = 1 + rnd() * 3; x.fillRect(rnd() * px, rnd() * px, r, r); }
+  const g = x.createLinearGradient(0, 0, px, px); g.addColorStop(0, 'rgba(255,255,255,0.05)'); g.addColorStop(1, 'rgba(0,0,0,0.04)'); x.fillStyle = g; x.fillRect(0, 0, px, px);
+  x.strokeStyle = 'rgba(70,60,50,0.28)'; x.lineWidth = 3; x.strokeRect(0, 0, px, px);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(L / tile, W / tile); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
 /* --- רהיטים, בקואורדינטות מקומיות: w לאורך X, d לאורך Z, חזית לכיוון +Z --- */
@@ -257,14 +289,17 @@ const P = (x, y, h) => new THREE.Vector3(x, h || 0, -y);
 export function createScene(host) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
+  renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
   host.appendChild(renderer.domElement);
   const scene = new THREE.Scene(); scene.background = new THREE.Color(0xdfe6ea);
   const camera = new THREE.PerspectiveCamera(60, 4 / 3, 0.05, 100);
-  const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xcfc6b8, 1.4));
-  const sun = new THREE.DirectionalLight(0xfff4e0, 1.6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.maxPolarAngle = Math.PI / 2 - 0.04; controls.minDistance = 0.5; controls.maxDistance = 30;
+  // תאורה ריאליסטית: סביבת חדר (השתקפויות ואור עקיף) + שמש רכה מהחלון
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xcfc6b8, 0.45));
+  const sun = new THREE.DirectionalLight(0xfff1dc, 2.3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.02;
   sun.shadow.camera.left = sun.shadow.camera.bottom = -6; sun.shadow.camera.right = sun.shadow.camera.top = 6; sun.shadow.bias = -0.0005;
   scene.add(sun); scene.add(sun.target);
   let roomGroup = new THREE.Group(); scene.add(roomGroup);
@@ -272,12 +307,38 @@ export function createScene(host) {
 
   function resize() {
     const r = host.getBoundingClientRect(); if (!r.width) return;
-    renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix();
+    renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); if (composer) composer.setSize(r.width, r.height); invalidate(false);
   }
   new ResizeObserver(resize).observe(host);
   let alive = true;
-  (function loop() { if (!alive) return; requestAnimationFrame(loop); if (mode === 'orbit') controls.update(); renderer.render(scene, camera); })();
-  function dispose() { alive = false; controls.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); }
+  // רינדור לפי דרישה: מציירים רק כשמשהו השתנה (מצלמה, פריט, גודל), לא 60 פעם בשנייה.
+  // בזמן תנועה: רינדור מהיר. כשהתמונה נעצרת: מעבר איכות עם הצללה סביבתית (GTAO) בפינות ומתחת לרהיטים
+  let dirty = true, shadowDirty = true, hqDone = false, lastChange = 0;
+  const invalidate = (sh) => { dirty = true; hqDone = false; lastChange = performance.now(); if (sh !== false) shadowDirty = true; };
+  controls.addEventListener('change', () => invalidate(false));
+  let composer = null, gtao = null;
+  function hqRender() {
+    try {
+      if (!composer) {
+        composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
+        const sz = renderer.getSize(new THREE.Vector2());
+        gtao = new GTAOPass(scene, camera, sz.x, sz.y); gtao.blendIntensity = 1;
+        gtao.updateGtaoMaterial({ radius: 0.5, distanceExponent: 1.5, thickness: 1, scale: 1 }); gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+        composer.addPass(gtao); composer.addPass(new OutputPass());
+        composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(sz.x, sz.y);
+      }
+      composer.render(); return true;
+    } catch (e) { console.warn('GTAO off', e); composer = false; return false; }
+  }
+  (function loop() {
+    if (!alive) return; requestAnimationFrame(loop);
+    if (mode === 'orbit') controls.update();
+    if (dirty) {
+      dirty = false; renderer.shadowMap.needsUpdate = shadowDirty; shadowDirty = false;
+      renderer.render(scene, camera);
+    } else if (!hqDone && composer !== false && performance.now() - lastChange > 220) { hqDone = true; hqRender(); }
+  })();
+  function dispose() { alive = false; controls.dispose(); if (composer) composer.dispose(); pmrem.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); }
 
   function update(room, items, centralWall, look) {
     const lk = E.lookOf(look), col = k => new THREE.Color((E.PALETTE[lk[k]] || [lk[k]])[0]).getHex();
@@ -285,7 +346,7 @@ export function createScene(host) {
     scene.remove(roomGroup); roomGroup = new THREE.Group(); scene.add(roomGroup); groups = {}; wallMeshes = [];
     const L = room.L, W = room.W, H = room.H || 2.8;
     // רצפה ותקרה
-    const fm = new THREE.MeshStandardMaterial({ map: floorTex(lk.floor === 'tile' ? (room.tile || 0.6) : 0.3, L, W, (E.FLOORS[lk.floor] || E.FLOORS.tile)[0]), roughness: 0.9 });
+    const fm = new THREE.MeshStandardMaterial({ map: floorTex(lk.floor === 'tile' ? (room.tile || 0.6) : 0.3, L, W, (E.FLOORS[lk.floor] || E.FLOORS.tile)[0]), roughness: 0.55 });
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(L, W), fm); floor.rotation.x = -Math.PI / 2; floor.position.set(L / 2, 0, -W / 2); floor.receiveShadow = true; roomGroup.add(floor);
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(L, W), mat(0xffffff, { emissive: 0xe8e8e8, emissiveIntensity: 0.6 })); ceil.rotation.x = Math.PI / 2; ceil.position.set(L / 2, H, -W / 2); roomGroup.add(ceil);
     // קירות (פונים פנימה, כך שבמבט מבחוץ הם שקופים)
@@ -306,14 +367,34 @@ export function createScene(host) {
         }
       });
     });
+    // פנלים לבנים בתחתית הקירות (בלי מעברי דלת) ופנלי תאורה בתקרה, לפרטים שהעין מצפה לראות בחדר אמיתי
+    E.WALLS.forEach(wl => {
+      const f = wallFrame(room, wl);
+      E.freeSegments(room, wl, 0.1).forEach(sg => {
+        const len = sg[1] - sg[0], t = (sg[0] + sg[1]) / 2, sk = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, 0.012), mat(0xf4f1ec, { roughness: 0.5 }));
+        const c = P(f.o[0] + f.dir[0] * t + f.n[0] * 0.006, f.o[1] + f.dir[1] * t + f.n[1] * 0.006, 0.04);
+        sk.position.copy(c); sk.lookAt(c.clone().add(new THREE.Vector3(f.n[0], 0, -f.n[1]))); sk.receiveShadow = true; roomGroup.add(sk);
+      });
+    });
+    const nx = Math.max(1, Math.round(L / 2.2)), ny = Math.max(1, Math.round(W / 2.2));
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+      const lp = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), mat(0xffffff, { emissive: 0xfffaf0, emissiveIntensity: 1.4 }));
+      lp.rotation.x = Math.PI / 2; lp.position.set(L * (i + 0.5) / nx, H - 0.004, -W * (j + 0.5) / ny); roomGroup.add(lp);
+    }
     // רהיטים
     items.forEach(it => {
       if (!C[it.code]) return;
       const g = buildItem(it.id === 'panel' && items.some(o => o.code === 'T01') ? Object.assign({}, it, { hasT01: true }) : it); g.position.copy(P(it.x, it.y, 0)); g.rotation.y = Math.PI - (it.rot || 0) * Math.PI / 180; g.userData.itemId = it.id; groups[it.id] = g; roomGroup.add(g);
     });
-    sun.position.set(L * 0.8, H + 3, -W * 0.2); sun.target.position.set(L / 2, 0, -W / 2);
+    // השמש נכנסת מהקיר עם הכי הרבה חלונות, בזווית של אור אחר הצהריים, כך שהצללים נופלים לתוך החדר
+    const win = {}; (room.openings || []).filter(o => o.type === 'window').forEach(o => { win[o.wall] = (win[o.wall] || 0) + o.width; });
+    const sw = Object.keys(win).sort((a, b) => win[b] - win[a])[0] || 'S', sf = wallFrame(room, sw);
+    const sx = L / 2 - sf.n[0] * Math.max(L, W) * 0.9 + 0.6, sy = W / 2 - sf.n[1] * Math.max(L, W) * 0.9 + 0.4;
+    sun.position.copy(P(sx, sy, H + Math.max(L, W) * 0.55)); sun.target.position.set(L / 2, 0, -W / 2);
+    const sc = Math.max(L, W) * 0.85; Object.assign(sun.shadow.camera, { left: -sc, right: sc, top: sc, bottom: -sc }); sun.shadow.camera.updateProjectionMatrix();
     if (mode === 'orbit' && !controls._init) { controls._init = true; camera.position.set(L / 2, Math.max(L, W) * 1.4, -W / 2 + Math.max(L, W) * 0.9); controls.target.set(L / 2, 0.6, -W / 2); }
     if (mode === 'photo' && photoCam) setCamera(photoCam);
+    invalidate();
   }
 
   /* מצלמת "תמונה": x,y בתוכנית, h גובה עין, yaw (0 = מבט צפונה, 90 = מזרחה), pitch, fov אנכי */
@@ -324,13 +405,15 @@ export function createScene(host) {
     camera.position.copy(P(photoCam.x, photoCam.y, photoCam.h));
     camera.fov = photoCam.fov; camera.updateProjectionMatrix();
     camera.lookAt(camera.position.clone().add(new THREE.Vector3(Math.sin(yaw) * Math.cos(pit), Math.sin(pit), -Math.cos(yaw) * Math.cos(pit))));
+    invalidate(false);
   }
   function setOrbit() {
     mode = 'orbit'; controls.enabled = true; camera.fov = 50; camera.updateProjectionMatrix();
     if (room0) { camera.position.set(room0.L / 2, Math.max(room0.L, room0.W) * 1.4, -room0.W / 2 + Math.max(room0.L, room0.W) * 0.9); controls.target.set(room0.L / 2, 0.6, -room0.W / 2); }
+    invalidate(false);
   }
   function snapshot(maxW) {
-    renderer.render(scene, camera);
+    renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); if (composer !== false) hqRender();
     const src = renderer.domElement, s = Math.min(1, (maxW || 1600) / src.width);
     const c = document.createElement('canvas'); c.width = Math.round(src.width * s); c.height = Math.round(src.height * s);
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
@@ -357,12 +440,27 @@ export function createScene(host) {
     }
     return { id, wall, floor: floorAt(cx, cy) };
   }
-  function moveItem(id, x, y) { const g = groups[id]; if (g) g.position.copy(P(x, y, 0)); }
+  function moveItem(id, x, y) { const g = groups[id]; if (g) { g.position.copy(P(x, y, 0)); invalidate(); } }
+  /* בונה מחדש פריט אחד בלבד (גרירת פריט קיר), בלי לבנות את כל החדר */
+  let hlId = null;
+  function placeItem(it, items) {
+    const old = groups[it.id]; if (!old || !C[it.code]) return;
+    roomGroup.remove(old); old.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
+    const g = buildItem(it.id === 'panel' && (items || []).some(o => o.code === 'T01') ? Object.assign({}, it, { hasT01: true }) : it);
+    g.position.copy(P(it.x, it.y, 0)); g.rotation.y = Math.PI - (it.rot || 0) * Math.PI / 180; g.userData.itemId = it.id; groups[it.id] = g; roomGroup.add(g);
+    if (hlId === it.id) highlight(it.id); invalidate();
+  }
+  /* רק קירות ורצפה (מהיר יותר מ-pick בזמן גרירה) */
+  function pickWall(cx, cy) {
+    setRay(cx, cy); const h = ray.intersectObjects(wallMeshes, false)[0];
+    return { wall: h ? { wall: h.object.userData.wall, x: h.point.x, y: -h.point.z, z: h.point.y } : null, floor: floorAt(cx, cy) };
+  }
   function highlight(id) {
+    hlId = id; invalidate(false);
     Object.entries(groups).forEach(([k, g]) => g.traverse(o => { if (o.isMesh && o.material && o.material.emissive) { if (!o.userData.m0) o.userData.m0 = o.material; o.material = k === id ? o.userData.m0.clone() : o.userData.m0; if (k === id) { o.material.emissive = new THREE.Color(0x2563eb); o.material.emissiveIntensity = 0.35; } } }));
   }
   function setOrbitEnabled(v) { if (mode === 'orbit') controls.enabled = v; }
-  return { update, setCamera, setOrbit, snapshot, resize, dispose, pick, floorAt, moveItem, highlight, setOrbitEnabled, canvas: renderer.domElement, get mode() { return mode; } };
+  return { update, setCamera, setOrbit, snapshot, resize, dispose, pick, pickWall, floorAt, moveItem, placeItem, highlight, setOrbitEnabled, canvas: renderer.domElement, get mode() { return mode; } };
 }
 
 /* תמונה ממוזערת של פריט מהקטלוג (לגלריה). renderer אחד משותף, תוצאות נשמרות */

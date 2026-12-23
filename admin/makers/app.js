@@ -656,8 +656,10 @@ function bind3dEditing(host) {
       else added = [{ id, code, x: r2(f.x), y: r2(f.y), rot: 0 }];
       clampIn(added[0]);
     }
-    P.items.push(...added); sel3 = added[0].id; P.sel = sel3; save(); refresh();
-    toast('נוסף: ' + c.name);
+    P.items.push(...added); sel3 = added[0].id; P.sel = sel3;
+    const sp = E.smartPlace(P.room, P.items, added[0].id, { drop: true, centralWall: P.centralWall });
+    save(); refresh();
+    toast('נוסף: ' + c.name + (sp && sp.note ? ' · ' + sp.note : ''));
   };
 
   // בחירה וגרירה של פריטים קיימים
@@ -670,25 +672,34 @@ function bind3dEditing(host) {
     ev.stopImmediatePropagation(); // לא לסובב את המצלמה בזמן גרירת פריט
     sel3 = it.id; P.sel = it.id; scene3.highlight(sel3); paintSel3();
     let grp = [it];
-    if (it.group && (E.isTable(it.code) || C[it.code].type === 'rug')) grp = P.items.filter(i => i.group === it.group || i.id === it.id);
+    if (it.group && (E.isTable(it.code) || C[it.code].type === 'rug' || C[it.code].type === 'bench')) grp = P.items.filter(i => i.group === it.group || i.id === it.id);
     drag = { it, grp, f0: hit.floor, orig: grp.map(i => ({ i, x: i.x, y: i.y })), moved: false, wallish: !!it.wall || isWallish(it.code) };
     scene3.setOrbitEnabled(false); cv.setPointerCapture(ev.pointerId); ev.preventDefault();
   }, true);
-  cv.addEventListener('pointermove', ev => {
-    if (!drag) return;
+  // גרירה מהירה: אירוע אחד לכל פריים, ורק הפריט הנגרר מתעדכן. בדיקת חוקים, הצמדה ושמירה רק בשחרור
+  let pend = null, raf = 0;
+  const step = () => {
+    raf = 0; const ev = pend; pend = null; if (!drag || !ev) return;
     const snap = v => Math.round(v * 20) / 20;
     if (drag.wallish) {
-      const hit = scene3.pick(ev.clientX, ev.clientY), it = drag.it;
+      const hit = scene3.pickWall(ev.clientX, ev.clientY), it = drag.it;
       if (hit.wall) wallPlace(it, hit.wall.wall, snap(tAlong(hit.wall.wall, hit.wall.x, hit.wall.y)), (C[it.code].wallMount || C[it.code].type === 'panel') && !E.isWallItem(it.code) ? hit.wall.z : null);
       else if (hit.floor) { const w = nearestWall(hit.floor.x, hit.floor.y); wallPlace(it, w, snap(tAlong(w, hit.floor.x, hit.floor.y))); }
-      drag.moved = true; refresh(); return;
+      else return;
+      drag.moved = true; scene3.placeItem(it, P.items); return;
     }
     const f = scene3.floorAt(ev.clientX, ev.clientY); if (!f || !drag.f0) return;
     const dx = snap(f.x - drag.f0.x), dy = snap(f.y - drag.f0.y);
     if (dx || dy) drag.moved = true;
     drag.orig.forEach(o => { o.i.x = r2(o.x + dx); o.i.y = r2(o.y + dy); scene3.moveItem(o.i.id, o.i.x, o.i.y); });
-  });
-  const end = () => { if (!drag) return; const d = drag; drag = null; scene3.setOrbitEnabled(true); if (d.moved) { save(); refresh(); } };
+  };
+  cv.addEventListener('pointermove', ev => { if (!drag) return; pend = ev; if (!raf) raf = requestAnimationFrame(step); });
+  const end = () => {
+    if (!drag) return; if (raf) { cancelAnimationFrame(raf); raf = 0; step(); }
+    const d = drag; drag = null; scene3.setOrbitEnabled(true); if (!d.moved) return;
+    const sp = E.smartPlace(P.room, P.items, d.it.id, { centralWall: P.centralWall });
+    save(); refresh(); if (sp && sp.note) toast(sp.note);
+  };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   document.onkeydown = ev => {
     if (!$('three') || !sel3 || /input|textarea|select/i.test(document.activeElement.tagName)) return;
