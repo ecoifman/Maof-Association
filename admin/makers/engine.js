@@ -491,7 +491,7 @@
     }
     items.forEach(function (it) { it.x = round2(it.x); it.y = round2(it.y); });
     ensureTitleSign(room, items);
-    return { centralWall: cw, items: items, notes: notes };
+    return { centralWall: cw, items: items, notes: notes, seating: { wanted: tables.length, placed: placed.length, missing: tables.slice(placed.length) } };
   }
 
   /* ---------- בדיקת חוקים ---------- */
@@ -727,6 +727,34 @@
     return { rows: rows, markup: markup, vat: vat, vatExempt: exempt, subtotal: sub, vatAmount: exempt ? 0 : Math.round(sub * vat), total: exempt ? sub : Math.round(sub * (1 + vat)), cost: Math.round(costSum), profit: Math.round(sub - costSum), missing: rows.filter(function (r) { return r.cost == null; }).length };
   }
 
+  /* ---------- מה באמת נכנס: הערות כשל מהסידור, וחלופות שכן נכנסות (אייל 23.12) ---------- */
+  var UNMET_RE = /^(נכנסו רק|לא נמצא|אין מקום|אין מספיק|אין בקיר|הקיר המרכזי קצר|נכנסו \d+ שורות)/;
+  function unmetNotes(notes) { return (notes || []).filter(function (n) { return UNMET_RE.test(n); }); }
+  function chairCount(items) { return items.filter(function (i) { return CATALOG[i.code] && CATALOG[i.code].type === 'chair'; }).length; }
+  /* כשלא כל שולחנות הישיבה נכנסו: מנסה שינויים קטנים בהגדרות ומחזיר את אלה שבהם הכל נכנס, עם מספר הכיסאות.
+     lay = פונקציית הסידור (ברירת מחדל autoLayout, מהירה). base = תוצאת הסידור הנוכחית אם כבר חושבה */
+  function fitAlternatives(room, prefs, base, lay) {
+    lay = lay || autoLayout; prefs = prefs || {};
+    base = base && base.seating ? base : lay(room, prefs);
+    var s = base.seating || { missing: [] }, out = { missing: s.missing.length, wanted: s.wanted, placed: s.placed, chairs: chairCount(base.items), alts: [] };
+    if (!s.missing.length) return out;
+    var tries = [], cpr = prefs.chairsPerRound || 6;
+    for (var n = cpr - 1; n >= 4; n--) tries.push({ label: n + ' כיסאות לכל שולחן עגול במקום ' + cpr, patch: { chairsPerRound: n }, one: 'cpr' });
+    if (prefs.softCorner) tries.push({ label: 'בלי פינה רכה', patch: { softCorner: false } });
+    if (prefs.cart) tries.push({ label: 'בלי עגלת כלים', patch: { cart: false } });
+    if (prefs.seating !== 'benchRows') tries.push({ label: 'שורות של שולחנות נגרים עם כיסאות משני הצדדים, במקום שולחנות עגולים', patch: { seating: 'benchRows', roundTables: 0 } });
+    var gotCpr = false;
+    tries.forEach(function (t) {
+      if (t.one === 'cpr' && gotCpr) return;
+      var L = lay(room, Object.assign({}, prefs, t.patch)), ss = L.seating || { missing: [] }, ch = chairCount(L.items);
+      if (ss.missing.length) return;
+      if (t.patch.seating === 'benchRows' && ch <= out.chairs) return;
+      if (t.one === 'cpr') gotCpr = true;
+      out.alts.push({ label: t.label, patch: t.patch, tables: ss.placed, chairs: ch });
+    });
+    return out;
+  }
+
   /* ---------- עיצוב בטקסט: פעולות מובנות שה-AI מחזיר, מוגבלות לקטלוג, לחוקים ולבנק החומרים ---------- */
   // בנק הצבעים: צבעי הלוגו המעומעמים + ניטרליים (מספריית ה-CNC והאפיון)
   var PALETTE = { white: ['#f6f1e9', 'לבן חם'], cream: ['#efe6d6', 'קרם'], grey: ['#d9d6cf', 'אפור בהיר'], teal: ['#8fbfb8', 'טורקיז מעומעם'], tealDeep: ['#5e9e9c', 'טורקיז עמוק'],
@@ -950,7 +978,7 @@
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
+    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize
   };
