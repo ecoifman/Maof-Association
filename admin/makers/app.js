@@ -107,6 +107,46 @@ function layoutFor(room, prefs) {
   }
   return res;
 }
+/* שינוי בלי לסדר מחדש (אייל 23.12: "אני לוחץ על עיצוב והוא מבטל את הבחירה שלי"): הוספה והסרה נעשות על הסידור הקיים,
+   כל מה שכבר בחדר נשאר בדיוק במקומו. רק שינוי הגדרות סידור (pref) מחייב סידור מחדש */
+function placeNew(room, centralWall, items, code, prefs, k) {
+  const c = C[code], id = E.uid('n'), rm = Object.assign({}, room, { centralWall });
+  let add;
+  if (c.wallMount || c.type === 'panel' || !E.onFloor(code)) {
+    const walls = E.WALLS.filter(w => w !== centralWall), w = walls[k % walls.length], len = E.wallLen(room, w);
+    const it = { id, code, x: 0, y: 0, rot: 0, wall: w, z: c.zc != null ? r2(c.zc - c.h / 2) : (c.z != null ? c.z : 1.2) };
+    if (c.scales) Object.assign(it, { size: 'M', w: c.w, h: c.h });
+    if (c.type === 'panel') it.z = E.RULES.panelBottom;
+    const t = len / 2, pos = { S: { x: t, y: 0.02, rot: 0 }, N: { x: t, y: room.W - 0.02, rot: 180 }, W: { x: 0.02, y: t, rot: 90 }, E: { x: room.L - 0.02, y: t, rot: 270 } }[w];
+    add = [Object.assign(it, pos)];
+  } else {
+    const x = r2(room.L / 2 + ((k % 3) - 1) * 0.6), y = r2(room.W / 2 + (Math.floor(k / 3) - 0.5) * 0.6);
+    add = E.isTable(code) ? E.tableGroup(code, x, y, prefs, id) : E.isWallItem(code) ? [{ id, code, x, y: r2(c.d / 2), rot: 0, wall: 'S' }] : [{ id, code, x, y, rot: 0 }];
+  }
+  items.push(...add);
+  try { E.smartPlace(rm, items, id, { drop: true, centralWall }); } catch (e) {}
+  return add;
+}
+function incrementalOps(room, centralWall, items0, ops, prefs) {
+  const items = items0.map(i => Object.assign({}, i)), notes = []; let k = 0, needRelayout = false;
+  (ops || []).forEach(o => {
+    const c = C[o.code];
+    if (o.op === 'pref') { needRelayout = true; return; }
+    if (o.op === 'add' && c) {
+      if (['bench', 'panel'].indexOf(c.type) >= 0 && !c.extra) return;
+      for (let q = 0; q < Math.min(o.qty || 1, 10); q++) { const a = placeNew(room, centralWall, items, o.code, prefs, k++); if (o.size && c.scales && c.scales[o.size]) Object.assign(a[0], { size: o.size, w: r2(c.w * c.scales[o.size]), h: r2(c.h * c.scales[o.size]) }); }
+    }
+    if (o.op === 'remove' && c) {
+      let n = o.qty || 99;
+      for (let j = items.length - 1; j >= 0 && n > 0; j--) {
+        const it = items[j]; if (it.code !== o.code || lockedItem(it)) continue;
+        const g = new Set(E.attachedGroup(items, it)); for (let m = items.length - 1; m >= 0; m--) if (g.has(items[m])) items.splice(m, 1);
+        j = items.length; n--;
+      }
+    }
+  });
+  return { items, needRelayout };
+}
 function forceRequested(room, prefs, res) {
   const want = {};
   (prefs.extras || []).forEach(c => { if (C[c] && E.onFloor(c) && !C[c].wallMount) want[c] = (want[c] || 0) + 1; });
@@ -355,6 +395,7 @@ function viewPlan() {
       ${LS && DR ? `<div class="card"><h2>🎨 סוכן מעצב</h2>
         <p class="hint">הסוכן מציע 3 עיצובים שלמים לפי תקן מעוף וכללי עיצוב מרחבי למידה (אזורים, צבע 60-30-10, שילוט וקישוטים). כל עיצוב מסודר ומקבל ציון, והסוכן משפר אותו סבב אחד. סמנו 👍/👎 כדי שילמד מה אתם אוהבים.</p>
         <textarea id="dzBrief" rows="2" style="width:100%" placeholder="כיוון לעיצוב (לא חובה), למשל: ים וחלל, הרבה מקום לעבודה בקבוצות, תקציב נמוך"></textarea>
+        <label style="font-size:13px;color:var(--ink);display:block;margin:4px 0"><input type="checkbox" id="dzRe"> לאפשר לסוכן לשנות גם את סידור הרהיטים (בלי סימון: הרהיטים והמיקומים שבחרת נשמרים, משתנים רק קירות, צבע ותוספות)</label>
         <div class="row"><button class="btn" id="dzGo">🎨 עצב לי 3 הצעות</button><span class="hint" id="dzStat"></span></div>
         <div id="dzOut"></div></div>` : ''}
       <div class="card"><h2>✍️ עיצוב בטקסט</h2>
@@ -395,7 +436,9 @@ function viewPlan() {
     P.history = (P.history || []).slice(-9); P.history.push(snapshot());
     const res = E.applyDesignOps({ items: P.items, prefs: Object.assign(prefs(), collectExtras()), look: P.look, material: P.material, notes: P.style }, ops);
     P.prefs = res.state.prefs; P.look = res.state.look; P.material = res.state.material; P.style = res.state.notes;
-    if (res.relayout) relayout(P);
+    // מה שכבר בחדר נשאר במקומו. רק שינוי הגדרות סידור (למשל סוג הישיבה) מסדר מחדש
+    const inc = incrementalOps(P.room, P.centralWall, P.items, ops, P.prefs);
+    if (inc.needRelayout) relayout(P); else if (res.relayout) { P.items = inc.items; dropOrphanChairs(P); }
     P.prompt = null; P.lastDesign = Object.assign({ summary, applied: res.applied, rejected: res.rejected }, res.relayout ? fitInfo(P) : {});
     save(); viewPlan();
   };
@@ -412,14 +455,17 @@ function viewPlan() {
   /* ---------- סוכן מעצב ---------- */
   const dzBase = () => ({ items: P.items, prefs: Object.assign(prefs(), collectExtras()), look: P.look, material: P.material, notes: P.style });
   const dzEval = c => {
-    const res = E.applyDesignOps(dzBase(), c.ops || []);
-    const lay = layoutFor(P.room, res.state.prefs);
+    const keep = !$('dzRe') || !$('dzRe').checked; // ברירת מחדל: הרהיטים והמיקומים שבחרת נשמרים, הסוכן מעצב קירות, צבע ותוספות
+    const ops = keep ? (c.ops || []).filter(o => o.op !== 'pref') : (c.ops || []);
+    const res = E.applyDesignOps(dzBase(), ops);
+    if (keep && (c.ops || []).some(o => o.op === 'pref')) res.rejected.push('שינוי סידור הישיבה לא בוצע: הרהיטים שבחרת נשמרים');
+    const lay = keep ? Object.assign({ centralWall: P.centralWall, notes: (P.layoutNotes || []).slice(), seating: P.layoutSeating }, { items: incrementalOps(P.room, P.centralWall, P.items, ops, res.state.prefs).items }) : layoutFor(P.room, res.state.prefs);
     const o = { seatsWanted: LS.seatsWanted(P.room, res.state.prefs), look: res.state.look, centralWall: lay.centralWall };
     const sc = LS.score(P.room, lay.items, o), iss = E.validate(P.room, lay.items).filter(i => i.level !== 'info');
     return { c, res, lay, sc, iss };
   };
   const dzRules = () => DR.RULEBOOK + (E.PEG_GROUPS ? '\n\n## Live engine data (always applied by the engine, do not add these items yourself)\n- Pegboard tool groups: ' + JSON.stringify(E.PEG_GROUPS) : '') + (E.RULES.titleMotifs ? '\n- Title sign T01 with motifs [code,size,side]: ' + JSON.stringify(E.RULES.titleMotifs) + ' are added automatically above the pegboard.' : '');
-  const dzReq = extra => Object.assign({ rulebook: dzRules(), output: DR.OUTPUT, state: designState(), catalog: designCatalog(), palette: Object.keys(E.PALETTE).map(k => [k, E.PALETTE[k][1]]), floors: Object.keys(E.FLOORS).map(k => [k, E.FLOORS[k][1]]), prefKeys: E.PREF_KEYS, brief: ($('dzBrief') || {}).value || '' }, extra);
+  const dzReq = extra => Object.assign({ rulebook: dzRules() + ($('dzRe') && $('dzRe').checked ? '' : '\n\n## FURNITURE IS LOCKED in this round\nThe user already chose and placed the furniture. Do NOT use pref ops and do not add or remove tables, chairs, benches, cabinets or libraries. Design the walls and atmosphere: look ops (wall, central, accent, accentWall, floor), wall decor and signs (cnc codes), project display on the walls, soft-corner textiles, and a render note. Make each concept warm and inviting.'), output: DR.OUTPUT, state: designState(), catalog: designCatalog(), palette: Object.keys(E.PALETTE).map(k => [k, E.PALETTE[k][1]]), floors: Object.keys(E.FLOORS).map(k => [k, E.FLOORS[k][1]]), prefKeys: E.PREF_KEYS, brief: ($('dzBrief') || {}).value || '' }, extra);
   const dzPaint = () => {
     const out = $('dzOut'); if (!out || !designerRun) return;
     const sw = k => `<span title="${esc((E.PALETTE[k] || E.FLOORS[k] || [])[1] || k)}" style="display:inline-block;width:16px;height:16px;border-radius:4px;border:1px solid #0002;background:${(E.PALETTE[k] || E.FLOORS[k] || ['#fff'])[0]}"></span>`;
@@ -486,7 +532,7 @@ function viewPlan() {
     if (dir > 0 && rm[code]) { // מחזירים פריט שהוסר
       P.history = (P.history || []).slice(-9); P.history.push(snapshot());
       rm[code]--; if (!rm[code]) delete rm[code];
-      P.prefs = Object.assign(prefs(), { removed: rm }); relayout(P); P.prompt = null; save(); viewPlan(); return toast('הוחזר: ' + c.name);
+      P.prefs = Object.assign(prefs(), { removed: rm }); placeNew(P.room, P.centralWall, P.items, code, P.prefs, 0); P.prompt = null; save(); viewPlan(); return toast('הוחזר: ' + c.name + '. אפשר לגרור למקום אחר');
     }
     if (dir > 0 && c.type === 'bench') { // עוד שורת שולחנות נגרים מול קיר הכוח
       P.history = (P.history || []).slice(-9); P.history.push(snapshot());
@@ -498,7 +544,9 @@ function viewPlan() {
     P.history = (P.history || []).slice(-9); P.history.push(snapshot());
     const pr1 = prefs();
     rm[code] = (rm[code] || 0) + 1; // נזכר שהורדת, גם אם הכלי מוסיף אותו לבד (שלטים, ספרייה)
-    P.prefs = Object.assign(pr1, { removed: rm }); relayout(P); P.prompt = null; save(); viewPlan(); toast('הוסר: ' + c.name);
+    P.prefs = Object.assign(pr1, { removed: rm });
+    P.items = incrementalOps(P.room, P.centralWall, P.items, [{ op: 'remove', code, qty: 1 }], P.prefs).items; dropOrphanChairs(P); // שאר החדר נשאר במקומו
+    P.prompt = null; save(); viewPlan(); toast('הוסר: ' + c.name);
   };
   $('itemsList').onclick = e => { const b = e.target.closest('[data-il]'); if (b) listChange(b.dataset.il, +b.dataset.d); };
   $('ilAddGo').onclick = () => { const code = $('ilAdd').value; if (!code) return toast('בחרו מוצר מהרשימה'); listChange(code, 1); };
