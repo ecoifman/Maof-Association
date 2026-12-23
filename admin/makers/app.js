@@ -72,7 +72,36 @@ function newProject(sample) {
 }
 function relayout(p) {
   const res = LS ? LS.bestLayout(p.room, p.prefs) : E.autoLayout(p.room, p.prefs);
-  p.items = res.items; p.centralWall = res.centralWall; p.layoutNotes = res.notes;
+  p.items = res.items; p.centralWall = res.centralWall; p.layoutNotes = res.notes; p.layoutSeating = res.seating || null;
+}
+/* תלת-ממד מחוץ לשלב 3 (אייל 23.12): תמונות מבט-על לכל הצעה, וחלון סיבוב חופשי */
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
+async function shots3d(list, w) {
+  const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + (w || 640) + 'px;height:' + Math.round((w || 640) * 0.66) + 'px';
+  document.body.appendChild(host);
+  const sc = createScene(host); sc.resize(); const out = [];
+  try { for (const r of list) { sc.update(r.room, r.items, r.centralWall, r.look); sc.setOrbit(); for (let i = 0; i < 4; i++) await nextFrame(); out.push(sc.snapshot(w || 640)); } }
+  finally { sc.dispose(); host.remove(); }
+  return out;
+}
+function open3d(title, room, items, centralWall, look, listHtml) {
+  const m = document.createElement('div'); m.className = 'modal3d';
+  m.innerHTML = `<div class="box"><div class="hd"><b>${esc(title)}</b><button class="btn ghost sm" data-x>✕ סגירה</button></div><div class="v"></div><div class="hint">גוררים כדי לסובב, גלגלת או צביטה לזום</div>${listHtml || ''}</div>`;
+  document.body.appendChild(m);
+  const sc = createScene(m.querySelector('.v')); sc.update(room, items, centralWall, look); sc.setOrbit();
+  const close = () => { sc.dispose(); m.remove(); };
+  m.querySelector('[data-x]').onclick = close; m.onclick = e => { if (e.target === m) close(); };
+}
+/* רשימת הרהיטים המוצעים בסידור (בלי שילוט CNC), לתצוגה ליד התלת-ממד */
+function offerList(items) {
+  const rows = E.bom(items).filter(r => C[r.code] && C[r.code].type !== 'cnc');
+  return `<div class="offer">${rows.map(r => `<span>${r.qty > 1 ? r.qty + ' × ' : ''}${esc((r.code === 'X6' ? r.name.split(' · ')[0] : C[r.code].name).replace(/ \(.*\)$/, '').replace(/\(רוחב לפי הזמנה\) /, ''))}</span>`).join('')}</div>`;
+}
+/* מה באמת נכנס אחרי הסידור, וחלופות שכן נכנסות (נבדקות במנוע המהיר) */
+function fitInfo(p) {
+  const unmet = E.unmetNotes(p.layoutNotes);
+  const fit = p.layoutSeating && p.layoutSeating.missing && p.layoutSeating.missing.length ? E.fitAlternatives(Object.assign({}, p.room, { centralWall: p.centralWall }), p.prefs, { items: p.items, seating: p.layoutSeating }) : null;
+  return { unmet, alts: fit ? fit.alts : [], seating: p.layoutSeating, chairs: E.chairCount(p.items) };
 }
 
 let P = null, step = 'room', scene3 = null, photoSel = null;
@@ -231,7 +260,7 @@ function viewPlan() {
           <div class="f"><label>כיסא</label><select id="pCC"><option value="4.1"${pr.chairCode === '4.1' ? ' selected' : ''}>מושב 300</option><option value="4.2"${pr.chairCode === '4.2' ? ' selected' : ''}>מושב 340</option><option value="Y8"${pr.chairCode === 'Y8' ? ' selected' : ''}>כיסא תלמיד (יאשה)</option></select></div>
           <div class="f"><label>תוספות</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pSC"${pr.softCorner ? ' checked' : ''}> פינה רכה</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pCart"${pr.cart ? ' checked' : ''}> עגלת כלים</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pPF"${pr.panelFull ? ' checked' : ''}> לוח תלייה מקיר לקיר</label></div>
         </div>
-        <div class="row"><button class="btn" id="re">↻ סידור מחדש עם כל הפריטים</button><button class="btn ghost sm" id="auto">סידור בסיסי לפי התקן</button></div>
+        <div class="row"><button class="btn" id="re">↻ סידור מחדש עם כל הפריטים</button><button class="btn ghost sm" id="auto">סידור בסיסי לפי התקן</button><button class="btn ghost sm" id="see3d">👁 הסידור בתלת-ממד</button></div>
         <p class="hint">"סידור מחדש" שומר את כל מה שהוספת (ארונות, מדפסת, שולחנות, כוורות) וממקם הכל מחדש לפי החוקים. "סידור בסיסי" מוחק תוספות.</p>
         ${(P.layoutNotes || []).length ? '<ul class="hint" style="padding-inline-start:18px">' + P.layoutNotes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>' : ''}
       </div>
@@ -263,6 +292,7 @@ function viewPlan() {
     <div class="plan-wrap"><div id="plan"></div></div></div>`;
   const prefs = () => ({ seating: $('pSeat').value, benchRows: $('pBR') ? +$('pBR').value : (P.prefs && P.prefs.benchRows) || 2, benchesPerRow: $('pBP') ? +$('pBP').value : (P.prefs && P.prefs.benchesPerRow) || 1, chairsPerSide: $('pCS') ? +$('pCS').value : (P.prefs && P.prefs.chairsPerSide) || 4, roundTables: $('pT').value ? +$('pT').value : null, chairsPerRound: +$('pCR').value, benchChairs: +$('pBC').value, roundCode: $('pRC').value, chairCode: $('pCC').value, softCorner: $('pSC').checked, cart: $('pCart').checked, panelFull: $('pPF').checked, extras: collectExtras().extras, sizes: collectExtras().sizes });
   ['pSeat', 'pBR', 'pBP', 'pCS', 'pT', 'pCR', 'pBC', 'pRC', 'pCC', 'pSC', 'pCart', 'pPF'].filter(id => $(id)).forEach(id => $(id).onchange = () => { P.prefs = prefs(); relayout(P); save(); viewPlan(); });
+  $('see3d').onclick = () => open3d(P.name + ' · הסידור הנוכחי', P.room, P.items, P.centralWall, P.look, offerList(P.items));
   $('auto').onclick = () => { P.prefs = Object.assign(prefs(), { extras: [] }); relayout(P); save(); viewPlan(); };
   $('re').onclick = () => { P.prefs = Object.assign(prefs(), collectExtras()); relayout(P); save(); viewPlan(); toast('הסידור עודכן עם כל הפריטים'); };
   if ($('archOpt')) $('archOpt').onclick = () => {
@@ -278,7 +308,7 @@ function viewPlan() {
     const res = E.applyDesignOps({ items: P.items, prefs: Object.assign(prefs(), collectExtras()), look: P.look, material: P.material, notes: P.style }, ops);
     P.prefs = res.state.prefs; P.look = res.state.look; P.material = res.state.material; P.style = res.state.notes;
     if (res.relayout) relayout(P);
-    P.prompt = null; P.lastDesign = { summary, applied: res.applied, rejected: res.rejected };
+    P.prompt = null; P.lastDesign = Object.assign({ summary, applied: res.applied, rejected: res.rejected }, res.relayout ? fitInfo(P) : {});
     save(); viewPlan();
   };
   $('dGo').onclick = async () => {
@@ -309,16 +339,18 @@ function viewPlan() {
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="color:var(--ink)">${esc(r.c.name)}</b><b style="color:${r.sc.total >= 85 ? '#16a34a' : r.sc.total >= 70 ? '#d97706' : '#dc2626'}">${r.sc.total}/100${r.first != null && r.first !== r.sc.total ? ` <span class="hint">(היה ${r.first})</span>` : ''}</b></div>
       <div class="hint" style="margin:4px 0">${esc(r.c.idea)}</div>
       <div style="display:flex;gap:4px;align-items:center;font-size:12px">${sw(l.wall)} ${sw(l.central)} ${l.accentWall ? sw(l.accent) : ''} ${sw(l.floor)} <span class="hint">${l.accentWall ? 'קיר הדגשה: ' + esc(E.WALL_NAMES[l.accentWall]) : 'בלי קיר הדגשה'}</span></div>
-      <div class="dzplan" style="margin:6px 0;text-align:center">${planSvg(P.room, r.lay.items, r.lay.centralWall)}</div>
+      <div class="dzviews"><div class="dzplan">${planSvg(P.room, r.lay.items, r.lay.centralWall)}</div>${r.shot ? `<img class="dz3d" src="${r.shot}" alt="תלת-ממד" data-dz3d="${i}" title="לחצו לסיבוב בתלת-ממד">` : '<div class="dz3d hint">מכין תלת-ממד…</div>'}</div>
+      ${offerList(r.lay.items)}
       ${r.res.rejected.length ? `<div class="hint" style="color:#b45309">לא בוצע: ${esc(r.res.rejected.join('; '))}</div>` : ''}
       ${r.iss.length ? `<div class="hint" style="color:#b45309">${r.iss.length} הערות בבדיקת החוקים</div>` : ''}
-      <div class="row"><button class="btn sm" data-dzpick="${i}">בחירת העיצוב</button><button class="btn ghost sm" data-dzfb="${i}" data-like="1" title="אהבתי">👍</button><button class="btn ghost sm" data-dzfb="${i}" data-like="0" title="לא אהבתי">👎</button></div></div>`; }).join('');
+      <div class="row"><button class="btn sm" data-dzpick="${i}">בחירת העיצוב</button><button class="btn ghost sm" data-dz3d="${i}">🔄 תלת-ממד</button><button class="btn ghost sm" data-dzfb="${i}" data-like="1" title="אהבתי">👍</button><button class="btn ghost sm" data-dzfb="${i}" data-like="0" title="לא אהבתי">👎</button></div></div>`; }).join('');
+    out.querySelectorAll('[data-dz3d]').forEach(b => b.onclick = () => { const r = designerRun[+b.dataset.dz3d]; open3d(r.c.name, P.room, r.lay.items, r.lay.centralWall, r.res.state.look, offerList(r.lay.items)); });
     out.querySelectorAll('[data-dzpick]').forEach(b => b.onclick = () => {
       const r = designerRun[+b.dataset.dzpick];
       P.history = (P.history || []).slice(-9); P.history.push(snapshot());
       P.prefs = r.res.state.prefs; P.look = r.res.state.look; P.material = r.res.state.material; P.style = r.res.state.notes;
       P.items = r.lay.items; P.centralWall = r.lay.centralWall; P.layoutNotes = r.lay.notes; P.prompt = null;
-      P.lastDesign = { summary: r.c.name + ': ' + r.c.idea, applied: r.res.applied, rejected: r.res.rejected };
+      P.layoutSeating = r.lay.seating || null; P.lastDesign = Object.assign({ summary: r.c.name + ': ' + r.c.idea, applied: r.res.applied, rejected: r.res.rejected }, fitInfo(P));
       designerRun = null; save(); viewPlan(); toast('העיצוב "' + r.c.name + '" הוחל. אפשר לבטל עם "ביטול השינוי האחרון"');
     });
     out.querySelectorAll('[data-dzfb]').forEach(b => b.onclick = async () => {
@@ -344,10 +376,19 @@ function viewPlan() {
         (r2.concepts || []).forEach((c, i) => { if (!runs[i]) return; const e = dzEval(c); if (e.sc.total >= runs[i].sc.total) { e.first = runs[i].sc.total; runs[i] = e; } });
       } catch (e) { toast('סבב השיפור נכשל, מוצגים העיצובים הראשונים: ' + e.message, 6000); }
       designerRun = runs.sort((a, b2) => b2.sc.total - a.sc.total); step(''); dzPaint();
+      const mine = designerRun;
+      shots3d(mine.map(r => ({ room: P.room, items: r.lay.items, centralWall: r.lay.centralWall, look: r.res.state.look }))).then(sh => { if (designerRun !== mine) return; sh.forEach((u, i) => { mine[i].shot = u; }); dzPaint(); }).catch(() => {});
     } catch (e) { step(''); toast('שגיאה: ' + e.message, 6000); }
     b.disabled = false;
   };
   dzPaint();
+  document.querySelectorAll('[data-fit]').forEach(b => b.onclick = () => {
+    const a = P.lastDesign && P.lastDesign.alts && P.lastDesign.alts[+b.dataset.fit]; if (!a) return;
+    P.history = (P.history || []).slice(-9); P.history.push(snapshot());
+    P.prefs = Object.assign({}, P.prefs, a.patch); relayout(P); P.prompt = null;
+    P.lastDesign = Object.assign({ summary: '', applied: ['הוחל: ' + a.label], rejected: [] }, fitInfo(P));
+    save(); viewPlan(); toast('הוחל: ' + a.label);
+  });
   if ($('dUndo')) $('dUndo').onclick = () => { const h = P.history.pop(); Object.assign(P, h); P.lastDesign = null; P.prompt = null; save(); viewPlan(); toast('בוטל'); };
   $('bulkGo').onclick = () => {
     const ops = [...document.querySelectorAll('[data-bulk]')].filter(i => +i.value > 0).map(i => ({ op: 'add', code: i.getAttribute('data-bulk'), qty: +i.value }));
@@ -373,7 +414,12 @@ function designState() {
     items: E.bom(P.items, P.material).map(r => ({ code: r.code, name: r.name, qty: r.qty, size: r.size || undefined })), prefs: P.prefs, look: E.lookOf(P.look), material: P.material || 'birch', notes: P.style || '' };
 }
 function designOutHtml(d) {
-  return `${d.summary ? `<p style="margin:8px 0 4px">${esc(d.summary)}</p>` : ''}<ul class="issues">${d.applied.map(a => `<li class="ok">✓ ${esc(a)}</li>`).join('')}${d.rejected.map(a => `<li class="warn">✗ ${esc(a)}</li>`).join('')}</ul>`;
+  const s = d.seating, short = d.unmet && d.unmet.length;
+  const real = short ? `<div class="fitbox"><b>⚠️ בפועל לא הכל נכנס לחדר${s && s.missing && s.missing.length ? `: נכנסו ${s.placed} מתוך ${s.wanted} שולחנות ישיבה, ${d.chairs} כיסאות בסך הכל` : ''}</b>
+      <ul>${d.unmet.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+      ${d.alts && d.alts.length ? `<div class="hint" style="margin-top:6px">מה כן נכנס:</div>${d.alts.map((a, i) => `<button class="btn ghost sm" data-fit="${i}" style="margin:4px 0;display:block;text-align:right">${esc(a.label)} · ${a.tables ? a.tables + ' שולחנות, ' : ''}${a.chairs} כיסאות</button>`).join('')}` : s && s.missing && s.missing.length ? `<div class="hint">לא מצאתי שינוי קטן שמכניס את כל השולחנות. אפשר להוריד שולחן או לבחור שולחן קטן יותר.</div>` : ''}</div>`
+    : s && d.chairs != null ? `<div class="hint" style="margin:6px 0">✓ נבדק אחרי הסידור: הכל נכנס${s.wanted ? ` (${s.placed} שולחנות ישיבה)` : ''}, ${d.chairs} כיסאות בסך הכל.</div>` : '';
+  return `${real}${d.summary ? `<p style="margin:8px 0 4px">${short ? '<span class="hint">תשובת העוזר (לפני הבדיקה בחדר): </span>' : ''}${esc(d.summary)}</p>` : ''}<ul class="issues">${d.applied.map(a => `<li class="ok">✓ ${esc(a)}</li>`).join('')}${d.rejected.map(a => `<li class="warn">✗ ${esc(a)}</li>`).join('')}</ul>`;
 }
 
 /* כל הפריטים שהמשתמש הוסיף מעבר לבסיס, כדי שסידור מחדש ישמור אותם */
