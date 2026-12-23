@@ -48,7 +48,9 @@ const store = {
 /* עדכון פרויקטים ישנים: לפחות 6 כיסאות סביב שולחן עגול (בקשת אייל, 13.12) — הכיסאות מתווספים בסידור הבא */
 function migrate(p) {
   if (!p) return p;
-  if (p.v === 2 && p.room && p.items) { E.ensureTitleSign(p.room, p.items); p.v = 3; return p; } // שלט קבוע מעל הלוח (13.12)
+  const canvas = q => { if (q.room) { E.emptyCanvas(q.room); q.room.centralWall = null; } q.v = 4; return q; }; // קנבס ריק (23.12): הקיר המרכזי נבחר מחדש מהחלל הריק
+  if (p.v >= 3 && p.v < 4) return canvas(p); // קנבס ריק: רק קירות, חלונות ודלתות (23.12)
+  if (p.v === 2 && p.room && p.items) { E.ensureTitleSign(p.room, p.items); return canvas(p); } // שלט קבוע מעל הלוח (13.12)
   if (p.v >= 2) return p;
   p.prefs = p.prefs || {};
   if ((p.prefs.chairsPerRound || 0) < 6) p.prefs.chairsPerRound = 6;
@@ -62,16 +64,17 @@ function migrate(p) {
     p.items = p.items.filter(i => !chairs.includes(i)).concat(fresh);
   });
   if (p.room && p.items) { E.ensureTitleSign(p.room, p.items); p.v = 3; }
-  return p;
+  return canvas(p);
 }
 function newProject(sample) {
   const room = sample ? E.sampleRoom() : { name: 'חדר חדש', L: 6, W: 7, H: 2.8, tile: 0.6, openings: [{ id: 'o1', wall: 'S', type: 'door', offset: 0.4, width: 0.9, sill: 0, height: 2.1, label: 'דלת' }] };
   if (sample) room.tile = 0.6;
-  const p = { id: 'p' + Date.now().toString(36), name: room.name, room, photos: [], items: [], centralWall: null, prefs: {}, renders: [], estimate: null, style: '', sel: null };
+  E.emptyCanvas(room);
+  const p = { id: 'p' + Date.now().toString(36), v: 4, name: room.name, room, photos: [], items: [], centralWall: null, prefs: {}, renders: [], estimate: null, style: '', sel: null };
   relayout(p); return p;
 }
 // גרסת חוקי הסידור: סידור שמור מגרסה קודמת מקבל הודעה עם כפתור, כדי שלא ייראה כאילו החוקים החדשים לא עובדים
-const LAYOUT_VER = '2026-12-23b';
+const LAYOUT_VER = '2026-12-23c'; // c = קנבס ריק
 function relayout(p) {
   const res = LS ? LS.bestLayout(p.room, p.prefs) : E.autoLayout(p.room, p.prefs);
   p.layoutVer = LAYOUT_VER;
@@ -198,17 +201,18 @@ function viewRoom() {
         <div class="f3">
           <div class="f"><label>אריח רצפה מ׳</label><input id="rT" type="number" step="0.01" value="${R.tile || 0.6}"></div>
           <div class="f"><label>קיר מרכזי</label><select id="rCW"><option value="">אוטומטי</option>${E.WALLS.map(w => `<option value="${w}"${R.centralWall === w ? ' selected' : ''}>${E.WALL_NAMES[w]}</option>`).join('')}</select></div>
-          <div class="f"><label>&nbsp;</label><button class="btn ghost" id="addO">+ פתח / מכשול</button></div>
+          <div class="f"><label>&nbsp;</label><button class="btn ghost" id="addO">+ דלת / חלון</button></div>
         </div>
         <p class="hint">"מרחק" = מתחילת הקיר: בקירות צפון/דרום מהפינה המערבית (שמאל בתוכנית), בקירות מזרח/מערב מהפינה הדרומית (למטה).</p>
         <table class="t"><thead><tr><th>קיר</th><th>סוג</th><th>תיאור</th><th>מרחק</th><th>רוחב</th><th>אדן</th><th>גובה</th><th>בולט</th><th></th></tr></thead><tbody>
         ${(R.openings || []).map((o, i) => `<tr data-o="${i}">
           <td><select data-k="wall">${E.WALLS.map(w => `<option${o.wall === w ? ' selected' : ''}>${w}</option>`).join('')}</select></td>
-          <td><select data-k="type">${[['door', 'דלת'], ['window', 'חלון'], ['obstacle', 'מכשול']].map(t => `<option value="${t[0]}"${o.type === t[0] ? ' selected' : ''}>${t[1]}</option>`).join('')}</select></td>
+          <td><select data-k="type">${[['door', 'דלת'], ['window', 'חלון']].map(t => `<option value="${t[0]}"${o.type === t[0] ? ' selected' : ''}>${t[1]}</option>`).join('')}</select></td>
           <td><input data-k="label" value="${esc(o.label || '')}" style="min-width:70px"></td>
           ${['offset', 'width', 'sill', 'height', 'depth'].map(k => `<td><input data-k="${k}" type="number" step="0.05" value="${o[k] || 0}" style="width:62px"></td>`).join('')}
           <td><button class="btn danger sm" data-rm="${i}">×</button></td></tr>`).join('')}
         </tbody></table>
+        <p class="hint">החלל מתוכנן כקנבס ריק: נשארים רק הקירות, החלונות והדלתות. כל מה שיש בחדר היום (לוחות, כל מה שעל הקירות, ארונות, רהיטים) יורד, ומעצבים מחדש.</p>
         <div class="row" style="margin-top:12px"><button class="btn" id="toPlan">סידור לפי תקן מעוף ←</button></div>
       </div>
       <div class="card"><h3>תצוגה מקדימה</h3><div id="miniPlan"></div></div>
@@ -237,8 +241,9 @@ async function estimate() {
     const r = await api('mk_estimate', { images: P.photos.slice(0, 6).map(p => p.data) }, 150000);
     const room = r.room || {};
     ['L', 'W', 'H', 'tile'].forEach(k => { if (room[k] > 0) P.room[k] = r2(room[k]); });
-    if (Array.isArray(room.openings) && room.openings.length) P.room.openings = room.openings.map((o, i) => Object.assign({ id: 'o' + (i + 1), sill: 0, depth: 0, height: o.type === 'door' ? 2.1 : 1.2 }, o));
-    if (room.centralWall) P.room.centralWall = room.centralWall;
+    if (Array.isArray(room.openings) && room.openings.length) { P.room.openings = room.openings.map((o, i) => Object.assign({ id: 'o' + (i + 1), sill: 0, depth: 0, height: o.type === 'door' ? 2.1 : 1.2 }, o)); E.emptyCanvas(P.room); }
+    // קנבס ריק: הקיר המרכזי נבחר מהחלל עצמו, לא לפי מה שעומד בו היום (ה-AI נמנע מקיר הלוח)
+    P.room.centralWall = null;
     (r.cameras || []).forEach(c => { const ph = P.photos[c.photo]; if (ph) ph.cam = { x: c.x, y: c.y, h: c.h || 1.5, yaw: c.yaw || 0, pitch: c.pitch || 0, fov: c.fov || 60 }; });
     P.estimate = { confidence: r.confidence, notes: r.notes };
     relayout(P); save(); toast('המידות עודכנו. בדקו ותקנו לפני שממשיכים.'); viewRoom();
@@ -795,7 +800,7 @@ async function renderShot(shot, ph, labels) {
   const rec = { id: E.uid('r'), photoId: ph ? ph.id : null, scene: shot, labels: labels || [], model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };
   P.renders.push(rec); P.lastScene = shot; save(); paintRenders();
   try {
-    const r = await api('mk_render', { prompt: P.promptManual && P.prompt ? P.prompt : E.renderPrompt(P.room, P.items, P.style, P.look), scene: shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
+    const r = await api('mk_render', { prompt: (P.promptManual && P.prompt ? P.prompt : E.renderPrompt(P.room, P.items, P.style, P.look)) + (ph && P.usePhoto ? '\nThe real-room photo shows the room as it is today. Treat it as an empty shell: take only bare wall paint, floor, ceiling, windows, doors and daylight from it. Remove everything that is in it today (whiteboard, boards, posters, cabinets, AC units, furniture); none of it appears in the result.' : ''), scene: shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
     rec.request_id = r.request_id; save(); poll(rec);
   } catch (e) { rec.status = 'error'; rec.error = e.message; save(); paintRenders(); }
 }
