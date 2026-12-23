@@ -193,7 +193,10 @@
      (רק דלת או מכשול נמוך חוסמים; מתחת לחלון אפשר) */
   function wallCaps(room, w) {
     var lng = function (segs) { return segs.reduce(function (b, q) { return !b || q[1] - q[0] > b[1] - b[0] ? q : b; }, null); };
-    var floor = freeSegments(room, w, 0.65);
+    var floor = freeSegments(room, w, 0.65), obs = (room.openings || []).filter(function (o) { return o.wall === w && obstacleRect(room, o); });
+    if (obs.length) floor = floor.reduce(function (acc, f) { // מכשול בולט מהקיר (ארון, לוח עם עומק) חוסם גם את הרצפה
+      var parts = [f]; obs.forEach(function (o) { parts = parts.reduce(function (pp, q) { if (o.offset >= q[1] || o.offset + o.width <= q[0]) return pp.concat([q]); return pp.concat([[q[0], o.offset], [o.offset + o.width, q[1]]].filter(function (r) { return r[1] - r[0] > 0.05; })); }, []); });
+      return acc.concat(parts); }, []);
     // בין קטעים פנויים ללוח מעדיפים את זה ששולחן הנגרים (2.4 + מלחציים) נכנס ממורכז מתחתיו
     var fitsUnder = function (q) { var m = (q[0] + q[1]) / 2, h = 1.2 + RULES.viseClear; return floor.some(function (f) { return f[0] <= m - h + 1e-9 && f[1] >= m + h - 1e-9; }); };
     var pick = function (segs) { return segs.reduce(function (b, q) { var sc = Math.min(q[1] - q[0], 3) + (fitsUnder(q) ? 1 : 0); return !b || sc > b.sc + 1e-9 ? { q: q, sc: sc } : b; }, null); };
@@ -204,7 +207,14 @@
     return { panelSeg: panelSeg, panelSpan: panelSpan, benchSeg: benchSeg, benchSpan: benchSeg ? benchSeg[1] - benchSeg[0] : 0 };
   }
   function pickCentralWall(room) {
-    if (room.centralWall) return room.centralWall;
+    if (room.centralWall) {
+      // קיר שנקבע (ידנית או בהערכת התמונות) נשמר רק אם לוח התלייה ושולחן הנגרים נכנסים בו, או שאין קיר טוב יותר (אייל 23.12)
+      var fc = wallCaps(room, room.centralWall);
+      var full = function (c) { return c.panelSpan >= 2.2 && c.benchSpan >= 2.0 + 2 * RULES.viseClear; };
+      if (full(fc)) return room.centralWall;
+      var alt = pickCentralWall(Object.assign({}, room, { centralWall: null })), ac = wallCaps(room, alt);
+      return full(ac) ? alt : room.centralWall;
+    }
     var best = null;
     WALLS.forEach(function (w) {
       var hasWin = (room.openings || []).some(function (o) { return o.wall === w && o.type === 'window'; });
@@ -228,6 +238,7 @@
     var items = [], notes = [];
     var cw = pickCentralWall(room);
     notes.push('קיר מרכזי: ' + WALL_NAMES[cw]);
+    if (room.centralWall && cw !== room.centralWall) notes.push('ב' + WALL_NAMES[room.centralWall].split(' (')[0] + ' שנבחר אין מקום ללוח תלייה ולשולחן נגרים עם מלחציים, ולכן הקיר המרכזי הוא ' + WALL_NAMES[cw].split(' (')[0]);
 
     // 1. לוח תלייה + שולחן נגרים במרכז הקטע הפנוי הארוך בקיר המרכזי
     var cap = wallCaps(room, cw), seg = cap.panelSeg || cap.benchSeg || [0, wallLen(room, cw)];
@@ -267,7 +278,17 @@
     if (benchCode) {
       // ממורכז מתחת ללוח, אבל בתוך הקטע הפנוי ברצפה (עם מקום למלחציים אם אפשר)
       var bm = tightVise ? 0 : RULES.viseClear, bw0 = CATALOG[benchCode].w;
-      mid = Math.min(bseg[1] - bw0 / 2 - bm, Math.max(bseg[0] + bw0 / 2 + bm, mid));
+      var lo = bseg[0] + bw0 / 2 + bm, hi = bseg[1] - bw0 / 2 - bm, want = Math.min(hi, Math.max(lo, mid));
+      // השולחן, הכיסאות שמולו ואזור המלחציים לא נכנסים לאזור הכניסה של דלת (גם בקיר סמוך) או למכשול
+      var dz = (room.openings || []).map(function (o) { return o.type === 'door' ? doorZone(room, o) : obstacleRect(room, o); }).filter(Boolean);
+      var nx0 = { S: [0, 1], N: [0, -1], W: [1, 0], E: [-1, 0] }[cw];
+      var band = function (t0, t1, dep) { var a = onWall(room, cw, t0, 0), b = onWall(room, cw, t1, 0); return { x0: Math.min(a.x, b.x, a.x + nx0[0] * dep, b.x + nx0[0] * dep), x1: Math.max(a.x, b.x, a.x + nx0[0] * dep, b.x + nx0[0] * dep), y0: Math.min(a.y, b.y, a.y + nx0[1] * dep, b.y + nx0[1] * dep), y1: Math.max(a.y, b.y, a.y + nx0[1] * dep, b.y + nx0[1] * dep) }; };
+      var bandOk = function (m) { // שולחן + מלחציים בעומק השולחן, כיסאות רק מול השולחן עצמו
+        var r1 = band(m - bw0 / 2 - bm, m + bw0 / 2 + bm, CATALOG[benchCode].d), r2 = band(m - bw0 / 2, m + bw0 / 2, CATALOG[benchCode].d + 0.3 + (CATALOG[prefs.chairCode] || CATALOG['4.1']).d / 2 + 0.02);
+        return !dz.some(function (z) { return overlapArea(r1, z) > 1e-6 || overlapArea(r2, z) > 1e-6; });
+      };
+      mid = want;
+      if (!bandOk(want)) for (var dm = 0.05; dm <= hi - lo + 1e-9; dm += 0.05) { if (want - dm >= lo - 1e-9 && bandOk(want - dm)) { mid = want - dm; break; } if (want + dm <= hi + 1e-9 && bandOk(want + dm)) { mid = want + dm; break; } }
       if (tightVise) notes.push('אין בקיר המרכזי 40 ס״מ פנויים בכל צד של שולחן הנגרים למלחציים');
       var bp = onWall(room, cw, mid, CATALOG[benchCode].d);
       items.push({ id: 'bench', code: benchCode, x: bp.x, y: bp.y, rot: bp.rot, wall: cw });
@@ -305,7 +326,8 @@
         // לא לחסום דלת
         var p = onWall(room, w, t, CATALOG[code].d), cand = { id: 'shelf', code: code, x: p.x, y: p.y, rot: p.rot, wall: w };
         var fp = footprint(cand);
-        var blocked = (room.openings || []).some(function (o) { return o.type === 'door' && overlapArea(fp, doorZone(room, o)) > 0; }) ||
+        var blocked = items.some(function (o) { return onFloor(o.code) && overlapArea(inflate(fp, o.id === 'bench' ? RULES.viseClear : 0.1), bbox(footprint(o))) > 0; }) ||
+          (room.openings || []).some(function (o) { return o.type === 'door' && overlapArea(fp, doorZone(room, o)) > 0; }) ||
           (room.openings || []).some(function (o) { var r = obstacleRect(room, o); return r && overlapArea(fp, r) > 0; });
         if (blocked) return false;
         items.push(cand); shelfPlaced = true; return true;
@@ -317,9 +339,16 @@
       freeSegments(room, cw, CATALOG['5.1'].h).some(function (s0) {
         var parts = bz ? [[s0[0], Math.min(s0[1], bz[0])], [Math.max(s0[0], bz[1]), s0[1]]] : [s0];
         return parts.some(function (s) {
-          var code = ['5.3', '5.2', '5.1'].filter(function (c) { return s[1] - s[0] >= CATALOG[c].w; })[0]; if (!code) return false;
-          var t = s[0] < len0 / 2 ? s[0] + CATALOG[code].w / 2 : s[1] - CATALOG[code].w / 2, p = onWall(room, cw, t, CATALOG[code].d);
-          items.push({ id: 'shelf', code: code, x: p.x, y: p.y, rot: p.rot, wall: cw }); shelfPlaced = true; notes.push('ספריית החומרים הוצבה בקיר המרכזי, ליד שולחן הנגרים (אין מקום בקירות האחרים)'); return true;
+          return ['5.3', '5.2', '5.1'].some(function (code) {
+            var w0 = CATALOG[code].w; if (s[1] - s[0] < w0) return false;
+            for (var t = s[0] + w0 / 2; t <= s[1] - w0 / 2 + 1e-9; t += 0.05) {
+              var p = onWall(room, cw, t, CATALOG[code].d), cand = { id: 'shelf', code: code, x: p.x, y: p.y, rot: p.rot, wall: cw }, fp = footprint(cand);
+              if ((room.openings || []).some(function (o) { var z = o.type === 'door' ? doorZone(room, o) : obstacleRect(room, o); return z && overlapArea(fp, z) > 0; })) continue;
+              if (items.some(function (o) { return onFloor(o.code) && overlapArea(inflate(fp, 0.1), bbox(footprint(o))) > 0; })) continue;
+              items.push(cand); shelfPlaced = true; notes.push('ספריית החומרים הוצבה בקיר המרכזי, ליד שולחן הנגרים (אין מקום בקירות האחרים)'); return true;
+            }
+            return false;
+          });
         });
       });
     }
@@ -402,9 +431,10 @@
     function placeSoftCorner() {
     if (prefs.softCorner) {
       var rugC = CATALOG.C1, done = false;
-      var corners = [[0, 0], [room.L, 0], [0, room.W], [room.L, room.W]].filter(function (p) {
-        return cw === 'N' ? p[1] === 0 : cw === 'S' ? p[1] === room.W : cw === 'W' ? p[0] === room.L : p[0] === 0;
-      });
+      var far = function (p) { return cw === 'N' ? p[1] === 0 : cw === 'S' ? p[1] === room.W : cw === 'W' ? p[0] === room.L : p[0] === 0; };
+      var all4 = [[0, 0], [room.L, 0], [0, room.W], [room.L, room.W]];
+      // קודם הפינות הרחוקות מהקיר המרכזי; אם תפוסות (ספרייה, עגלה), גם הפינות האחרות
+      var corners = all4.filter(far).concat(all4.filter(function (p) { return !far(p); }));
       corners.some(function (p) {
         [0, 90].some(function (rot) {
           var sw = rot ? rugC.d : rugC.w, sd = rot ? rugC.w : rugC.d, m = 0.1;
