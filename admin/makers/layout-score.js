@@ -332,7 +332,17 @@
     var W = 0, S = 0;
     Object.keys(M).forEach(function (k) { if (M[k].score != null) { W += M[k].weight; S += M[k].weight * M[k].score; } });
     var metrics = Object.keys(CFG.weights).map(function (k) { return M[k]; }).filter(function (m) { return m && m.score != null; });
-    return { total: W ? Math.round(S / W * 100) : 0, metrics: metrics, tips: tips, errors: errs, grid: g };
+    var total = W ? Math.round(S / W * 100) : 0;
+    // כלל קבוע (אייל 23.12): בכל חדר קיר כוח, 2 שולחנות נגרים עם לוחות על קיר אחד. בלעדיו הסידור לא מקבל ציון גבוה
+    var hasPower = items.some(function (i) { return i.id === 'bench2'; }) && items.some(function (i) { return i.id === 'bench'; });
+    if (!hasPower && items.some(function (i) { return E.onFloor(i.code); })) {
+      var longest = Math.max(room.L, room.W);
+      // מורידים ציון רק כשיש קיר פנוי של 6 מ׳ ומעלה (שם קיר הכוח נכנס). בחדר קטן יותר רק הערה
+      var feasible = E.WALLS.some(function (w) { var c = E.wallCaps(room, w); return Math.min(c.benchSpan, c.panelSpan) >= 5.9; });
+      if (feasible) total = Math.min(total, 70);
+      tips.unshift(longest < 6 ? 'אין קיר כוח: הקיר הארוך (' + longest + ' מ׳) קצר מ-6 מ׳, שצריך ל-2 שולחנות נגרים עם מלחציים' : 'אין קיר כוח: חסרים 2 שולחנות נגרים עם לוחות בירץ׳ על קיר אחד');
+    }
+    return { total: total, metrics: metrics, tips: tips, errors: errs, grid: g, power: hasPower };
   }
 
   /* ---------- אופטימיזציה: הזזת קבוצות שלמות (שולחן+כיסאות, פינה רכה) ---------- */
@@ -389,6 +399,11 @@
       var seg = E.freeSegments(room, w, 2.2).reduce(function (b, s) { return Math.max(b, s[1] - s[0]); }, 0);
       if (!hasWin && seg >= 2.8) out.push(w); // רק קיר בלי חלון ובלי דלת, עם מקום ללוח + מלחציים
     });
+    // בחדר ריק (קנבס) לפעמים רק קיר אחד בלי פתחים: משווים גם קירות עם חלון שהלוח ושולחן הנגרים נכנסים בהם במלואם
+    if (out.length < 2 && E.wallCaps) E.WALLS.forEach(function (w) {
+      if (out.indexOf(w) >= 0) return; var c = E.wallCaps(room, w);
+      if (c.panelSpan >= 2.4 && c.benchSpan >= 2.4 + 2 * 0.4) out.push(w);
+    });
     return out.slice(0, 3);
   }
 
@@ -404,13 +419,16 @@
     var cands = wallCandidates(room), results = [];
     cands.forEach(function (w, wi) {
       var r2 = Object.assign({}, room, { centralWall: w });
-      var base = E.autoLayout(r2, prefs), opt = optimize(r2, base.items, opts), sc = score(r2, opt.items, opts);
+      var base = E.autoLayout(r2, prefs);
+      if (base.centralWall !== w) { w = base.centralWall; r2 = Object.assign({}, room, { centralWall: w }); } // המנוע העביר את הקיר המרכזי (אין בו מקום)
+      if (results.some(function (x) { return x.wall === w; })) return;
+      var opt = optimize(r2, base.items, opts), sc = score(r2, opt.items, opts);
       // הקיר שמנוע מעוף בחר מקבל עדיפות קטנה: חלופה צריכה להיות טובה ממנו בבירור
-      results.push({ wall: w, base: base, opt: opt, sc: sc, rank: sc.total - sc.errors * 30 + (wi === 0 ? 4 : 0) });
+      results.push({ wall: w, base: base, opt: opt, sc: sc, rank: sc.total - sc.errors * 30 - 3 * (E.unmetNotes ? E.unmetNotes(base.notes).length : 0) + (wi === 0 ? 4 : 0) + (base.items.some(function (o) { return o.id === 'bench2'; }) ? 10 : 0) }); // קיר כוח (2 שולחנות נגרים בקיר ארוך) מועדף בבירור, אייל 23.12. כל דבר שלא נכנס (שולחן, פינה רכה, שלט) מוריד
     });
     results.sort(function (a, b) { return b.rank - a.rank; });
     var r = results[0], notes = r.base.notes.slice();
-    if (r.wall !== cands[0]) notes.push('ציון אדריכלי: נבחר ' + E.WALL_NAMES[r.wall] + ' כקיר מרכזי, כי הסידור סביבו קיבל ציון גבוה יותר (' + r.sc.total + ' לעומת ' + results.filter(function (x) { return x.wall === cands[0]; })[0].sc.total + ')');
+    if (r.wall !== cands[0] && results.some(function (x) { return x.wall === cands[0]; })) notes.push('ציון אדריכלי: נבחר ' + E.WALL_NAMES[r.wall] + ' כקיר מרכזי, כי הסידור סביבו קיבל ציון גבוה יותר (' + r.sc.total + ' לעומת ' + results.filter(function (x) { return x.wall === cands[0]; })[0].sc.total + ')');
     notes.push('ציון אדריכלי ' + r.sc.total + '/100' + (r.opt.after > r.opt.before ? ' (לפני שיפור ' + r.opt.before + ')' : ''));
     return { centralWall: r.wall, items: r.opt.items, notes: notes, seating: r.base.seating, score: r.sc, alternatives: results.map(function (x) { return { wall: x.wall, total: x.sc.total }; }) };
   }

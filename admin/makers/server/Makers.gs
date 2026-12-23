@@ -53,6 +53,7 @@ var MK_ESTIMATE_PROMPT = [
   'for S/N walls measured from the west end (x), for W/E walls measured from the south end (y).',
   'type is door | window | obstacle (closets, whiteboards, AC units, radiators, columns). sill = height of bottom edge above floor.',
   'depth = how far an obstacle protrudes into the room (0 for flat things like whiteboards).',
+  'WINDOWS matter most for the render: list every window separately at its true size. Measure from frame edge to frame edge; school windows often run almost the whole wall, so do not shrink them. Count the panes (usually 0.9-1.2 m each) to check the width. Give sill (bottom of the glass above the floor) and height (glass to top of frame).',
   'Suggest centralWall: the best wall for a 2.4 m pegboard + workbench (no windows, long free span, ideally facing the entrance, not the whiteboard wall).',
   'Also estimate the camera for each photo: x,y (m), h = camera height (m), yaw in degrees (0 = looking north, 90 = east, -90 = west, 180 = south), pitch (degrees, negative = down), fov = vertical field of view in degrees.',
   '',
