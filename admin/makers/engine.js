@@ -1187,6 +1187,23 @@
   function nearestWallOfBox(room, b) { var d = { S: b.y0, N: room.W - b.y1, W: b.x0, E: room.L - b.x1 }; return Object.keys(d).sort(function (a, c) { return d[a] - d[c]; })[0]; }
   function nearWallDist(room, b, w) { return w === 'S' ? b.y0 : w === 'N' ? room.W - b.y1 : w === 'W' ? b.x0 : room.L - b.x1; }
 
+  /* ---------- תוויות הסבר בתלת-ממד ובהדמיה (אייל 23.12) ----------
+     תווית לכל אזור: שולחן נגרים, לוח כלי עבודה, שולחן עבודה, שולחן לגו, פינת ישיבה, ספריית חומרים (וגם מדפסת תלת-ממד).
+     נקודת העיגון בראש הפריט (מטרים), כדי שהתווית תשב מעליו מכל זווית. */
+  var LABELS = { bench: 'שולחן נגרים', panel: 'לוח כלי עבודה', round: 'שולחן עבודה', square: 'שולחן עבודה', table: 'שולחן עבודה',
+    legotable: 'שולחן לגו', lighttable: 'שולחן אור', rug: 'פינת ישיבה', shelf: 'ספריית חומרים', bins: 'ספריית חומרים', printer: 'מדפסת תלת-ממד' };
+  function labelPoints(items) {
+    var out = [];
+    items.forEach(function (it) {
+      var c = CATALOG[it.code]; if (!c) return;
+      var key = LABELS[c.type] ? c.type : c.table ? 'table' : c.type, text = LABELS[key]; if (!text) return;
+      if (key === 'panel' && it.id !== 'panel') return; // לוח אחד מקבל תווית, לא כל לוח משלים
+      var s = itemSize(it), z = key === 'panel' ? (it.z != null ? it.z : RULES.panelBottom) + s.h * 0.55 : key === 'rug' ? 0.55 : s.h + 0.12;
+      out.push({ id: it.id, key: key, text: text, x: it.x, y: it.y, z: round2(z) });
+    });
+    return out;
+  }
+
   /* ---------- חדר לדוגמה: חדר 1 (5.60 × 6.56) ---------- */
   function sampleRoom() {
     return {
@@ -1207,6 +1224,6 @@
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
     autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
-    obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace
+    obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace, labelPoints: labelPoints, LABELS: LABELS
   };
 });
