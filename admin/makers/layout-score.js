@@ -414,7 +414,7 @@
       if (results.some(function (x) { return x.wall === w; })) return;
       var opt = optimize(r2, base.items, opts), sc = score(r2, opt.items, opts);
       // הקיר שמנוע מעוף בחר מקבל עדיפות קטנה: חלופה צריכה להיות טובה ממנו בבירור
-      results.push({ wall: w, base: base, opt: opt, sc: sc, rank: sc.total - sc.errors * 30 - 3 * (E.unmetNotes ? E.unmetNotes(base.notes).length : 0) + (wi === 0 ? 4 : 0) }); // כל דבר שלא נכנס (שולחן, פינה רכה, שלט) מוריד
+      results.push({ wall: w, base: base, opt: opt, sc: sc, rank: sc.total - sc.errors * 30 - 3 * (E.unmetNotes ? E.unmetNotes(base.notes).length : 0) + (wi === 0 ? 4 : 0) + (base.items.some(function (o) { return o.id === 'bench2'; }) ? 10 : 0) }); // קיר כוח (2 שולחנות נגרים בקיר ארוך) מועדף בבירור, אייל 23.12. כל דבר שלא נכנס (שולחן, פינה רכה, שלט) מוריד
     });
     results.sort(function (a, b) { return b.rank - a.rank; });
     var r = results[0], notes = r.base.notes.slice();
