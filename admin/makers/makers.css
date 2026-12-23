@@ -96,3 +96,19 @@ textarea.prompt{min-height:180px;font-size:12px;direction:ltr;text-align:left}
 .modal3d{position:fixed;inset:0;background:#0008;z-index:50;display:flex;align-items:center;justify-content:center}
 .modal3d .box{background:#fff;border-radius:14px;padding:12px;width:min(1100px,94vw)}.modal3d .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
 .modal3d .v{width:100%;height:min(68vh,640px);border-radius:10px;overflow:hidden}
+
+/* תוויות הסבר מעל התלת-ממד וההדמיות (אייל 23.12) */
+.lbls{position:absolute;inset:0;pointer-events:none;z-index:3}
+.lblwrap{position:relative;display:block;line-height:0}
+.lblwrap img{display:block;width:100%}
+.lbl{position:absolute;transform:translate(-50%,-100%);background:rgba(15,31,46,.86);color:#fff;font:600 12px/1.25 Heebo,Arial,sans-serif;padding:4px 9px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.25);pointer-events:none}
+.lbl::after{content:'';position:absolute;left:50%;top:100%;width:2px;height:10px;margin-left:-1px;background:rgba(15,31,46,.86)}
+.lbl-bench,.lbl-panel{background:rgba(31,111,104,.92)}.lbl-bench::after,.lbl-panel::after{background:rgba(31,111,104,.92)}
+.lbl-rug{background:rgba(197,107,142,.92)}.lbl-rug::after{background:rgba(197,107,142,.92)}
+.lbl-shelf,.lbl-bins{background:rgba(77,108,156,.92)}.lbl-shelf::after,.lbl-bins::after{background:rgba(77,108,156,.92)}
+.lbl-legotable{background:rgba(196,106,85,.92)}.lbl-legotable::after{background:rgba(196,106,85,.92)}
+.renders .lbl{font-size:9px;padding:2px 6px}.renders .lbl::after{height:6px}
+.report .lbl{font-size:11px;padding:3px 8px}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.cmp figure{margin:0}.cmp figcaption{text-align:center;font-weight:600;font-size:13px;margin-top:4px;line-height:1.4}
+@media print{.lbl{-webkit-print-color-adjust:exact;print-color-adjust:exact}}

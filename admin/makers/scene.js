@@ -313,7 +313,7 @@ export function createScene(host) {
   let alive = true;
   // רינדור לפי דרישה: מציירים רק כשמשהו השתנה (מצלמה, פריט, גודל), לא 60 פעם בשנייה.
   // בזמן תנועה: רינדור מהיר. כשהתמונה נעצרת: מעבר איכות עם הצללה סביבתית (GTAO) בפינות ומתחת לרהיטים
-  let dirty = true, shadowDirty = true, hqDone = false, lastChange = 0;
+  let dirty = true, shadowDirty = true, hqDone = false, lastChange = 0, onFrame = null;
   const invalidate = (sh) => { dirty = true; hqDone = false; lastChange = performance.now(); if (sh !== false) shadowDirty = true; };
   controls.addEventListener('change', () => invalidate(false));
   let composer = null, gtao = null;
@@ -335,7 +335,7 @@ export function createScene(host) {
     if (mode === 'orbit') controls.update();
     if (dirty) {
       dirty = false; renderer.shadowMap.needsUpdate = shadowDirty; shadowDirty = false;
-      renderer.render(scene, camera);
+      renderer.render(scene, camera); if (onFrame) onFrame();
     } else if (!hqDone && composer !== false && performance.now() - lastChange > 220) { hqDone = true; hqRender(); }
   })();
   function dispose() { alive = false; controls.dispose(); if (composer) composer.dispose(); pmrem.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); }
@@ -451,6 +451,12 @@ export function createScene(host) {
     if (hlId === it.id) highlight(it.id); invalidate();
   }
   /* רק קירות ורצפה (מהיר יותר מ-pick בזמן גרירה) */
+  /* נקודה בחדר (x,y בתוכנית, z גובה) → מיקום יחסי על התמונה (0..1), כפי שהמצלמה הנוכחית רואה אותה */
+  function project(x, y, z) {
+    camera.updateMatrixWorld(); const v = P(x, y, z).project(camera), u = (v.x + 1) / 2, w = (1 - v.y) / 2;
+    return { u, v: w, vis: v.z > -1 && v.z < 1 && u > 0.02 && u < 0.98 && w > 0.02 && w < 0.98 };
+  }
+  function setOnFrame(fn) { onFrame = fn; invalidate(false); }
   function pickWall(cx, cy) {
     setRay(cx, cy); const h = ray.intersectObjects(wallMeshes, false)[0];
     return { wall: h ? { wall: h.object.userData.wall, x: h.point.x, y: -h.point.z, z: h.point.y } : null, floor: floorAt(cx, cy) };
@@ -460,7 +466,7 @@ export function createScene(host) {
     Object.entries(groups).forEach(([k, g]) => g.traverse(o => { if (o.isMesh && o.material && o.material.emissive) { if (!o.userData.m0) o.userData.m0 = o.material; o.material = k === id ? o.userData.m0.clone() : o.userData.m0; if (k === id) { o.material.emissive = new THREE.Color(0x2563eb); o.material.emissiveIntensity = 0.35; } } }));
   }
   function setOrbitEnabled(v) { if (mode === 'orbit') controls.enabled = v; }
-  return { update, setCamera, setOrbit, snapshot, resize, dispose, pick, pickWall, floorAt, moveItem, placeItem, highlight, setOrbitEnabled, canvas: renderer.domElement, get mode() { return mode; } };
+  return { update, setCamera, setOrbit, snapshot, resize, dispose, pick, pickWall, project, setOnFrame, floorAt, moveItem, placeItem, highlight, setOrbitEnabled, canvas: renderer.domElement, get mode() { return mode; } };
 }
 
 /* תמונה ממוזערת של פריט מהקטלוג (לגלריה). renderer אחד משותף, תוצאות נשמרות */
