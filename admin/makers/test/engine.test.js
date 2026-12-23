@@ -180,6 +180,8 @@ console.log('OK12');
   assert.strictEqual(E.pricing(L.items, { printerTier: 'pro', vatExempt: false }).rows.find(r => r.code === 'PRN').cost, Math.round((4290 + 8 * 96) / 1.18 * 100) / 100, 'business model ex VAT');
   assert.strictEqual(E.pricing(L.items, { toolsCnc: true, costs: { CNC: 9000 } }).rows.find(r => r.code === 'CNC').cost, 9000, 'manual add-on cost');
   console.log('OK17 tool tiers + add-ons');
+}
+{
   // מה באמת נכנס (אייל 23.12): חדר 1, 3 שולחנות עגולים × 6 כיסאות לא נכנסים; החלופות שמוצעות כן נכנסות
   const r1 = { name: 'r1', L: 5.6, W: 6.56, H: 2.8, centralWall: 'N', openings: [{ id: 'o1', wall: 'W', type: 'door', offset: 1, width: 0.93, sill: 0, height: 2.1 }, { id: 'o2', wall: 'W', type: 'obstacle', offset: 2.3, width: 1.2, sill: 0, height: 2.4, depth: 0.6 }, { id: 'o3', wall: 'E', type: 'window', offset: 0.7, width: 1.5, sill: 0.9, height: 1.3 }, { id: 'o4', wall: 'E', type: 'window', offset: 2.55, width: 1.5, sill: 0.9, height: 1.3 }, { id: 'o5', wall: 'E', type: 'window', offset: 4.4, width: 1.5, sill: 0.9, height: 1.3 }] };
   const pr = { roundTables: 3, chairsPerRound: 6, benchChairs: 4, roundCode: '3.1', chairCode: '4.1', softCorner: true, panelFull: true, extras: ['P1', 'A1'] };
