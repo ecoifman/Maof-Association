@@ -194,3 +194,42 @@ console.log('OK12');
   assert.strictEqual(E.fitAlternatives(r1, Object.assign({}, pr, { roundTables: 2 })).alts.length, 0, 'nothing to suggest when all fits');
   console.log('OK18 fit check + alternatives');
 }
+{
+  // הצמדה חכמה בתלת-ממד (אייל 23.12)
+  const room = E.sampleRoom(), L = E.autoLayout(room, {}), items = L.items;
+  const errs0 = E.validate(room, items).filter(i => i.level === 'error').length;
+  // שלט שנגרר על חלון/פריט אחר מוחלק לנקודה פנויה, נשאר על הקיר
+  const sign = { id: 'sg', code: 'Z01', x: 0, y: 0, rot: 0, z: 1.3 };
+  const pan = items.find(i => i.id === 'panel'), cw = room.centralWall;
+  Object.assign(sign, E.onWall(room, cw, cw === 'N' || cw === 'S' ? pan.x : pan.y, 0.01), { wall: cw, z: pan.z + 0.3 });
+  items.push(sign);
+  const r1 = E.smartPlace(room, items, 'sg');
+  const sw = E.CATALOG.Z01.w, sh = E.CATALOG.Z01.h, pw = E.CATALOG[pan.code].w, ph = E.CATALOG[pan.code].h;
+  const t = i => i.wall === 'N' || i.wall === 'S' ? i.x : i.y;
+  const overlap = Math.abs(t(sign) - t(pan)) < (sw + pw) / 2 && sign.z < pan.z + ph && sign.z + sh > pan.z;
+  assert.ok(!overlap && sign.wall === cw && r1.moved, 'sign moved off the panel');
+  // שולחן עגול שהונח על שולחן אחר: זז למקום פנוי ולא מוסיף שגיאות
+  const big = Object.assign(E.sampleRoom(), { L: 8, W: 9 }), BL = E.autoLayout(big, {}).items;
+  const rt = BL.find(i => E.CATALOG[i.code].type === 'round');
+  const e0 = E.validate(big, BL).filter(i => i.level === 'error').length;
+  const add = E.tableGroup(rt.code, rt.x + 0.2, rt.y, { chairsPerRound: 6 }, 'tx'); BL.push(...add);
+  const r2 = E.smartPlace(big, BL, 'tx', { drop: true });
+  assert.ok(r2.moved, 'table placed: ' + r2.note);
+  assert.ok(Math.hypot(add[0].x - rt.x, add[0].y - rt.y) > E.CATALOG[rt.code].w + 0.8, 'table away from the other');
+  assert.strictEqual(E.validate(big, BL).filter(i => i.level === 'error').length, e0, 'no new errors');
+  const full = E.tableGroup(rt.code, rt.x, rt.y, { chairsPerRound: 6 }, 'ty'); items.push(...full);
+  const r3 = E.smartPlace(room, items, 'ty', { drop: true });
+  assert.ok(r3.moved || /אין מקום/.test(r3.note), 'full room reports');
+  // שולחן נגרים ראשון שנגרר לחדר בלי שולחן נגרים: נצמד לקיר המרכזי
+  const its2 = items.filter(i => E.CATALOG[i.code].type !== 'bench' && !/^bc/.test(i.id));
+  const b = { id: 'b2', code: '1.1', x: room.L / 2, y: room.W / 2, rot: 0 }; its2.push(b);
+  E.smartPlace(room, its2, 'b2', { drop: true });
+  assert.strictEqual(b.wall, cw, 'first bench on central wall');
+  // ספרייה שנגררה לתוך דלת מחליקה הצידה
+  const door = room.openings.find(o => o.type === 'door');
+  const sh2 = { id: 'lib', code: '5.1', x: 0, y: 0, rot: 0 }; Object.assign(sh2, E.onWall(room, door.wall, door.offset + door.width / 2, 0.4), { wall: door.wall }); items.push(sh2);
+  E.smartPlace(room, items, 'lib');
+  const tl = t(sh2);
+  assert.ok(tl + 0.8 <= door.offset + 0.011 || tl - 0.8 >= door.offset + door.width - 0.011, 'library off the door');
+  console.log('OK19 smart placement (sign, table, bench, library)', errs0);
+}
