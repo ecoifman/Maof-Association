@@ -48,7 +48,10 @@ const store = {
 /* עדכון פרויקטים ישנים: לפחות 6 כיסאות סביב שולחן עגול (בקשת אייל, 13.12) — הכיסאות מתווספים בסידור הבא */
 function migrate(p) {
   if (!p) return p;
-  const canvas = q => { if (q.room) { E.emptyCanvas(q.room); q.room.centralWall = null; } q.v = 4; return q; }; // קנבס ריק (23.12): הקיר המרכזי נבחר מחדש מהחלל הריק
+  const canvas = q => { if (q.room) { E.emptyCanvas(q.room); q.room.centralWall = null; } q.v = 4; return power(q); };
+  // קיר כוח (23.12): סידור ישיבה אוטומטי, כך שקיר ארוך ופנוי מקבל 2 שולחנות נגרים, לוחות ואחסון
+  function power(q) { q.prefs = q.prefs || {}; if (!q.prefs.seating || q.prefs.seating === 'round') q.prefs.seating = 'auto'; q.prefs.panelFull = true; q.v = 5; return q; }
+  if (p.v === 4) return power(p); // קנבס ריק (23.12): הקיר המרכזי נבחר מחדש מהחלל הריק
   if (p.v >= 3 && p.v < 4) return canvas(p); // קנבס ריק: רק קירות, חלונות ודלתות (23.12)
   if (p.v === 2 && p.room && p.items) { E.ensureTitleSign(p.room, p.items); return canvas(p); } // שלט קבוע מעל הלוח (13.12)
   if (p.v >= 2) return p;
@@ -70,11 +73,11 @@ function newProject(sample) {
   const room = sample ? E.sampleRoom() : { name: 'חדר חדש', L: 6, W: 7, H: 2.8, tile: 0.6, openings: [{ id: 'o1', wall: 'S', type: 'door', offset: 0.4, width: 0.9, sill: 0, height: 2.1, label: 'דלת' }] };
   if (sample) room.tile = 0.6;
   E.emptyCanvas(room);
-  const p = { id: 'p' + Date.now().toString(36), v: 4, name: room.name, room, photos: [], items: [], centralWall: null, prefs: {}, renders: [], estimate: null, style: '', sel: null };
+  const p = { id: 'p' + Date.now().toString(36), v: 5, name: room.name, room, photos: [], items: [], centralWall: null, prefs: {}, renders: [], estimate: null, style: '', sel: null };
   relayout(p); return p;
 }
 // גרסת חוקי הסידור: סידור שמור מגרסה קודמת מקבל הודעה עם כפתור, כדי שלא ייראה כאילו החוקים החדשים לא עובדים
-const LAYOUT_VER = '2026-12-23c'; // c = קנבס ריק
+const LAYOUT_VER = '2026-12-23d'; // c = קנבס ריק, d = קיר כוח
 function relayout(p) {
   const res = LS ? LS.bestLayout(p.room, p.prefs) : E.autoLayout(p.room, p.prefs);
   p.layoutVer = LAYOUT_VER;
@@ -252,12 +255,12 @@ async function estimate() {
 
 /* ---------- שלב 2: תכנון ---------- */
 function viewPlan() {
-  const pr = Object.assign({ benchChairs: 4, chairCode: '4.1', roundCode: '3.1', roundTables: null, chairsPerRound: 6, softCorner: true, cart: false, panelFull: false, extras: [], seating: 'round', benchRows: 2, benchesPerRow: 1, chairsPerSide: 4 }, P.prefs);
+  const pr = Object.assign({ benchChairs: 4, chairCode: '4.1', roundCode: '3.1', roundTables: null, chairsPerRound: 6, softCorner: true, cart: false, panelFull: true, extras: [], seating: 'auto', benchRows: 2, benchesPerRow: 1, chairsPerSide: 4 }, P.prefs);
   $('main').innerHTML = `<div class="grid">
     <div>
       <div class="card"><h2>סידור לפי תקן מעוף</h2>
         <div class="f3">
-          <div class="f"><label>סידור ישיבה</label><select id="pSeat"><option value="round"${pr.seating !== 'benchRows' ? ' selected' : ''}>שולחנות עגולים</option><option value="benchRows"${pr.seating === 'benchRows' ? ' selected' : ''}>שורות שולחנות נגרים</option></select></div>
+          <div class="f"><label>סידור ישיבה</label><select id="pSeat"><option value="auto"${pr.seating === 'auto' || pr.seating === 'power' ? ' selected' : ''}>אוטומטי: קיר כוח כשיש קיר ארוך</option><option value="round"${pr.seating === 'round' ? ' selected' : ''}>שולחנות עגולים</option><option value="benchRows"${pr.seating === 'benchRows' ? ' selected' : ''}>שורות שולחנות נגרים</option></select></div>
           ${pr.seating === 'benchRows' ? `<div class="f"><label>שורות</label><select id="pBR">${[1, 2, 3].map(n => `<option${pr.benchRows === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>שולחנות בשורה</label><select id="pBP">${[1, 2].map(n => `<option${pr.benchesPerRow === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>כיסאות בכל צד</label><select id="pCS">${[2, 3, 4].map(n => `<option${pr.chairsPerSide === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>` : ''}

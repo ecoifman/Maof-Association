@@ -85,6 +85,10 @@ function pegTex(w, h, kind) {
     hammers: (cx, cy) => { R(cx, cy + 0.03, 0.022, 0.2, '#a16207'); R(cx, cy - 0.075, 0.1, 0.035, '#374151'); },
     files: (cx, cy) => { R(cx, cy - 0.06, 0.022, 0.07, '#78350f'); R(cx, cy + 0.05, 0.014, 0.15, '#6b7280'); },
     clamps: (cx, cy) => { x.strokeStyle = '#ea580c'; x.lineWidth = P(0.014); x.beginPath(); x.moveTo(P(cx + 0.03), P(cy - 0.07)); x.lineTo(P(cx - 0.03), P(cy - 0.07)); x.lineTo(P(cx - 0.03), P(cy + 0.07)); x.lineTo(P(cx + 0.03), P(cy + 0.07)); x.stroke(); R(cx + 0.02, cy, 0.008, 0.12, '#6b7280'); },
+    saws: (cx, cy, i) => { if (i % 3 === 2) { x.strokeStyle = '#334155'; x.lineWidth = P(0.01); x.strokeRect(P(cx - 0.05), P(cy - 0.08), P(0.1), P(0.16)); R(cx, cy + 0.07, 0.03, 0.06, '#2563eb'); return; }
+      x.fillStyle = '#cbd5e1'; x.beginPath(); x.moveTo(P(cx - 0.035), P(cy - 0.05)); x.lineTo(P(cx + 0.03), P(cy - 0.05)); x.lineTo(P(cx + 0.012), P(cy + 0.14)); x.lineTo(P(cx - 0.035), P(cy + 0.14)); x.closePath(); x.fill(); R(cx, cy - 0.1, 0.07, 0.06, '#b45309'); },
+    measure: (cx, cy, i) => { if (i % 2) { R(cx, cy, 0.012, 0.2, '#facc15'); R(cx + 0.03, cy - 0.094, 0.07, 0.012, '#facc15'); } else { x.fillStyle = '#facc15'; x.beginPath(); x.arc(P(cx), P(cy), P(0.035), 0, 7); x.fill(); x.fillStyle = '#1f2937'; x.beginPath(); x.arc(P(cx), P(cy), P(0.014), 0, 7); x.fill(); } },
+    scissors: (cx, cy, i) => { x.strokeStyle = ['#c46a55', '#5e9e9c', '#4d6c9c', '#d8b062'][i % 4]; x.lineWidth = P(0.008); [-1, 1].forEach(s2 => { x.beginPath(); x.arc(P(cx + s2 * 0.014), P(cy - 0.045), P(0.014), 0, 7); x.stroke(); }); R(cx - 0.005, cy + 0.03, 0.006, 0.1, '#9ca3af'); R(cx + 0.005, cy + 0.03, 0.006, 0.1, '#9ca3af'); },
     pliers: (cx, cy) => { x.strokeStyle = '#dc2626'; x.lineWidth = P(0.014); x.beginPath(); x.moveTo(P(cx), P(cy - 0.04)); x.lineTo(P(cx - 0.025), P(cy + 0.08)); x.moveTo(P(cx), P(cy - 0.04)); x.lineTo(P(cx + 0.025), P(cy + 0.08)); x.stroke(); R(cx, cy - 0.07, 0.016, 0.06, '#4b5563'); }
   };
   Object.keys(bands).forEach(band => {
@@ -96,7 +100,11 @@ function pegTex(w, h, kind) {
       x.strokeStyle = '#a9875a'; x.lineWidth = 3; x.beginPath(); if (x.roundRect) x.roundRect(P(gx), P(y0), P(gw), P(y1 - y0), 10); else x.rect(P(gx), P(y0), P(gw), P(y1 - y0)); x.stroke();
       x.fillStyle = '#7c5a2e'; x.font = `bold ${Math.round(P(0.045 * Math.max(k, 0.8)))}px Rubik, Arial, sans-serif`; x.textAlign = 'center'; x.direction = 'rtl'; x.fillText(g.he, P(gx + gw / 2), P(y0 + 0.05 * k));
       const cy = (y0 + 0.075 * k + y1) / 2, step = gw / g.n;
-      for (let i = 0; i < g.n; i++) (draw[g.key] || (() => {}))(gx + step * (i + 0.5), cy, i);
+      // צל קטן מתחת לכל כלי, כדי שהלוח ייראה מלא בכלים אמיתיים ולא מצויר; כלים צפופים מוקטנים
+      const sc = Math.min(1, step / 0.1);
+      x.save(); x.shadowColor = 'rgba(40,25,10,.45)'; x.shadowBlur = P(0.012); x.shadowOffsetX = P(0.006); x.shadowOffsetY = P(0.01);
+      for (let i = 0; i < g.n; i++) { const tx = gx + step * (i + 0.5); x.save(); x.translate(P(tx), P(cy)); x.scale(sc, sc); x.translate(-P(tx), -P(cy)); (draw[g.key] || (() => {}))(tx, cy, i); x.restore(); }
+      x.restore();
       gx += gw + gap;
     });
   });
@@ -174,7 +182,7 @@ function buildItem(it) {
     for (let j = 0; j < 2; j++) for (let i = 0; i < cols; i++) g.add(box(cw - 0.04, rh - 0.05, d - 0.06, LOGO_COLS[k++ % 5], -w / 2 + t + cw * (i + 0.5) - t / 2, j * rh + t + 0.01, 0.02));
   } else if (c.type === 'panel') {
     const z0 = it.z != null ? it.z : E.RULES.panelBottom;
-    const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.018), [mat(BIRCH), mat(BIRCH), mat(BIRCH), mat(BIRCH), new THREE.MeshStandardMaterial({ map: pegTex(w, h, it.id === 'panel' ? 'main' : 'side'), roughness: 0.8 }), mat(BIRCH)]);
+    const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.018), [mat(BIRCH), mat(BIRCH), mat(BIRCH), mat(BIRCH), new THREE.MeshStandardMaterial({ map: pegTex(w, h, it.id === 'panel' || it.id === 'panelB' ? 'main' : 'side'), roughness: 0.8 }), mat(BIRCH)]);
     p.position.set(0, z0 + h / 2, 0); p.castShadow = true; g.add(p);
     if (it.id !== 'panel' || it.hasT01) return g; // לוגו + "מרחב המייקרים" רק מעל הלוח הראשי, ורק אם אין כותרת CNC
     const lg = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.22), new THREE.MeshBasicMaterial({ map: getLogoTex(), transparent: true }));
@@ -268,6 +276,10 @@ function buildItem(it) {
     const z0 = it.z != null ? it.z : (c.zc != null ? c.zc - h / 2 : 1.5);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: cncTex(c.img), transparent: true, alphaTest: 0.05, roughness: 0.8 }));
     m.position.set(0, z0 + h / 2, d / 2 + 0.004); m.castShadow = true; g.add(m);
+    if (c.group === 'Z') { // שלט אזור: לוח בירץ׳ עבה עם חריטת לייזר (הטקסט מעליו)
+      const pl = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, h + 0.04, 0.018), mat(0xe9d3b0)); pl.position.set(0, z0 + h / 2, d / 2 - 0.006); pl.castShadow = true; g.add(pl);
+      m.position.z = d / 2 + 0.006;
+    }
   } else if (c.type === 'rug') {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat(0xe9c98f)); m.rotation.x = -Math.PI / 2; m.position.y = 0.006; m.receiveShadow = true; g.add(m);
   } else if (c.type === 'pouf') {
