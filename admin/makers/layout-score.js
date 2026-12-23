@@ -389,6 +389,11 @@
       var seg = E.freeSegments(room, w, 2.2).reduce(function (b, s) { return Math.max(b, s[1] - s[0]); }, 0);
       if (!hasWin && seg >= 2.8) out.push(w); // רק קיר בלי חלון ובלי דלת, עם מקום ללוח + מלחציים
     });
+    // בחדר ריק (קנבס) לפעמים רק קיר אחד בלי פתחים: משווים גם קירות עם חלון שהלוח ושולחן הנגרים נכנסים בהם במלואם
+    if (out.length < 2 && E.wallCaps) E.WALLS.forEach(function (w) {
+      if (out.indexOf(w) >= 0) return; var c = E.wallCaps(room, w);
+      if (c.panelSpan >= 2.4 && c.benchSpan >= 2.4 + 2 * 0.4) out.push(w);
+    });
     return out.slice(0, 3);
   }
 
@@ -409,7 +414,7 @@
       if (results.some(function (x) { return x.wall === w; })) return;
       var opt = optimize(r2, base.items, opts), sc = score(r2, opt.items, opts);
       // הקיר שמנוע מעוף בחר מקבל עדיפות קטנה: חלופה צריכה להיות טובה ממנו בבירור
-      results.push({ wall: w, base: base, opt: opt, sc: sc, rank: sc.total - sc.errors * 30 + (wi === 0 ? 4 : 0) });
+      results.push({ wall: w, base: base, opt: opt, sc: sc, rank: sc.total - sc.errors * 30 - 3 * (E.unmetNotes ? E.unmetNotes(base.notes).length : 0) + (wi === 0 ? 4 : 0) }); // כל דבר שלא נכנס (שולחן, פינה רכה, שלט) מוריד
     });
     results.sort(function (a, b) { return b.rank - a.rank; });
     var r = results[0], notes = r.base.notes.slice();

@@ -965,7 +965,7 @@
     ].filter(Boolean).join('; ');
     return [
       'Edit this image: turn this simple 3D render into a photorealistic photograph of the same school maker room for young children.',
-      'Keep the exact same camera, framing, perspective and room shape, and every object in exactly the same position, size, count, orientation and colour. Do not add, remove, duplicate, move or resize anything. Empty walls stay empty and empty floor stays empty. Anything outside the room stays a plain light grey background.',
+      'Keep the exact same camera, framing, perspective and room shape, and every object in exactly the same position, size, count, orientation and colour. Do not add, remove, duplicate, move or resize anything. Empty walls stay empty and empty floor stays empty: no whiteboard, notice board, posters, air conditioner, cabinets or furniture that are not drawn (the room is designed from an empty shell). Anything outside the room stays a plain light grey background.',
       'Only upgrade materials, textures and lighting: ' + mats + '.',
       'Make it look like a real professional interior photograph: physically accurate light and soft shadows, real wood grain, fine material detail, natural colour, slight depth of field, no CGI or cartoon look.',
       lookPrompt(look) + ' Soft natural daylight from the windows that are drawn, realistic soft shadows, clean and tidy.',
@@ -1204,6 +1204,16 @@
     return out;
   }
 
+  /* ---------- קנבס ריק (אייל 23.12) ----------
+     מהחדר הקיים נשארים רק הקירות, החלונות והדלתות. כל מה שעומד או תלוי בו היום (לוח מחיק, ארונות, מזגן, רהיטים)
+     לא נכנס לתכנון ולא מוצג בכלי: הכל יורד ומעצבים מחדש, בכל חדר (הנחייה גורפת). */
+  function emptyCanvas(room) {
+    var gone = (room.openings || []).filter(function (o) { return o.type !== 'door' && o.type !== 'window'; });
+    room.openings = (room.openings || []).filter(function (o) { return o.type === 'door' || o.type === 'window'; });
+    delete room.cleared;
+    return gone;
+  }
+
   /* ---------- חדר לדוגמה: חדר 1 (5.60 × 6.56) ---------- */
   function sampleRoom() {
     return {
@@ -1224,6 +1234,6 @@
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
     autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
-    obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace, labelPoints: labelPoints, LABELS: LABELS
+    obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace, wallCaps: wallCaps, emptyCanvas: emptyCanvas, labelPoints: labelPoints, LABELS: LABELS
   };
 });
