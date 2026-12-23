@@ -36,7 +36,7 @@ const LSK = 'maofmk_';
 const store = {
   index() { try { return JSON.parse(localStorage.getItem(LSK + 'index')) || { list: [], cur: null }; } catch (e) { return { list: [], cur: null }; } },
   saveIndex(ix) { localStorage.setItem(LSK + 'index', JSON.stringify(ix)); },
-  load(id) { try { return migrate(JSON.parse(localStorage.getItem(LSK + 'p_' + id))); } catch (e) { return null; } },
+  load(id) { try { const p = migrate(JSON.parse(localStorage.getItem(LSK + 'p_' + id))); if (p && p.items && dropOrphanChairs(p)) p.layoutNotes = (p.layoutNotes || []).filter(n => !/^שורות שולחנות נגרים/.test(n)); return p; } catch (e) { return null; } },
   save(p) {
     p.updated = Date.now();
     try { localStorage.setItem(LSK + 'p_' + p.id, JSON.stringify(p)); }
@@ -132,17 +132,26 @@ function forceRequested(room, prefs, res) {
    חובה לפי התקן (קיר הכוח: 2 שולחנות נגרים, לוחות הבירץ׳ מקיר לקיר, הכותרת) לא מוסרים */
 const LOCKED_ID = /^(bench|bench2|panel|panelB|panelx\d*|panel\d+|ttl.*)$/;
 const lockedItem = i => LOCKED_ID.test(i.id || '') || i.code === 'X6' || (C[i.code] && C[i.code].type === 'chair');
+/* כיסאות שנשארו בלי השולחן שלהם (קבוצה בלי שולחן) יורדים, גם בפרויקטים שנשמרו כך */
+function dropOrphanChairs(p) {
+  const hasParent = g => g === 'bench' ? p.items.some(t => t.id === 'bench' || t.id === 'bench2') : p.items.some(t => t.group === g && C[t.code] && C[t.code].type !== 'chair' && C[t.code].type !== 'pouf');
+  const n = p.items.length;
+  p.items = p.items.filter(o => !(o.group && C[o.code] && C[o.code].type === 'chair' && !hasParent(o.group)));
+  return n - p.items.length;
+}
 function applyRemoved(p, prefs) {
   const rm = (prefs && prefs.removed) || {}, gone = [];
   Object.keys(rm).forEach(code => {
     let n = rm[code];
     for (let k = p.items.length - 1; k >= 0 && n > 0; k--) {
       const it = p.items[k]; if (it.code !== code || lockedItem(it)) continue;
-      const grp = it.group && E.isTable(code) ? it.group : null;
-      p.items = p.items.filter(o => o !== it && !(grp && o.group === grp && C[o.code] && C[o.code].type === 'chair' && !p.items.some(t => t !== it && t.group === grp && E.isTable(t.code))));
+      const grpSet = new Set(E.attachedGroup(p.items, it)); // השולחן עם הכיסאות שלו (גם שולחן נגרים בשורה)
+      p.items = p.items.filter(o => !grpSet.has(o));
       k = p.items.length; n--; gone.push(code);
     }
   });
+  dropOrphanChairs(p);
+  if (gone.some(c => C[c].type === 'bench')) p.notes = (p.notes || []).filter(n => !/^שורות שולחנות נגרים/.test(n));
   if (gone.length) p.notes = (p.notes || []).concat(['הוסר לפי הרשימה שלך: ' + [...new Set(gone)].map(c => (gone.filter(x => x === c).length > 1 ? gone.filter(x => x === c).length + '× ' : '') + C[c].name).join(', ')]);
 }
 /* תלת-ממד מחוץ לשלב 3 (אייל 23.12): תמונות מבט-על לכל הצעה, וחלון סיבוב חופשי */
@@ -382,7 +391,6 @@ function viewPlan() {
     P.history = (P.history || []).slice(-9); P.history.push(snapshot());
     P.items = r.items; P.prompt = null; save(); viewPlan(); toast('הציון עלה מ-' + r.before + ' ל-' + r.after + '. אפשר לבטל עם "ביטול השינוי האחרון"');
   };
-  const snapshot = () => JSON.parse(JSON.stringify({ items: P.items, prefs: P.prefs, look: P.look || null, material: P.material || 'birch', style: P.style || '', centralWall: P.centralWall, layoutNotes: P.layoutNotes }));
   const applyOps = (ops, summary) => {
     P.history = (P.history || []).slice(-9); P.history.push(snapshot());
     const res = E.applyDesignOps({ items: P.items, prefs: Object.assign(prefs(), collectExtras()), look: P.look, material: P.material, notes: P.style }, ops);
@@ -609,8 +617,26 @@ function paintSel() {
   if ($('sr')) $('sr').onchange = () => { it.rot = ((+$('sr').value % 360) + 360) % 360; upd(); };
   $('rot90').onclick = () => { E.attachedGroup(P.items, it).forEach(i => { const dx = i.x - it.x, dy = i.y - it.y; i.x = r2(it.x + dy); i.y = r2(it.y - dx); i.rot = ((i.rot || 0) + 90) % 360; }); if (it.wall) delete it.wall; upd(); };
   if ($('swap')) $('swap').onchange = () => { it.code = $('swap').value; upd(); };
-  $('delIt').onclick = () => { P.items = P.items.filter(i => i !== it && !(it.group && i.group === it.group && C[it.code].type !== 'chair' && C[i.code].type === 'chair')); P.sel = null; upd(); };
+  $('delIt').onclick = () => { deleteItem(it.id); paint(); };
 }
+function snapshot() { return JSON.parse(JSON.stringify({ items: P.items, prefs: P.prefs, look: P.look || null, material: P.material || 'birch', style: P.style || '', centralWall: P.centralWall, layoutNotes: P.layoutNotes })); }
+/* מחיקת פריט (כפתור, או מקש Delete בתוכנית ובתלת-ממד): יחד עם הכיסאות הצמודים אליו, אפשר לבטל,
+   ונזכר ב"הוסרו על ידך" כדי שסידור מחדש לא יחזיר אותו */
+function deleteItem(id) {
+  const it = P.items.find(i => i.id === id); if (!it) return false;
+  P.history = (P.history || []).slice(-9); P.history.push(snapshot());
+  const gone = new Set(E.attachedGroup(P.items, it));
+  P.items = P.items.filter(i => !gone.has(i)); dropOrphanChairs(P);
+  if (C[it.code].type !== 'chair') { P.prefs = Object.assign({}, P.prefs); P.prefs.removed = Object.assign({}, P.prefs.removed); P.prefs.removed[it.code] = (P.prefs.removed[it.code] || 0) + 1; }
+  P.sel = null; P.prompt = null; save();
+  toast('נמחק: ' + C[it.code].name.replace(/ \(.*\)$/, '') + (gone.size > 1 ? ' עם ' + (gone.size - 1) + ' כיסאות' : '') + (lockedItem(it) ? '. זה חלק מקיר הכוח, ו"סידור מחדש" יחזיר אותו' : '') + ' · "ביטול השינוי האחרון" מחזיר');
+  return true;
+}
+document.addEventListener('keydown', ev => {
+  if (step !== 'plan' || !P || !P.sel || !$('plan') || /input|textarea|select/i.test((document.activeElement || {}).tagName || '')) return;
+  if (ev.key === 'Delete' || ev.key === 'Backspace') { if (deleteItem(P.sel)) { ev.preventDefault(); viewPlan(); } }
+  if (ev.key === 'Escape') { P.sel = null; paint(); }
+});
 
 /* ---------- תמחור והעברה להצעת מחיר ---------- */
 const ils = v => v == null ? '—' : '₪' + Math.round(v).toLocaleString('he-IL');
@@ -847,7 +873,7 @@ function bind3dEditing(host) {
     { const w = E.wallOfFloorItem(P.room, it); if (w) it.wall = w; else delete it.wall; }
     save(); refresh();
   }
-  function delSel3() { const it = P.items.find(i => i.id === sel3); if (!it) return; P.items = P.items.filter(i => i !== it && !(it.group && i.group === it.group && C[it.code].type !== 'chair' && C[i.code].type === 'chair')); sel3 = null; P.sel = null; save(); refresh(); }
+  function delSel3() { if (!sel3 || !deleteItem(sel3)) return; sel3 = null; refresh(); }
   function paintSel3() {
     const box = $('sel3'), iss = $('issues3'); if (!box) return;
     const it = P.items.find(i => i.id === sel3), c = it && C[it.code];
