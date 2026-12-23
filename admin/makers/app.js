@@ -81,9 +81,69 @@ function newProject(sample) {
 // גרסת חוקי הסידור: סידור שמור מגרסה קודמת מקבל הודעה עם כפתור, כדי שלא ייראה כאילו החוקים החדשים לא עובדים
 const LAYOUT_VER = '2026-12-23e'; // c = קנבס ריק, d-e = קיר כוח
 function relayout(p) {
-  const res = LS ? LS.bestLayout(p.room, p.prefs) : E.autoLayout(p.room, p.prefs);
+  const res = layoutFor(p.room, p.prefs);
   p.layoutVer = LAYOUT_VER;
   p.items = res.items; p.centralWall = res.centralWall; p.layoutNotes = res.notes; p.layoutSeating = res.seating || null;
+}
+/* סידור לפי החוקים, ואז מה שביקשת במפורש נכנס בכל מקרה (אייל 23.12: "אם אני מבקש 2 שולחנות, תוסיף, אל תתחשב באילוצים").
+   החוקים קובעים רק את מה שהכלי מוסיף מעצמו; מעבר צר יופיע כהערה, לא כסירוב */
+const roundsOf = items => items.filter(i => C[i.code] && C[i.code].type === 'round').length;
+function layoutFor(room, prefs) {
+  const run = pr => LS ? LS.bestLayout(room, pr) : E.autoLayout(room, pr);
+  let res = run(prefs);
+  const wantR = prefs && prefs.roundTables != null ? prefs.roundTables : null;
+  // ביקשת שולחנות עגולים במצב אוטומטי והם לא נכנסים מול שורת שולחנות הנגרים: השולחנות העגולים במקום השורה
+  if (wantR && (prefs.seating === 'auto' || prefs.seating === 'power' || !prefs.seating) && roundsOf(res.items) < wantR) {
+    const alt = run(Object.assign({}, prefs, { seating: 'round' }));
+    if (roundsOf(alt.items) > roundsOf(res.items)) { res = alt; res.notes = res.notes.concat(['השולחנות העגולים שביקשת במקום שורת שולחנות הנגרים']); }
+  }
+  res = Object.assign({}, res, { items: res.items.slice(), notes: (res.notes || []).slice() });
+  const n0 = res.items.length;
+  forceRequested(room, prefs || {}, res);
+  applyRemoved(res, prefs);
+  if (LS && res.items.length !== n0) { // הציון שבהערות חושב לפני ההכנסה/ההסרה: מחשבים מחדש על מה שבאמת בחדר
+    const sc = LS.score(room, res.items, { seatsWanted: LS.seatsWanted(room, prefs || {}), centralWall: res.centralWall });
+    res.notes = res.notes.filter(n => !/^ציון אדריכלי/.test(n)).concat(['ציון אדריכלי ' + sc.total + '/100']); res.score = sc;
+  }
+  return res;
+}
+function forceRequested(room, prefs, res) {
+  const want = {};
+  (prefs.extras || []).forEach(c => { if (C[c] && E.onFloor(c) && !C[c].wallMount) want[c] = (want[c] || 0) + 1; });
+  if (prefs.roundTables) { const rc = prefs.roundCode || '3.1'; want[rc] = Math.max(want[rc] || 0, prefs.roundTables - res.items.filter(i => C[i.code] && C[i.code].type === 'round' && i.code !== rc).length); }
+  const forced = [];
+  Object.keys(want).forEach((code, gi) => {
+    let miss = want[code] - res.items.filter(i => i.code === code).length;
+    for (let k = 0; miss > 0; k++, miss--) {
+      const id = E.uid('f'), x = r2(room.L / 2 + ((forced.length % 3) - 1) * 0.6), y = r2(room.W / 2 + (Math.floor(forced.length / 3) - 0.5) * 0.6);
+      const add = E.isTable(code) ? E.tableGroup(code, x, y, prefs, id) : E.isWallItem(code) ? [{ id, code, x, y: r2(C[code].d / 2), rot: 0, wall: 'S' }] : [{ id, code, x, y, rot: 0 }];
+      res.items.push(...add);
+      try { E.smartPlace(Object.assign({}, room, { centralWall: res.centralWall }), res.items, id, { drop: true, centralWall: res.centralWall }); } catch (e) {}
+      forced.push(code);
+    }
+  });
+  if (forced.length) {
+    res.notes = res.notes.filter(n => !/^נכנסו רק \d+ שולחנות ישיבה/.test(n));
+    res.notes.push('הוכנס לפי בקשתך גם בלי מקום מלא לפי החוקים: ' + [...new Set(forced)].map(c => { const n = forced.filter(x => x === c).length; return (n > 1 ? n + '× ' : '') + C[c].name; }).join(', ') + '. אפשר לגרור למקום אחר');
+    if (res.seating && res.seating.missing) res.seating = Object.assign({}, res.seating, { placed: res.seating.wanted, missing: [] });
+  }
+}
+/* רשימת המוצרים (אייל 23.12): מה שהוסר מהרשימה נשאר מחוץ לחדר גם אחרי סידור מחדש.
+   חובה לפי התקן (קיר הכוח: 2 שולחנות נגרים, לוחות הבירץ׳ מקיר לקיר, הכותרת) לא מוסרים */
+const LOCKED_ID = /^(bench|bench2|panel|panelB|panelx\d*|panel\d+|ttl.*)$/;
+const lockedItem = i => LOCKED_ID.test(i.id || '') || i.code === 'X6' || (C[i.code] && C[i.code].type === 'chair');
+function applyRemoved(p, prefs) {
+  const rm = (prefs && prefs.removed) || {}, gone = [];
+  Object.keys(rm).forEach(code => {
+    let n = rm[code];
+    for (let k = p.items.length - 1; k >= 0 && n > 0; k--) {
+      const it = p.items[k]; if (it.code !== code || lockedItem(it)) continue;
+      const grp = it.group && E.isTable(code) ? it.group : null;
+      p.items = p.items.filter(o => o !== it && !(grp && o.group === grp && C[o.code] && C[o.code].type === 'chair' && !p.items.some(t => t !== it && t.group === grp && E.isTable(t.code))));
+      k = p.items.length; n--; gone.push(code);
+    }
+  });
+  if (gone.length) p.notes = (p.notes || []).concat(['הוסר לפי הרשימה שלך: ' + [...new Set(gone)].map(c => (gone.filter(x => x === c).length > 1 ? gone.filter(x => x === c).length + '× ' : '') + C[c].name).join(', ')]);
 }
 /* תלת-ממד מחוץ לשלב 3 (אייל 23.12): תמונות מבט-על לכל הצעה, וחלון סיבוב חופשי */
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
@@ -278,6 +338,11 @@ function viewPlan() {
         ${P.items.length && P.layoutVer !== LAYOUT_VER ? '<div class="fitbox"><b>הסידור הזה נשמר לפני שחוקי הסידור עודכנו.</b> לחצו "סידור מחדש עם כל הפריטים" כדי לסדר אותו לפי החוקים החדשים (הפריטים שהוספת נשמרים).</div>' : ''}
         ${(P.layoutNotes || []).length ? '<ul class="hint" style="padding-inline-start:18px">' + P.layoutNotes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>' : ''}
       </div>
+      <div class="card"><h2>🧾 המוצרים בחדר</h2>
+        <p class="hint">כל מה שנמצא עכשיו בעיצוב, כולל מה שהוסיפו הסוכן המעצב והעיצוב בטקסט. + ו-− מוסיפים ומורידים וממקמים מחדש לפי החוקים; הבחירה נשמרת גם ב"סידור מחדש". את המיקום משנים בגרירה בתוכנית או בתלת-ממד.</p>
+        <div id="itemsList"></div>
+        <div class="row" style="margin-top:8px"><select id="ilAdd" style="flex:1;min-width:0"><option value="">+ הוספת מוצר מהקטלוג…</option>${Object.keys(C).filter(k => bulkable(k) || k === '1.1').map(k => `<option value="${k}">${esc(k + ' · ' + C[k].name)}</option>`).join('')}</select><button class="btn sm" id="ilAddGo">הוספה</button></div>
+      </div>
       ${LS && DR ? `<div class="card"><h2>🎨 סוכן מעצב</h2>
         <p class="hint">הסוכן מציע 3 עיצובים שלמים לפי תקן מעוף וכללי עיצוב מרחבי למידה (אזורים, צבע 60-30-10, שילוט וקישוטים). כל עיצוב מסודר ומקבל ציון, והסוכן משפר אותו סבב אחד. סמנו 👍/👎 כדי שילמד מה אתם אוהבים.</p>
         <textarea id="dzBrief" rows="2" style="width:100%" placeholder="כיוון לעיצוב (לא חובה), למשל: ים וחלל, הרבה מקום לעבודה בקבוצות, תקציב נמוך"></textarea>
@@ -304,10 +369,10 @@ function viewPlan() {
       </div>
     </div>
     <div class="plan-wrap"><div id="plan"></div></div></div>`;
-  const prefs = () => ({ seating: $('pSeat').value, benchRows: $('pBR') ? +$('pBR').value : (P.prefs && P.prefs.benchRows) || 2, benchesPerRow: $('pBP') ? +$('pBP').value : (P.prefs && P.prefs.benchesPerRow) || 1, chairsPerSide: $('pCS') ? +$('pCS').value : (P.prefs && P.prefs.chairsPerSide) || 4, roundTables: $('pT').value ? +$('pT').value : null, chairsPerRound: +$('pCR').value, benchChairs: +$('pBC').value, roundCode: $('pRC').value, chairCode: $('pCC').value, softCorner: $('pSC').checked, cart: $('pCart').checked, panelFull: true, extras: collectExtras().extras, sizes: collectExtras().sizes });
+  const prefs = () => ({ seating: $('pSeat').value, benchRows: $('pBR') ? +$('pBR').value : (P.prefs && P.prefs.benchRows) || 2, benchesPerRow: $('pBP') ? +$('pBP').value : (P.prefs && P.prefs.benchesPerRow) || 1, chairsPerSide: $('pCS') ? +$('pCS').value : (P.prefs && P.prefs.chairsPerSide) || 4, roundTables: $('pT').value ? +$('pT').value : null, chairsPerRound: +$('pCR').value, benchChairs: +$('pBC').value, roundCode: $('pRC').value, chairCode: $('pCC').value, softCorner: $('pSC').checked, cart: $('pCart').checked, panelFull: true, extras: collectExtras().extras, sizes: collectExtras().sizes, removed: Object.assign({}, P.prefs && P.prefs.removed), powerRows: P.prefs && P.prefs.powerRows });
   ['pSeat', 'pBR', 'pBP', 'pCS', 'pT', 'pCR', 'pBC', 'pRC', 'pCC', 'pSC', 'pCart'].filter(id => $(id)).forEach(id => $(id).onchange = () => { P.prefs = prefs(); relayout(P); save(); viewPlan(); });
   $('see3d').onclick = () => open3d(P.name + ' · הסידור הנוכחי', P.room, P.items, P.centralWall, P.look, offerList(P.items));
-  $('auto').onclick = () => { P.prefs = Object.assign(prefs(), { extras: [] }); relayout(P); save(); viewPlan(); };
+  $('auto').onclick = () => { P.prefs = Object.assign(prefs(), { extras: [], removed: {}, powerRows: undefined }); relayout(P); save(); viewPlan(); };
   // ההגדרות שבטופס (מספר שולחנות, עגלה, לוח מקיר לקיר) קובעות; מהחדר לוקחים רק את הפריטים שנוספו
   $('re').onclick = () => { P.prefs = prefs(); relayout(P); save(); viewPlan(); toast('הסידור עודכן עם כל הפריטים'); };
   if ($('archOpt')) $('archOpt').onclick = () => {
@@ -340,7 +405,7 @@ function viewPlan() {
   const dzBase = () => ({ items: P.items, prefs: Object.assign(prefs(), collectExtras()), look: P.look, material: P.material, notes: P.style });
   const dzEval = c => {
     const res = E.applyDesignOps(dzBase(), c.ops || []);
-    const lay = LS.bestLayout(P.room, res.state.prefs);
+    const lay = layoutFor(P.room, res.state.prefs);
     const o = { seatsWanted: LS.seatsWanted(P.room, res.state.prefs), look: res.state.look, centralWall: lay.centralWall };
     const sc = LS.score(P.room, lay.items, o), iss = E.validate(P.room, lay.items).filter(i => i.level !== 'info');
     return { c, res, lay, sc, iss };
@@ -358,7 +423,7 @@ function viewPlan() {
       ${offerList(r.lay.items)}
       ${r.res.rejected.length ? `<div class="hint" style="color:#b45309">לא בוצע: ${esc(r.res.rejected.join('; '))}</div>` : ''}
       ${r.iss.length ? `<div class="hint" style="color:#b45309">${r.iss.length} הערות בבדיקת החוקים</div>` : ''}
-      <div class="row"><button class="btn sm" data-dzpick="${i}">בחירת העיצוב</button><button class="btn ghost sm" data-dz3d="${i}">🔄 תלת-ממד</button><button class="btn ghost sm" data-dzfb="${i}" data-like="1" title="אהבתי">👍</button><button class="btn ghost sm" data-dzfb="${i}" data-like="0" title="לא אהבתי">👎</button></div></div>`; }).join('');
+      <div class="row">${r.applied ? '<span class="hint" style="color:#16a34a;font-weight:700">✓ מוצג עכשיו בתוכנית</span>' : `<button class="btn sm" data-dzpick="${i}">בחירת העיצוב</button>`}<button class="btn ghost sm" data-dz3d="${i}">🔄 תלת-ממד</button><button class="btn ghost sm" data-dzfb="${i}" data-like="1" title="אהבתי">👍</button><button class="btn ghost sm" data-dzfb="${i}" data-like="0" title="לא אהבתי">👎</button></div></div>`; }).join('');
     out.querySelectorAll('[data-dz3d]').forEach(b => b.onclick = () => { const r = designerRun[+b.dataset.dz3d]; open3d(r.c.name, P.room, r.lay.items, r.lay.centralWall, r.res.state.look, offerList(r.lay.items)); });
     out.querySelectorAll('[data-dzpick]').forEach(b => b.onclick = () => {
       const r = designerRun[+b.dataset.dzpick];
@@ -366,7 +431,7 @@ function viewPlan() {
       P.prefs = r.res.state.prefs; P.look = r.res.state.look; P.material = r.res.state.material; P.style = r.res.state.notes;
       P.items = r.lay.items; P.centralWall = r.lay.centralWall; P.layoutNotes = r.lay.notes; P.prompt = null;
       P.layoutSeating = r.lay.seating || null; P.lastDesign = Object.assign({ summary: r.c.name + ': ' + r.c.idea, applied: r.res.applied, rejected: r.res.rejected }, fitInfo(P));
-      designerRun = null; save(); viewPlan(); toast('העיצוב "' + r.c.name + '" הוחל. אפשר לבטל עם "ביטול השינוי האחרון"');
+      designerRun.forEach(x => { x.applied = x === r; }); save(); viewPlan(); toast('העיצוב "' + r.c.name + '" הוחל על התוכנית. אפשר לבטל עם "ביטול השינוי האחרון"');
     });
     out.querySelectorAll('[data-dzfb]').forEach(b => b.onclick = async () => {
       const r = designerRun[+b.dataset.dzfb], liked = b.dataset.like === '1';
@@ -390,8 +455,10 @@ function viewPlan() {
         const r2 = await api('mk_designer', dzReq({ mode: 'refine', concepts: fb }), 150000);
         (r2.concepts || []).forEach((c, i) => { if (!runs[i]) return; const e = dzEval(c); if (e.sc.total >= runs[i].sc.total) { e.first = runs[i].sc.total; runs[i] = e; } });
       } catch (e) { toast('סבב השיפור נכשל, מוצגים העיצובים הראשונים: ' + e.message, 6000); }
-      designerRun = runs.sort((a, b2) => b2.sc.total - a.sc.total); step(''); dzPaint();
+      designerRun = runs.sort((a, b2) => b2.sc.total - a.sc.total); step('');
       const mine = designerRun;
+      // אייל 23.12: מה שביקשת צריך להופיע בתוכנית הראשית מיד. ההצעה המובילה מוחלת, האחרות נשארות לבחירה, וביטול מחזיר
+      dzPaint(); const bb = document.querySelector('[data-dzpick="0"]'); if (bb) bb.click();
       shots3d(mine.map(r => ({ room: P.room, items: r.lay.items, centralWall: r.lay.centralWall, look: r.res.state.look }))).then(sh => { if (designerRun !== mine) return; sh.forEach((u, i) => { mine[i].shot = u; }); dzPaint(); }).catch(() => {});
     } catch (e) { step(''); toast('שגיאה: ' + e.message, 6000); }
     b.disabled = false;
@@ -405,6 +472,28 @@ function viewPlan() {
     save(); viewPlan(); toast('הוחל: ' + a.label);
   });
   if ($('dUndo')) $('dUndo').onclick = () => { const h = P.history.pop(); Object.assign(P, h); P.lastDesign = null; P.prompt = null; save(); viewPlan(); toast('בוטל'); };
+  const listChange = (code, dir) => {
+    const c = C[code]; if (!c) return;
+    const rm = Object.assign({}, P.prefs && P.prefs.removed);
+    if (dir > 0 && rm[code]) { // מחזירים פריט שהוסר
+      P.history = (P.history || []).slice(-9); P.history.push(snapshot());
+      rm[code]--; if (!rm[code]) delete rm[code];
+      P.prefs = Object.assign(prefs(), { removed: rm }); relayout(P); P.prompt = null; save(); viewPlan(); return toast('הוחזר: ' + c.name);
+    }
+    if (dir > 0 && c.type === 'bench') { // עוד שורת שולחנות נגרים מול קיר הכוח
+      P.history = (P.history || []).slice(-9); P.history.push(snapshot());
+      const pr0 = prefs(); pr0.powerRows = Math.min(3, (pr0.powerRows || 1) + 1); if (pr0.seating === 'benchRows') pr0.benchRows = Math.min(3, (pr0.benchRows || 2) + 1);
+      P.prefs = pr0; relayout(P); P.prompt = null; save(); viewPlan(); return toast('נוספה שורת שולחנות נגרים. אם אין מקום, תופיע הערה');
+    }
+    if (dir > 0) return applyOps([{ op: 'add', code, qty: 1 }], 'רשימת המוצרים');
+    if (c.type === 'round') return applyOps([{ op: 'remove', code, qty: 1 }], 'רשימת המוצרים');
+    P.history = (P.history || []).slice(-9); P.history.push(snapshot());
+    const pr1 = prefs();
+    rm[code] = (rm[code] || 0) + 1; // נזכר שהורדת, גם אם הכלי מוסיף אותו לבד (שלטים, ספרייה)
+    P.prefs = Object.assign(pr1, { removed: rm }); relayout(P); P.prompt = null; save(); viewPlan(); toast('הוסר: ' + c.name);
+  };
+  $('itemsList').onclick = e => { const b = e.target.closest('[data-il]'); if (b) listChange(b.dataset.il, +b.dataset.d); };
+  $('ilAddGo').onclick = () => { const code = $('ilAdd').value; if (!code) return toast('בחרו מוצר מהרשימה'); listChange(code, 1); };
   $('bulkGo').onclick = () => {
     const ops = [...document.querySelectorAll('[data-bulk]')].filter(i => +i.value > 0).map(i => ({ op: 'add', code: i.getAttribute('data-bulk'), qty: +i.value }));
     if (!ops.length) return toast('לא נבחרו פריטים');
@@ -463,7 +552,22 @@ function paint() {
   $('issues').innerHTML = issues.length ? issues.map((i, k) => `<li class="${i.level}" data-i="${k}">${i.level === 'error' ? '⛔' : i.level === 'warn' ? '⚠️' : 'ℹ️'} ${esc(i.msg)}</li>`).join('') : '<li class="ok">✅ כל החוקים מתקיימים</li>';
   document.querySelectorAll('#issues [data-i]').forEach(li => li.onclick = () => { const i = issues[+li.dataset.i]; if (i.ids[0]) { P.sel = i.ids[0]; paint(); paintSel(); } });
   if ($('archScore')) $('archScore').innerHTML = archScoreHtml();
+  if ($('itemsList')) $('itemsList').innerHTML = itemsListHtml();
   paintSel();
+}
+function itemsListHtml() {
+  const TYPE_ORDER = ['bench', 'panel', 'round', 'square', 'chair', 'shelf', 'cabinet', 'bins', 'printer', 'cart', 'rug', 'pouf'];
+  const by = {};
+  P.items.forEach(i => { const c = C[i.code]; if (!c) return; const k = i.code; by[k] = by[k] || { code: k, c, n: 0, free: 0 }; by[k].n++; if (!lockedItem(i)) by[k].free++; });
+  const rows = Object.values(by).sort((a, b) => { const ta = TYPE_ORDER.indexOf(a.c.type), tb = TYPE_ORDER.indexOf(b.c.type); return (ta < 0 ? 99 : ta) - (tb < 0 ? 99 : tb) || (a.code > b.code ? 1 : -1); });
+  const rm = (P.prefs && P.prefs.removed) || {};
+  const why = r => r.c.type === 'chair' ? 'לפי השולחנות' : r.free < r.n ? (r.free ? (r.n - r.free) + ' חובה (קיר כוח)' : 'חובה לפי התקן') : '';
+  const name = r => (r.code === 'X6' ? 'לוחות בירץ׳ להשלמה מקיר לקיר' : r.c.name).replace(/ \(.*\)$/, '');
+  return `<table class="t il"><tbody>${rows.map(r => `<tr><td class="hint">${esc(r.code)}</td><td>${esc(name(r))}${why(r) ? ` <span class="hint">· ${why(r)}</span>` : ''}</td><td style="white-space:nowrap;text-align:center">
+      <button class="btn ghost sm" data-il="${r.code}" data-d="-1"${r.free && r.c.type !== 'chair' ? '' : ' disabled'} title="הורדה">−</button>
+      <b style="display:inline-block;min-width:22px">${r.n}</b>
+      <button class="btn ghost sm" data-il="${r.code}" data-d="1"${r.c.type === 'chair' || (r.code === 'X6') || (r.c.type === 'panel' && !r.c.extra) ? ' disabled' : ''} title="הוספה">+</button></td></tr>`).join('')}</tbody></table>
+    ${Object.keys(rm).filter(k => C[k] && rm[k]).length ? `<div class="hint" style="margin-top:6px">הוסרו על ידך: ${Object.keys(rm).filter(k => C[k] && rm[k]).map(k => `<button class="btn ghost sm" data-il="${k}" data-d="1">↶ ${esc((rm[k] > 1 ? rm[k] + '× ' : '') + C[k].name.replace(/ \(.*\)$/, ''))}</button>`).join(' ')}</div>` : ''}`;
 }
 function archScoreHtml() {
   const s = LS.score(P.room, P.items, { seatsWanted: LS.seatsWanted(P.room, P.prefs), look: P.look || {}, centralWall: P.centralWall });
