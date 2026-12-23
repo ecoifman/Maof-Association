@@ -34,9 +34,17 @@
 <main id="main"></main>
 <input type="file" id="fileIn" accept="image/*,video/*" multiple class="hide">
 <input type="file" id="jsonIn" accept="application/json" class="hide">
-<script src="engine.js"></script>
-<script src="layout-score.js"></script>
-<script src="design-rules.js"></script>
-<script type="module" src="app.js"></script>
+<script>
+/* טעינה עם מספר גרסה (version.txt נקרא תמיד מהשרת), כדי שאחרי עדכון הדפדפן יטען את הקבצים החדשים בלי Ctrl+F5 */
+(async () => {
+  let v = String(Date.now());
+  try { const r = await fetch('version.txt', { cache: 'no-store' }); if (r.ok) v = (await r.text()).trim() || v; } catch (e) {}
+  window.MK_VER = v;
+  const css = document.querySelector('link[href="makers.css"]'); if (css) css.href = 'makers.css?v=' + encodeURIComponent(v);
+  for (const f of ['engine.js', 'layout-score.js', 'design-rules.js'])
+    await new Promise(res => { const s = document.createElement('script'); s.src = f + '?v=' + encodeURIComponent(v); s.onload = s.onerror = res; document.body.appendChild(s); });
+  const m = document.createElement('script'); m.type = 'module'; m.src = 'app.js?v=' + encodeURIComponent(v); document.body.appendChild(m);
+})();
+</script>
 </body>
 </html>

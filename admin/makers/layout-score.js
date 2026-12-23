@@ -332,7 +332,17 @@
     var W = 0, S = 0;
     Object.keys(M).forEach(function (k) { if (M[k].score != null) { W += M[k].weight; S += M[k].weight * M[k].score; } });
     var metrics = Object.keys(CFG.weights).map(function (k) { return M[k]; }).filter(function (m) { return m && m.score != null; });
-    return { total: W ? Math.round(S / W * 100) : 0, metrics: metrics, tips: tips, errors: errs, grid: g };
+    var total = W ? Math.round(S / W * 100) : 0;
+    // כלל קבוע (אייל 23.12): בכל חדר קיר כוח, 2 שולחנות נגרים עם לוחות על קיר אחד. בלעדיו הסידור לא מקבל ציון גבוה
+    var hasPower = items.some(function (i) { return i.id === 'bench2'; }) && items.some(function (i) { return i.id === 'bench'; });
+    if (!hasPower && items.some(function (i) { return E.onFloor(i.code); })) {
+      var longest = Math.max(room.L, room.W);
+      // מורידים ציון רק כשיש קיר פנוי של 6 מ׳ ומעלה (שם קיר הכוח נכנס). בחדר קטן יותר רק הערה
+      var feasible = E.WALLS.some(function (w) { var c = E.wallCaps(room, w); return Math.min(c.benchSpan, c.panelSpan) >= 5.9; });
+      if (feasible) total = Math.min(total, 70);
+      tips.unshift(longest < 6 ? 'אין קיר כוח: הקיר הארוך (' + longest + ' מ׳) קצר מ-6 מ׳, שצריך ל-2 שולחנות נגרים עם מלחציים' : 'אין קיר כוח: חסרים 2 שולחנות נגרים עם לוחות בירץ׳ על קיר אחד');
+    }
+    return { total: total, metrics: metrics, tips: tips, errors: errs, grid: g, power: hasPower };
   }
 
   /* ---------- אופטימיזציה: הזזת קבוצות שלמות (שולחן+כיסאות, פינה רכה) ---------- */

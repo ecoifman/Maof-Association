@@ -1,7 +1,9 @@
 /* מודול "חדרי מייקרים" במערכת הניהול של מעוף.
  * זרימה: תמונות → מידות (AI + אישור) → סידור לפי חוקים → תלת-ממד בזווית התמונה → הדמיה אוטומטית → דוח להדפסה. */
-import { drawPlan, planSvg } from './plan.js';
-import { createScene, thumbnail } from './scene.js';
+// אותה גרסה כמו app.js (מ-index.html), כדי שגם המודולים האלה ייטענו מחדש אחרי עדכון
+const VQ = new URL(import.meta.url).search;
+const { drawPlan, planSvg } = await import('./plan.js' + VQ);
+const { createScene, thumbnail } = await import('./scene.js' + VQ);
 
 const E = window.MakerEngine, C = E.CATALOG;
 const LS = window.MakerLayout; // ציון אדריכלי ואופטימיזציה (layout-score.js)
@@ -77,7 +79,7 @@ function newProject(sample) {
   relayout(p); return p;
 }
 // גרסת חוקי הסידור: סידור שמור מגרסה קודמת מקבל הודעה עם כפתור, כדי שלא ייראה כאילו החוקים החדשים לא עובדים
-const LAYOUT_VER = '2026-12-23d'; // c = קנבס ריק, d = קיר כוח
+const LAYOUT_VER = '2026-12-23e'; // c = קנבס ריק, d-e = קיר כוח
 function relayout(p) {
   const res = LS ? LS.bestLayout(p.room, p.prefs) : E.autoLayout(p.room, p.prefs);
   p.layoutVer = LAYOUT_VER;
@@ -269,7 +271,7 @@ function viewPlan() {
           <div class="f"><label>כיסאות בשולחן נגרים</label><select id="pBC">${[0, 2, 3, 4].map(n => `<option${pr.benchChairs === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>שולחן עגול</label><select id="pRC"><option value="3.1"${pr.roundCode === '3.1' ? ' selected' : ''}>Ø1100</option><option value="3.2"${pr.roundCode === '3.2' ? ' selected' : ''}>Ø1200</option></select></div>
           <div class="f"><label>כיסא</label><select id="pCC"><option value="4.1"${pr.chairCode === '4.1' ? ' selected' : ''}>מושב 300</option><option value="4.2"${pr.chairCode === '4.2' ? ' selected' : ''}>מושב 340</option><option value="Y8"${pr.chairCode === 'Y8' ? ' selected' : ''}>כיסא תלמיד (יאשה)</option></select></div>
-          <div class="f"><label>תוספות</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pSC"${pr.softCorner ? ' checked' : ''}> פינה רכה</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pCart"${pr.cart || P.items.some(i => i.code === 'A1') ? ' checked' : ''}> עגלת כלים</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pPF"${pr.panelFull ? ' checked' : ''}> לוח תלייה מקיר לקיר</label></div>
+          <div class="f"><label>תוספות</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pSC"${pr.softCorner ? ' checked' : ''}> פינה רכה</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pCart"${pr.cart || P.items.some(i => i.code === 'A1') ? ' checked' : ''}> עגלת כלים</label></div>
         </div>
         <div class="row"><button class="btn" id="re">↻ סידור מחדש עם כל הפריטים</button><button class="btn ghost sm" id="auto">סידור בסיסי לפי התקן</button><button class="btn ghost sm" id="see3d">👁 הסידור בתלת-ממד</button></div>
         <p class="hint">"סידור מחדש" שומר את כל מה שהוספת (ארונות, מדפסת, שולחנות, כוורות) וממקם הכל מחדש לפי החוקים. "סידור בסיסי" מוחק תוספות.</p>
@@ -302,8 +304,8 @@ function viewPlan() {
       </div>
     </div>
     <div class="plan-wrap"><div id="plan"></div></div></div>`;
-  const prefs = () => ({ seating: $('pSeat').value, benchRows: $('pBR') ? +$('pBR').value : (P.prefs && P.prefs.benchRows) || 2, benchesPerRow: $('pBP') ? +$('pBP').value : (P.prefs && P.prefs.benchesPerRow) || 1, chairsPerSide: $('pCS') ? +$('pCS').value : (P.prefs && P.prefs.chairsPerSide) || 4, roundTables: $('pT').value ? +$('pT').value : null, chairsPerRound: +$('pCR').value, benchChairs: +$('pBC').value, roundCode: $('pRC').value, chairCode: $('pCC').value, softCorner: $('pSC').checked, cart: $('pCart').checked, panelFull: $('pPF').checked, extras: collectExtras().extras, sizes: collectExtras().sizes });
-  ['pSeat', 'pBR', 'pBP', 'pCS', 'pT', 'pCR', 'pBC', 'pRC', 'pCC', 'pSC', 'pCart', 'pPF'].filter(id => $(id)).forEach(id => $(id).onchange = () => { P.prefs = prefs(); relayout(P); save(); viewPlan(); });
+  const prefs = () => ({ seating: $('pSeat').value, benchRows: $('pBR') ? +$('pBR').value : (P.prefs && P.prefs.benchRows) || 2, benchesPerRow: $('pBP') ? +$('pBP').value : (P.prefs && P.prefs.benchesPerRow) || 1, chairsPerSide: $('pCS') ? +$('pCS').value : (P.prefs && P.prefs.chairsPerSide) || 4, roundTables: $('pT').value ? +$('pT').value : null, chairsPerRound: +$('pCR').value, benchChairs: +$('pBC').value, roundCode: $('pRC').value, chairCode: $('pCC').value, softCorner: $('pSC').checked, cart: $('pCart').checked, panelFull: true, extras: collectExtras().extras, sizes: collectExtras().sizes });
+  ['pSeat', 'pBR', 'pBP', 'pCS', 'pT', 'pCR', 'pBC', 'pRC', 'pCC', 'pSC', 'pCart'].filter(id => $(id)).forEach(id => $(id).onchange = () => { P.prefs = prefs(); relayout(P); save(); viewPlan(); });
   $('see3d').onclick = () => open3d(P.name + ' · הסידור הנוכחי', P.room, P.items, P.centralWall, P.look, offerList(P.items));
   $('auto').onclick = () => { P.prefs = Object.assign(prefs(), { extras: [] }); relayout(P); save(); viewPlan(); };
   // ההגדרות שבטופס (מספר שולחנות, עגלה, לוח מקיר לקיר) קובעות; מהחדר לוקחים רק את הפריטים שנוספו
@@ -443,7 +445,7 @@ function collectExtras() {
   T('shelf').slice(1).forEach(i => extras.push(i.code));
   if (!$('pCart') || $('pCart').checked) T('cart').forEach(i => extras.push(i.code)); // עגלה רק כשהתיבה מסומנת
   P.items.filter(i => C[i.code] && C[i.code].supplier && C[i.code].type !== 'chair').forEach(i => extras.push(i.code)); // ספקים (העץ של יאשה)
-  const sizes = {}; T('cnc').forEach(i => { extras.push(i.code); sizes[i.code] = i.size || 'M'; }); // שילוט וקישוטי CNC
+  const sizes = {}; T('cnc').filter(i => !/^ttl/.test(i.id || '')).forEach(i => { extras.push(i.code); sizes[i.code] = i.size || 'M'; }); // שילוט וקישוטי CNC
   const rounds = T('round');
   // אין שולחנות עגולים בחדר = "לפי השטח" (לא אפס קבוע), כדי שסידור חוזר ינסה שוב להכניס אותם
   const out = { extras, sizes, roundTables: rounds.length || null };
