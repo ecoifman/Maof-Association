@@ -51,17 +51,17 @@ var MK_ESTIMATE_PROMPT = [
   'y runs from the south wall (0) to the NORTH wall (W). Choose NORTH = the wall facing the viewer in the first photo.',
   'Openings: wall is one of S,E,N,W. offset = distance (m) from the start of that wall axis to the start of the opening:',
   'for S/N walls measured from the west end (x), for W/E walls measured from the south end (y).',
-  'type is door | window | obstacle (closets, whiteboards, AC units, radiators, columns). sill = height of bottom edge above floor.',
-  'depth = how far an obstacle protrudes into the room (0 for flat things like whiteboards).',
+  'type is door | window only. sill = height of bottom edge above floor. depth = 0.',
+  'EMPTY CANVAS: the room is redesigned from scratch. Furniture, cabinets, shelving, whiteboards, AC units and anything on the walls are removed. Use them only as size references. Never list them as openings, and never write in the notes that they block a wall or need to be moved.',
   'WINDOWS matter most for the render: list every window separately at its true size. Measure from frame edge to frame edge; school windows often run almost the whole wall, so do not shrink them. Count the panes (usually 0.9-1.2 m each) to check the width. Give sill (bottom of the glass above the floor) and height (glass to top of frame).',
-  'Suggest centralWall: the best wall for a 2.4 m pegboard + workbench (no windows, long free span, ideally facing the entrance, not the whiteboard wall).',
+  'Do not choose or mention a central wall: the planning tool chooses it from the empty room.',
   'Also estimate the camera for each photo: x,y (m), h = camera height (m), yaw in degrees (0 = looking north, 90 = east, -90 = west, 180 = south), pitch (degrees, negative = down), fov = vertical field of view in degrees.',
   '',
   'Reply with JSON only, no prose, exactly in this shape:',
-  '{"room":{"L":0,"W":0,"H":0,"tile":0,"centralWall":"N","openings":[{"wall":"W","type":"door","label":"דלת כניסה","offset":0,"width":0,"sill":0,"height":0,"depth":0}]},',
+  '{"room":{"L":0,"W":0,"H":0,"tile":0,"openings":[{"wall":"W","type":"door","label":"דלת כניסה","offset":0,"width":0,"sill":0,"height":0,"depth":0}]},',
   ' "cameras":[{"photo":0,"x":0,"y":0,"h":1.5,"yaw":0,"pitch":-5,"fov":60}],',
   ' "confidence":0.0, "notes":"בעברית: אילו ייחוסים שימשו, מה לא בטוח, ומה כדאי למדוד בסרט מדידה"}',
-  'Labels and notes in Hebrew. confidence between 0 and 1.'
+  'Labels and notes in Hebrew. confidence between 0 and 1: how sure you are of the room length, width, ceiling height and the openings, and nothing else.'
 ].join('\n');
 
 function mkEstimate_(body) {
