@@ -54,11 +54,28 @@ function migrate(p) {
   // קיר כוח (23.12): סידור ישיבה אוטומטי, כך שקיר ארוך ופנוי מקבל 2 שולחנות נגרים, לוחות ואחסון
   function power(q) { q.prefs = q.prefs || {}; if (!q.prefs.seating || q.prefs.seating === 'round') q.prefs.seating = 'auto'; q.prefs.panelFull = true; q.v = 5; return q; }
   // מראה חם (אייל 24.12): טרקוטה וירוק רך במקום הצבעים הקודמים
-  function warm(q) { q.look = Object.assign({}, E.LOOK_DEFAULT); q.v = 6; return q; }
+  function warm(q) { q.look = Object.assign({}, E.LOOK_DEFAULT); q.v = 6; return young(q); }
+  // חבילת 24.12 (אייל: "מדוע הוא מופיע לי כמו בעבר?"): חדר שסודר לפני כן מסודר מחדש לפי ברירת המחדל החדשה
+  // (18 מקומות, גובה גן–ב', גלריה, לגו עם שטיח ופופים). מה שהוספת בעצמך נשאר, והסידור הקודם נשמר לשחזור בלחיצה
+  function young(q) {
+    q.v = 7;
+    if (q.prefs && q.prefs.seating === 'young') { q.layoutVer = LAYOUT_VER; return q; } // חדר שכבר נוצר לפי ברירת המחדל החדשה לא זז
+    if (!q.room || !q.items || !q.items.length || q.layoutVer === LAYOUT_VER) return q;
+    q.prevLayout = { items: q.items, centralWall: q.centralWall, prefs: q.prefs, layoutNotes: q.layoutNotes, layoutVer: q.layoutVer };
+    const ex = collectExtras(q, !!(q.prefs && q.prefs.cart));
+    // פינת הלגו של ברירת המחדל היא תמיד LG1 כמו בתמונה של אייל, ולכן שולחן לגו ישן לא נכפה בנוסף לה
+    ex.extras = ex.extras.filter(c => !(C[c] && C[c].type === 'legotable'));
+    q.prefs = Object.assign({}, q.prefs, { seating: 'young', age: (q.prefs && q.prefs.age) || 'young', extras: ex.extras, sizes: ex.sizes, roundTables: null, powerRows: undefined });
+    relayout(q);
+    q.layoutNotes = ['הסידור עודכן אוטומטית לחוקים של 24.12: 18 מקומות, ריהוט בגובה גן–ב׳, גלריה, פינת לגו עם שטיח ופופים ומראה טרקוטה וירוק רך'].concat(q.layoutNotes || []);
+    return q;
+  }
+  if (p.v === 6) return young(p);
   if (p.v === 5) return warm(p);
   if (p.v === 4) return warm(power(p)); // קנבס ריק (23.12): הקיר המרכזי נבחר מחדש מהחלל הריק
   if (p.v >= 3 && p.v < 4) return canvas(p); // קנבס ריק: רק קירות, חלונות ודלתות (23.12)
   if (p.v === 2 && p.room && p.items) { E.ensureTitleSign(p.room, p.items); return canvas(p); } // שלט קבוע מעל הלוח (13.12)
+  if (p.v >= 7) return p;
   if (p.v >= 2) return p;
   p.prefs = p.prefs || {};
   if ((p.prefs.chairsPerRound || 0) < 6) p.prefs.chairsPerRound = 6;
@@ -78,11 +95,11 @@ function newProject(sample) {
   const room = sample ? E.sampleRoom() : { name: 'חדר חדש', L: 6, W: 7, H: 2.8, tile: 0.6, openings: [{ id: 'o1', wall: 'S', type: 'door', offset: 0.4, width: 0.9, sill: 0, height: 2.1, label: 'דלת' }] };
   if (sample) room.tile = 0.6;
   E.emptyCanvas(room);
-  const p = { id: 'p' + Date.now().toString(36), v: 6, name: room.name, room, photos: [], items: [], centralWall: null, prefs: { seating: 'young' }, renders: [], estimate: null, style: '', sel: null };
+  const p = { id: 'p' + Date.now().toString(36), v: 7, name: room.name, room, photos: [], items: [], centralWall: null, look: Object.assign({}, E.LOOK_DEFAULT), prefs: { seating: 'young', age: 'young' }, renders: [], estimate: null, style: '', sel: null };
   relayout(p); return p;
 }
 // גרסת חוקי הסידור: סידור שמור מגרסה קודמת מקבל הודעה עם כפתור, כדי שלא ייראה כאילו החוקים החדשים לא עובדים
-const LAYOUT_VER = '2026-12-23e'; // c = קנבס ריק, d-e = קיר כוח
+const LAYOUT_VER = '2026-12-24a'; // c = קנבס ריק, d-e = קיר כוח, 24a = 18 מקומות גן–ב׳ (גלריה, לגו, גבהים)
 function relayout(p) {
   const res = layoutFor(p.room, p.prefs);
   p.layoutVer = LAYOUT_VER;
@@ -388,6 +405,7 @@ function viewPlan() {
         </div>
         <div class="row"><button class="btn" id="re">↻ סידור מחדש עם כל הפריטים</button><button class="btn ghost sm" id="auto">סידור בסיסי לפי התקן</button><button class="btn ghost sm" id="see3d">👁 הסידור בתלת-ממד</button></div>
         <p class="hint">"סידור מחדש" שומר את כל מה שהוספת (ארונות, מדפסת, שולחנות, כוורות) וממקם הכל מחדש לפי החוקים. "סידור בסיסי" מוחק תוספות.</p>
+        ${P.prevLayout ? '<div class="fitbox"><b>הסידור עודכן אוטומטית לחוקים של 24.12</b> (18 מקומות, גובה גן–ב׳, גלריה, פינת לגו, מראה טרקוטה וירוק רך). מה שהוספת בעצמך נשאר. <button class="btn ghost sm" id="prevLay">החזרת הסידור הקודם</button> <button class="btn ghost sm" id="keepLay">להשאיר</button></div>' : ''}
         ${P.items.length && P.layoutVer !== LAYOUT_VER ? '<div class="fitbox"><b>הסידור הזה נשמר לפני שחוקי הסידור עודכנו.</b> לחצו "סידור מחדש עם כל הפריטים" כדי לסדר אותו לפי החוקים החדשים (הפריטים שהוספת נשמרים).</div>' : ''}
         ${(P.layoutNotes || []).length ? '<ul class="hint" style="padding-inline-start:18px">' + P.layoutNotes.map(n => '<li>' + esc(n) + '</li>').join('') + '</ul>' : ''}
       </div>
@@ -428,6 +446,8 @@ function viewPlan() {
   $('see3d').onclick = () => open3d(P.name + ' · הסידור הנוכחי', P.room, P.items, P.centralWall, P.look, offerList(P.items));
   $('auto').onclick = () => { P.prefs = Object.assign(prefs(), { extras: [], removed: {}, powerRows: undefined }); relayout(P); save(); viewPlan(); };
   // ההגדרות שבטופס (מספר שולחנות, עגלה, לוח מקיר לקיר) קובעות; מהחדר לוקחים רק את הפריטים שנוספו
+  if ($('prevLay')) $('prevLay').onclick = () => { const q = P.prevLayout; Object.assign(P, { items: q.items, centralWall: q.centralWall, prefs: q.prefs, layoutNotes: q.layoutNotes, layoutVer: q.layoutVer }); delete P.prevLayout; save(); viewPlan(); toast('הסידור הקודם הוחזר'); };
+  if ($('keepLay')) $('keepLay').onclick = () => { delete P.prevLayout; save(); viewPlan(); };
   $('re').onclick = () => { P.prefs = prefs(); relayout(P); save(); viewPlan(); toast('הסידור עודכן עם כל הפריטים'); };
   if ($('archOpt')) $('archOpt').onclick = () => {
     const opts = { seatsWanted: LS.seatsWanted(P.room, P.prefs), look: P.look || {}, centralWall: P.centralWall, iters: 300, seed: Date.now() % 100000 };
@@ -587,20 +607,21 @@ function designOutHtml(d) {
 }
 
 /* כל הפריטים שהמשתמש הוסיף מעבר לבסיס, כדי שסידור מחדש ישמור אותם */
-function collectExtras() {
-  const T = t => P.items.filter(i => C[i.code] && C[i.code].type === t);
+function collectExtras(proj, cartOn) {
+  const Q = proj || P; // בלי פרויקט: הפרויקט הפתוח
+  const T = t => Q.items.filter(i => C[i.code] && C[i.code].type === t);
   const extras = [];
   ['cabinet', 'bins', 'printer', 'square'].forEach(t => T(t).forEach(i => extras.push(i.code)));
   T('shelf').slice(1).forEach(i => extras.push(i.code));
-  if (!$('pCart') || $('pCart').checked) T('cart').forEach(i => extras.push(i.code)); // עגלה רק כשהתיבה מסומנת
-  P.items.filter(i => C[i.code] && C[i.code].supplier && C[i.code].type !== 'chair').forEach(i => extras.push(i.code)); // ספקים (העץ של יאשה)
-  P.items.filter(i => C[i.code] && C[i.code].extra && !C[i.code].supplier && !['cabinet', 'bins', 'printer', 'square', 'shelf', 'cart', 'cnc', 'panel'].includes(C[i.code].type)).forEach(i => extras.push(i.code)); // נגרות וקישוט נוספים (לגו, גלריה, השראה, מדף תצוגה)
+  if (cartOn != null ? cartOn : (!$('pCart') || $('pCart').checked)) T('cart').forEach(i => extras.push(i.code)); // עגלה רק כשהתיבה מסומנת
+  Q.items.filter(i => C[i.code] && C[i.code].supplier && C[i.code].type !== 'chair').forEach(i => extras.push(i.code)); // ספקים (העץ של יאשה)
+  Q.items.filter(i => C[i.code] && C[i.code].extra && !C[i.code].supplier && !['cabinet', 'bins', 'printer', 'square', 'shelf', 'cart', 'cnc', 'panel'].includes(C[i.code].type)).forEach(i => extras.push(i.code)); // נגרות וקישוט נוספים (לגו, גלריה, השראה, מדף תצוגה)
   const sizes = {}; T('cnc').filter(i => !/^ttl/.test(i.id || '')).forEach(i => { extras.push(i.code); sizes[i.code] = i.size || 'M'; }); // שילוט וקישוטי CNC
   const rounds = T('round');
   // אין שולחנות עגולים בחדר = "לפי השטח" (לא אפס קבוע), כדי שסידור חוזר ינסה שוב להכניס אותם
   const out = { extras, sizes, roundTables: rounds.length || null };
   if (rounds[0]) out.roundCode = rounds[0].code;
-  if (P.items.some(i => C[i.code].type === 'panel' && i.id !== 'panel')) out.panelFull = true;
+  if (Q.items.some(i => C[i.code].type === 'panel' && i.id !== 'panel')) out.panelFull = true;
   return out;
 }
 function paint() {
