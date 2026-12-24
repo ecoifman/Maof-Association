@@ -267,6 +267,18 @@ function buildItem(it, room) {
     lg.position.set(0, h - 0.078, d / 2 + 0.001); g.add(lg);
     // מלחציים בשני הקצוות
     [-1, 1].forEach(s => g.add(box(0.1, 0.08, 0.14, 0x475569, s * (w / 2 - 0.08), h, d / 2 - 0.08)));
+  } else if (c.type === 'heavy') { // שולחן נגרים כבד (אייל 24.12): משטח עבה מעץ מלא, רגליים 12×12, קושרות ומלחצי עץ בקצוות
+    const T = 0.08, L = 0.12, lx = w / 2 - 0.2, lz = d / 2 - 0.13, under = h - T;
+    g.add(box(w, T, d, BIRCH, 0, under, 0));
+    [-1, 1].forEach(s => [-1, 1].forEach(q => g.add(box(L, under, L, PINE, s * lx, 0, q * lz))));
+    [-1, 1].forEach(s => { g.add(box(L * 0.7, 0.1, 2 * lz - L, PINE, s * lx, 0.1, 0)); g.add(box(L * 0.7, 0.08, 2 * lz - L, PINE, s * lx, under - 0.08, 0)); g.add(box(2 * lx - L, 0.1, 0.06, PINE, 0, 0.1, s * lz)); });
+    g.add(box(2 * lx - L, 0.02, 2 * lz - 0.06, BIRCH, 0, 0.2, 0)); // מדף תחתון
+    for (let i = -4; i <= 4; i++) [-1, 1].forEach(q => g.add(cyl(0.01, 0.002, 0x4a3620, i * 0.2, h, q * d * 0.36, 12)));
+    [-1, 1].forEach(s => { // מלחציים: לסת עץ, בורג פלדה וידית
+      g.add(box(0.06, 0.13, 0.5, PINE, s * (w / 2 + 0.03), h - 0.13, 0));
+      const scr = cyl(0.014, 0.1, 0x6b7280, 0, 0, 0, 16); scr.rotation.z = Math.PI / 2; scr.position.set(s * (w / 2 + 0.1), h - 0.07, 0); g.add(scr);
+      g.add(box(0.022, 0.2, 0.022, BIRCH, s * (w / 2 + 0.14), h - 0.17, 0));
+    });
   } else if (c.type === 'round' || c.type === 'square') {
     if (c.type === 'round') g.add(cyl(w / 2, 0.018, BIRCH, 0, h - 0.018, 0, 64));
     else g.add(box(w, 0.018, d, BIRCH, 0, h - 0.018, 0));

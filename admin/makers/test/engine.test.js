@@ -258,7 +258,7 @@ console.log('OK12');
     const room = mk(L, W), r = E.autoLayout(room, { seating: 'zones' }), n = L + 'x' + W, code = c => r.items.filter(i => i.code === c).length;
     assert.strictEqual(E.validate(room, r.items).filter(i => i.level === 'error').length, 0, n + ' no errors');
     assert.ok(r.items.some(i => i.id === 'bench2' || i.id === 'drawers'), n + ' full power wall'); assert.ok(code('T01'), n + ' title');
-    assert.strictEqual(r.seating.placed, 2, n + ' keeps both tables'); assert.strictEqual(E.chairCount(r.items), 18, n + ' 18 places');
+    assert.strictEqual(r.seating.placed, 2, n + ' keeps both tables'); assert.strictEqual(E.chairCount(r.items), L * W >= E.RULES.hugeRoom ? 24 : 18, n + ' 18 places, and 6 more at the heavy table of a very large room');
     const opp = { N: 'S', S: 'N', E: 'W', W: 'E' }[r.centralWall], q = r.items.filter(i => /^QW/.test(i.code));
     assert.ok(q.length >= 3, n + ' quotes'); assert.ok(new Set(q.map(i => E.CATALOG[i.code].font)).size >= 3); assert.ok(q.some(i => i.wall === opp));
     const sh = r.items.find(i => i.id === 'shelf'); assert.ok(sh && sh.wall !== opp, n + ' library by the power wall');
@@ -297,4 +297,21 @@ console.log('OK12');
   const out = JSON.stringify(E.clientQuote(qc)); assert.ok(/וילון/.test(out) && !/איורי קיר|גלריית/.test(out) && !/cost|mode|"id"|planQty/.test(out));
   assert.ok(!T({ toolsEdits: Object.fromEntries(E.TOOLS_KIT.items.map(i => [i.id, { qty: 0 }])) }).rows.some(r => r.code === 'TLS'), 'empty kit is no row');
   console.log('OK23 quote editing');
+}
+
+{
+  // שולחן נגרים כבד 200×100 (אייל 24.12): נוסף לבד רק בחלל גדול מאוד, בלי לבוא במקום שולחן אחר; בכל חדר לפי בקשה
+  const door = { id: 'd', wall: 'S', type: 'door', offset: 0.4, width: 0.9, sill: 0, height: 2.1 }, mk = (L, W) => ({ L, W, H: 2.9, openings: [door] });
+  const lay = (L, W, p) => { const room = mk(L, W), r = E.autoLayout(room, Object.assign({ seating: 'zones' }, p)); assert.deepStrictEqual(E.validate(room, r.items).filter(i => i.level === 'error'), [], L + 'x' + W); assert.strictEqual(new Set(r.items.map(i => i.id)).size, r.items.length, 'unique ids'); return r; };
+  const n = (r, c) => r.items.filter(i => i.code === c).length;
+  assert.strictEqual(n(lay(7, 8), 'W1'), 0, 'not in a regular room');
+  const one = lay(8, 8), two = lay(10, 8.5);
+  assert.strictEqual(n(one, 'W1'), 1); assert.strictEqual(n(two, 'W1'), 2); assert.strictEqual(n(two, '3.1'), 2, 'round tables stay');
+  assert.ok(!E.tightSpots(two.items).length, 'wide passages around the heavy tables');
+  assert.strictEqual(E.CATALOG.W1.w, 2); assert.strictEqual(E.CATALOG.W1.d, 1);
+  const w = two.items.find(i => i.code === 'W1'); assert.strictEqual(two.items.filter(i => i.group === w.group && i !== w).length, 6, '6 seats');
+  const older = lay(7, 7, { middle: 'heavy', age: 'older', extras: ['W1'] }); assert.strictEqual(n(older, 'W1'), 3); assert.ok(older.items.filter(i => i.code === 'W1').every(i => i.h === 0.7), 'bench height by age');
+  assert.strictEqual(older.items.filter(i => i.code === 'W1' && !i.auto).length, 1, 'only the asked one counts as a request');
+  const row = E.pricing(two.items, {}).rows.find(r => r.code === 'W1'); assert.strictEqual(row.cost, 5310); assert.strictEqual(row.markup, 80); assert.strictEqual(E.clientName(row), 'שולחן נגרים כבד מעץ מלא, רגליים מסיביות, 2 מלחציים'); assert.strictEqual(E.clientSize ? E.clientSize(row) : '', E.clientSize ? '200×100×60 ס״מ' : '');
+  console.log('OK24 heavy carpentry table');
 }
