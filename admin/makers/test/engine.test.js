@@ -233,3 +233,20 @@ console.log('OK12');
   assert.ok(sh2.wall !== door.wall || tl + 0.8 <= door.offset + 0.011 || tl - 0.8 >= door.offset + door.width - 0.011, 'library off the door');
   console.log('OK19 smart placement (sign, table, bench, library)', errs0);
 }
+{
+  // הצעת מחיר לפי חבילות (אייל 24.12): מחיר ידני לחבילה, חבילה נוספת, והעלות לא יוצאת ללקוח
+  const room = E.sampleRoom(), items = E.autoLayout(room, { seating: 'young', age: 'young' }).items.concat([{ id: 'y1', code: 'Y1', x: 1, y: 1, rot: 0 }, { id: 'p1', code: 'P1', x: 1, y: 1, rot: 0 }, { id: 'z', code: 'Z03', x: 1, y: 1, rot: 0 }]);
+  const pr = E.pricing(items, { toolsTier: 'basic', printerTier: 'pro', toolsCnc: true, delivery: 'ta' });
+  const q0 = E.quotePackages(pr, items, {});
+  assert.strictEqual(q0.total, pr.subtotal, 'packages sum to the priced rows'); assert.strictEqual(q0.cost, pr.cost); assert.strictEqual(q0.profit, pr.profit);
+  assert.strictEqual(q0.packages.filter(p => /התקנה/.test(p.name)).length, 1, 'one delivery + install package');
+  const inst = q0.packages.find(p => p.key === 'install');
+  const q1 = E.quotePackages(pr, items, { prices: { install: 9000 }, base: { install: inst.calc - 100 }, extras: [{ id: 'x1', name: 'הדרכת צוות', desc: 'שני מפגשים\nחוברת פעילויות', cost: 1000, price: 2500 }] });
+  assert.strictEqual(q1.total, q0.total - inst.calc + 9000 + 2500); assert.strictEqual(q1.profit, q1.total - q0.cost - 1000);
+  assert.strictEqual(q1.packages.find(p => p.key === 'install').moved, inst.calc - 100, 'warns that the calculated price moved');
+  assert.strictEqual(E.quotePackages(pr, items, { prices: { install: 0 } }).packages.find(p => p.key === 'install').price, 0, 'zero is a price');
+  const out = JSON.stringify(E.clientQuote(q1));
+  assert.ok(!/cost|profit|calc|markup|moved/.test(out), 'no internal fields'); assert.ok(!/יאשה|עלות|הערכה|מחיר לפי|₪|מקסטוק|הום סנטר/.test(out), 'no supplier or cost text');
+  Object.keys(E.CATALOG).forEach(code => assert.ok(!/יאשה|עלות|מחיר|הערכה/.test(E.clientName({ code, name: '' })), code + ' client name is clean'));
+  console.log('OK20 client quote packages');
+}

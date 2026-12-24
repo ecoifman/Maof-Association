@@ -1058,6 +1058,74 @@
     return { rows: rows, markup: markup, vat: vat, vatExempt: exempt, subtotal: sub, vatAmount: exempt ? 0 : Math.round(sub * vat), total: exempt ? sub : Math.round(sub * (1 + vat)), cost: Math.round(costSum), profit: Math.round(sub - costSum), missing: rows.filter(function (r) { return r.cost == null; }).length };
   }
 
+  /* ---------- הצעת מחיר ללקוח: חבילות (אייל 24.12) ----------
+     הלקוח רואה חבילה, מחיר אחד לחבילה, ופירוט פריטים וכמויות. העלות והרווח נשארים בשדות cost/profit לשימוש פנימי בלבד,
+     והטקסטים שיוצאים ללקוח עוברים דרך clientName, שמוריד שמות ספקים, מקורות מחיר והערות עלות */
+  var CLIENT_NAMES = { '5.1': 'כוורת אחסון לספריית חומרים', '5.2': 'כוורת אחסון לספריית חומרים', '5.3': 'כוורת אחסון לספריית חומרים', K3: 'כוורת אחסון עם קופסאות שקופות נשלפות', X6: 'לוח תלייה לכלים בהתאמה', G1: 'גלריית מדפים ליצירות הילדים', L02: 'סמל מעוף', '4.1': 'כיסא בירץ׳', '4.2': 'כיסא בירץ׳',
+    '6.1': 'לוח תלייה לכלים', '6.2': 'לוח תלייה לכלים', '6.3': 'לוח תלייה לכלים', '6.4': 'לוח תלייה לכלים' };
+  function cleanName(s) { return String(s || '').replace(/\s*\([^()]*\)/g, '').replace(/ · גודל [SML]/g, '').replace(/\s*Ø?\d{4}(×\d{4})?/g, '').replace(/\s{2,}/g, ' ').trim(); }
+  function clientName(r) {
+    var c = CATALOG[r.code], base = cleanName(CLIENT_NAMES[r.code] || (c && c.name) || r.name);
+    return base + (r.material ? ' · ' + MATERIALS[r.material] : '') + (c && c.type === 'round' ? ' · כולל ' + ROUND_CHAIRS + ' כיסאות' : '');
+  }
+  function clientSize(r) { // בס״מ; מידה משוערת לא נכתבת ללקוח
+    var c = CATALOG[r.code]; if (!c || !r.w || c.dimGuess || c.type === 'chair') return '';
+    var f = function (v) { return Math.round(v * 100); };
+    return c.type === 'rug' ? f(r.w) + '×' + f(r.d) + ' ס״מ' : c.type === 'round' ? 'קוטר ' + f(r.w) + ', גובה ' + f(r.h) + ' ס״מ' : c.wallMount || c.type === 'panel' ? f(r.w) + '×' + f(r.h) + ' ס״מ' : f(r.w) + '×' + f(r.d) + '×' + f(r.h) + ' ס״מ';
+  }
+  var PACKAGES = { carpentry: 'חבילת נגרות וריהוט', paint: 'צביעה והכנה', signs: 'שילוט וקישוטי קיר', soft: 'פינה רכה', tools: 'חבילת כלים', tech: 'טכנולוגיה', install: 'הובלה והתקנה' };
+  function packageOf(r) {
+    var c = CATALOG[r.code];
+    if (r.code === 'PNT') return 'paint';
+    if (r.code === 'SFT') return 'soft';
+    if (r.code === 'TLS' || (c && c.type === 'cart')) return 'tools';
+    if (r.code === 'PRN' || r.code === 'CNC') return 'tech';
+    if (r.code === 'INS' || r.code === 'DLV') return 'install';
+    if (c && (c.type === 'cnc' || c.type === 'sign')) return 'signs';
+    return 'carpentry';
+  }
+  /* pr = תוצאת pricing; q = { prices: {חבילה: מחיר שנקבע ידנית}, base: {חבילה: המחיר המחושב כשנקבע}, extras: [{id,name,desc,cost,price}] } */
+  function quotePackages(pr, items, q) {
+    q = q || {}; var by = {}, prices = q.prices || {}, base = q.base || {};
+    var has = function (code) { return pr.rows.some(function (r) { return r.code === code; }); };
+    pr.rows.forEach(function (r) {
+      var k = packageOf(r), p = by[k] = by[k] || { key: k, name: PACKAGES[k], lines: [], calc: 0, cost: 0, missing: [] };
+      p.calc += r.total || 0; p.cost += r.costTotal || 0;
+      if (r.total == null) p.missing.push(clientName(r));
+      if (r.code === 'PNT') {
+        p.lines.push({ name: 'הכנת הקירות וצביעה', qty: 1, unit: 'חדר' }, { name: 'איורי קיר', qty: 1, unit: 'חדר' });
+        bom(items).filter(function (b) { return CATALOG[b.code].inPaint; }).forEach(function (b) { p.lines.push({ name: clientName(b), size: clientSize(b), qty: b.qty }); });
+      } else if (r.code === 'SFT') {
+        bom(items).filter(function (b) { return b.comfort; }).forEach(function (b) { p.lines.push({ name: clientName(b), size: clientSize(b), qty: b.qty }); });
+      } else if (r.breakdown) {
+        if (r.code === 'TLS') p.name = 'חבילת כלים ' + TOOL_TIERS[r.tier === 'full' ? 'ext' : r.tier];
+        r.breakdown.forEach(function (b, i) { p.lines.push({ name: (r.code === 'PRN' && !i ? 'מדפסת תלת-ממד ' : '') + cleanName(b.name), qty: b.qty }); });
+      } else if (r.code === 'INS') p.lines.push({ name: 'הרכבה והתקנה בחדר', qty: 1 });
+      else if (r.code === 'DLV') p.lines.push({ name: has('INS') ? r.name.replace('הובלה והתקנה', 'הובלה') : r.name, qty: 1 });
+      else p.lines.push({ name: clientName(r) + (CATALOG[r.code] && CATALOG[r.code].type === 'printer' && !has('PRN') ? ' (המדפסת עצמה לא כלולה)' : ''), size: clientSize(r), qty: r.qty });
+    });
+    if (by.install && !has('DLV')) by.install.name = 'התקנה';
+    var list = Object.keys(PACKAGES).filter(function (k) { return by[k]; }).map(function (k) {
+      var p = by[k], man = prices[k] != null && prices[k] !== '';
+      p.calc = Math.round(p.calc); p.manual = man; p.price = man ? Number(prices[k]) : p.calc;
+      p.moved = man && base[k] != null && base[k] !== p.calc ? base[k] : null; // המחיר המחושב השתנה מאז שנקבע מחיר ידני
+      return p;
+    });
+    (q.extras || []).forEach(function (x) {
+      list.push({ key: x.id, extra: true, name: x.name || '', lines: String(x.desc || '').split('\n').map(function (t) { return t.trim(); }).filter(Boolean).map(function (t) { return { name: t, qty: null }; }), calc: null, cost: Number(x.cost) || 0, price: Number(x.price) || 0, manual: true, moved: null, missing: [] });
+    });
+    list.forEach(function (p) { p.cost = Math.round(p.cost); p.profit = p.price - p.cost; });
+    var sum = function (f) { return list.reduce(function (a, p) { return a + p[f]; }, 0); };
+    // פריטים שבחדר אבל בלי שום חבילה (למשל פופים בלי שטיח): ההצעה לא מבטיחה אותם
+    var orphans = has('SFT') ? [] : bom(items).filter(function (b) { return b.comfort; });
+    if (!has('PNT')) orphans = orphans.concat(bom(items).filter(function (b) { return CATALOG[b.code].inPaint && !has(b.code); }));
+    return { packages: list, total: sum('price'), cost: sum('cost'), profit: sum('profit'), missing: list.reduce(function (a, p) { return a.concat(p.missing); }, []), orphans: orphans.map(clientName) };
+  }
+  // מה שיוצא במסמך ללקוח: רק שם, מחיר ופירוט. בלי עלות, רווח או מחיר מחושב
+  function clientQuote(qp) {
+    return { total: qp.total, packages: qp.packages.filter(function (p) { return p.name; }).map(function (p) { return { name: p.name, price: p.price, lines: p.lines.map(function (l) { return { name: l.name, size: l.size || '', qty: l.qty, unit: l.unit || '' }; }) }; }) };
+  }
+
   /* ---------- מה באמת נכנס: הערות כשל מהסידור, וחלופות שכן נכנסות (אייל 23.12) ---------- */
   var UNMET_RE = /^(נכנסו רק|לא נמצא|אין מקום|אין מספיק|אין בקיר|הקיר המרכזי קצר|נכנסו \d+ שורות)/;
   function unmetNotes(notes) { return (notes || []).filter(function (n) { return UNMET_RE.test(n); }); }
@@ -1537,7 +1605,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    autoLayout: autoLayout, AGE_GROUPS: AGE_GROUPS, applyAge: applyAge, YOUNG_SET: YOUNG_SET, PAINT: PAINT, validate: validate, bom: bom, pricing: pricing, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, LOOK_OLD_DEFAULT: LOOK_OLD_DEFAULT, accentWallOf: accentWallOf, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_TIERS: TOOL_TIERS, TOOL_ADDONS: TOOL_ADDONS, PRINTER_TIERS: PRINTER_TIERS, FILAMENT: FILAMENT, printerCost: printerCost, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
+    autoLayout: autoLayout, AGE_GROUPS: AGE_GROUPS, applyAge: applyAge, YOUNG_SET: YOUNG_SET, PAINT: PAINT, validate: validate, bom: bom, pricing: pricing, quotePackages: quotePackages, clientQuote: clientQuote, clientName: clientName, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, LOOK_OLD_DEFAULT: LOOK_OLD_DEFAULT, accentWallOf: accentWallOf, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_TIERS: TOOL_TIERS, TOOL_ADDONS: TOOL_ADDONS, PRINTER_TIERS: PRINTER_TIERS, FILAMENT: FILAMENT, printerCost: printerCost, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace, attachedGroup: attachedGroup, wallOfFloorItem: wallOfFloorItem, wallCaps: wallCaps, emptyCanvas: emptyCanvas, labelPoints: labelPoints, LABELS: LABELS
   };
