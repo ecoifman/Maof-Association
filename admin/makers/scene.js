@@ -68,6 +68,12 @@ function textTex(text, w, h, color, bg) {
   x.fillText(text, w / 2, h / 2);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+function portraitTex(i) { // דיוקן מופשט (צללית) בגווני ספיה, כדי שההדמיה תצייר תמונות אמיתיות של ממציאים
+  const c = document.createElement('canvas'); c.width = 120; c.height = 156; const x = c.getContext('2d');
+  const bg = ['#d9c3a0', '#c9b08a', '#d4bd98', '#cdb490'][i % 4]; x.fillStyle = bg; x.fillRect(0, 0, 120, 156);
+  x.fillStyle = '#5b4632'; x.beginPath(); x.arc(60, 62, 26, 0, Math.PI * 2); x.fill(); x.beginPath(); x.ellipse(60, 150, 48, 52, 0, Math.PI, 0); x.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 function pegTex(w, h, kind) {
   // לוח בירץ' מסודר בקבוצות (shadow board): כל סוג כלי במקום אחד, בתוך מסגרת חרוטה עם שם (אייל 13.12)
   const px = 400, c = document.createElement('canvas'); c.width = Math.round(px * w); c.height = Math.round(px * h);
@@ -157,7 +163,7 @@ function buildItem(it) {
     wheels(g, [[-f + 0.035, -f + 0.035], [f - 0.035, -f + 0.035], [-f + 0.035, f - 0.035], [f - 0.035, f - 0.035]]);
   } else if (c.type === 'chair') {
     // לפי ה-RFQ: 2 מסגרות צד מחיתוך CNC (רגל קדמית, רגל אחורית עד המשענת, קושרות), מושב 300×300, משענת 300×200 עם חור אחיזה
-    const s = c.seat || 0.3, dd = Math.min(d, 0.35), leg = 0.04, t = 0.018;
+    const s = it.seat || c.seat || 0.3, dd = Math.min(d, 0.35), leg = 0.04, t = 0.018;
     [-1, 1].forEach(i => {
       const x = i * (w / 2 - t / 2);
       g.add(box(t, s - t, leg, BIRCH, x, 0, dd / 2 - leg / 2));            // רגל קדמית
@@ -320,6 +326,35 @@ function buildItem(it) {
       else if (k === 2) { g.add(cyl(0.04, 0.08, col, x, y, 0, 14)); g.add(cyl(0.025, 0.05, cols[(i + 2) % cols.length], x, y + 0.08, 0, 12)); } // פסל חימר
       else g.add(box(0.12, 0.09, 0.012, col, x, y, -dd / 2 + 0.03)); // ציור/לוח עבודה
     }
+  } else if (c.type === 'gallery') { // גלריית מדפים ליצירות (אייל 24.12): גובה 180, עומק 30, מלאה בעבודות ילדים
+    const t = 0.018, nCol = Math.max(2, Math.round(w / 0.55)), lv = [0.02, 0.38, 0.74, 1.1, 1.46, h - t];
+    g.add(box(w, h, 0.012, BIRCH, 0, 0, -d / 2 + 0.006));
+    for (let i = 0; i <= nCol; i++) g.add(box(t, h, d, BIRCH, -w / 2 + t / 2 + (w - t) * i / nCol, 0, 0));
+    const cols = [0xc4714f, 0xd8a43c, 0x808a5f, 0x4a707a, 0xc08a78, 0xe6ad8c];
+    lv.forEach((y, li) => {
+      g.add(box(w, t, d, BIRCH, 0, y, 0));
+      if (y >= h - 0.1) return;
+      for (let i = 0; i < nCol; i++) {
+        const x = -w / 2 + (w / nCol) * (i + 0.5), k = (li * 3 + i) % 5, col = cols[(li + i) % cols.length], yy = y + t;
+        if (k === 0) { g.add(box(0.14, 0.16, 0.12, 0xc9a77c, x - 0.05, yy, 0)); g.add(box(0.06, 0.06, 0.122, col, x - 0.05, yy + 0.06, 0)); g.add(box(0.05, 0.09, 0.05, cols[(i + 3) % 6], x + 0.12, yy, 0.02)); }
+        else if (k === 1) { g.add(box(0.08, 0.08, 0.07, 0x9aa3ad, x, yy, 0)); g.add(box(0.06, 0.06, 0.06, 0x9aa3ad, x, yy + 0.08, 0)); g.add(cyl(0.008, 0.05, col, x, yy + 0.14, 0)); }
+        else if (k === 2) { g.add(cyl(0.05, 0.1, col, x - 0.06, yy, 0, 14)); g.add(cyl(0.03, 0.06, cols[(i + 2) % 6], x - 0.06, yy + 0.1, 0, 12)); g.add(box(0.1, 0.05, 0.08, cols[(li + 4) % 6], x + 0.1, yy, 0)); }
+        else if (k === 3) { g.add(box(0.2, 0.15, 0.012, 0xf3ead8, x, yy, -d / 2 + 0.04)); g.add(box(0.14, 0.09, 0.013, col, x, yy + 0.03, -d / 2 + 0.041)); }
+        else { g.add(box(0.12, 0.06, 0.12, col, x - 0.04, yy, 0)); g.add(box(0.08, 0.06, 0.08, cols[(i + 1) % 6], x - 0.04, yy + 0.06, 0)); g.add(box(0.04, 0.12, 0.04, cols[(i + 4) % 6], x + 0.12, yy, 0)); }
+      }
+    });
+  } else if (c.type === 'inventors') { // פינת השראה: ממציאים בתמונות ממוסגרות עם לוחית שם
+    const z0 = it.z != null ? it.z : c.z, ppl = c.people || [], n = ppl.length || 4, fw = Math.min(0.36, w / n - 0.08), fh = fw * 1.3;
+    for (let i = 0; i < n; i++) {
+      const x = -w / 2 + (w / n) * (i + 0.5);
+      g.add(box(fw + 0.04, fh + 0.04, 0.02, 0x6b4f2a, x, z0 + 0.18, -d / 2 + 0.01));
+      const pm = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), new THREE.MeshStandardMaterial({ map: portraitTex(i), roughness: 0.8 })); pm.position.set(x, z0 + 0.2 + fh / 2, -d / 2 + 0.021); g.add(pm);
+      const nm = new THREE.Mesh(new THREE.PlaneGeometry(fw + 0.04, 0.09), new THREE.MeshBasicMaterial({ map: textTex(ppl[i] || '', 400, 90, '#3a2a18', '#e9d3b0') })); nm.position.set(x, z0 + 0.06, -d / 2 + 0.012); g.add(nm);
+    }
+  } else if (c.type === 'quote') { // משפט השראה באותיות עץ
+    const z0 = it.z != null ? it.z : c.z;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h * 0.7), new THREE.MeshBasicMaterial({ map: textTex(c.text || '', 1400, 160, '#7a4a28'), transparent: true })); m.position.set(0, z0 + h * 0.6, -d / 2 + 0.006); g.add(m);
+    const b = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.5, h * 0.3), new THREE.MeshBasicMaterial({ map: textTex('– ' + (c.by || ''), 700, 90, '#7a4a28'), transparent: true })); b.position.set(w * 0.2, z0 + h * 0.1, -d / 2 + 0.006); g.add(b);
   } else if (c.type === 'openshelf') { // ארונית מדפים פתוחה: 4 עמודים דקים, 5 מדפים, בלי גב
     const pp = 0.035, t = 0.018;
     [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(q => g.add(box(pp, h, pp, BIRCH, q[0] * (w / 2 - pp / 2), 0, q[1] * (d / 2 - pp / 2))));
