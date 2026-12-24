@@ -994,7 +994,7 @@ function newQuote(lead, preset) {
     }
     $('nse').onclick = function (e) { if (e.target.tagName !== 'INPUT') { var c = this.querySelector('input'); c.checked = !c.checked; } this.classList.toggle('on', this.querySelector('input').checked); };
     drawItems();
-    if (preset) { if (preset.subject) $('nsb').value = preset.subject; if (preset.note) $('nn').value = preset.note; }
+    if (preset) { if (preset.subject) $('nsb').value = preset.subject; if (preset.note) $('nn').value = preset.note; if (preset.customer) $('nc').value = preset.customer; if (preset.org) $('no').value = preset.org; }
     $('ngo').onclick = function () {
       var payload = { leadId: selLead && selLead.phone === $('np').value.trim() ? selLead.id : '', customer: $('nc').value.trim(), phone: $('np').value.trim(), org: $('no').value.trim(), email: $('ne').value.trim(),
         items: items, subject: $('nsb').value.trim(), discount: Number($('nd').value) || 0, validDays: Number($('nv').value) || cat.validDays, note: $('nn').value.trim(), sendEmail: $('nse').querySelector('input').checked };

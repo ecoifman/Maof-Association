@@ -129,3 +129,35 @@ textarea.prompt{min-height:180px;font-size:12px;direction:ltr;text-align:left}
 .stale > :not(.stalenote){opacity:.55}
 .stale:hover > *{opacity:1}
 .stalenote{background:#fff4e0;border:1px solid #e8c27a;color:#7a4b00;border-radius:8px;padding:6px 8px;font-size:12.5px;margin-bottom:6px}
+
+/* מחיר לפי חבילות והצעת מחיר ללקוח */
+table.pk td{vertical-align:top;padding:8px 4px}table.pk input[type=number]{width:110px}table.pk input.man{border-color:var(--brand);background:var(--soft);font-weight:700}
+.pkw{color:#b45309;font-size:12.5px;margin-top:3px}
+.lnk{color:var(--brand);font-size:12px;display:block;margin-top:3px}
+#costDet>summary{cursor:pointer;padding:8px 0;border-top:1px solid var(--line)}
+.qgrid{display:grid;grid-template-columns:minmax(280px,340px) 1fr;gap:16px;align-items:start}.qgrid .f{flex:1}
+.qpic{display:block!important;font-size:13px!important;color:var(--ink)!important}
+.quote{width:100%;font-size:14px;line-height:1.55;padding:36px}
+.quote .qh{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid var(--brand);padding-bottom:12px}.quote .qh img{height:56px}
+.quote .qorg{font-size:22px;font-weight:800;color:var(--brand)}
+.quote h1{font-size:26px;margin:20px 0 14px}.quote h2{font-size:18px;margin:0 0 8px;color:var(--brand)}
+.quote .qmeta{display:grid;grid-template-columns:1fr 1fr;gap:10px 24px;background:#f4f8f7;border-radius:10px;padding:14px 16px;margin-bottom:18px}
+.quote .qmeta span:first-child{display:block;color:var(--muted);font-size:12.5px}.quote .qmeta b{font-size:15.5px}.quote .qmeta small{display:block;color:var(--ink2)}
+.quote .qblank{display:inline-block;min-width:170px;height:1.2em;border-bottom:1px solid #94a3b8}
+.quote p{margin:0 0 10px}
+.quote .qsum td{padding:8px 4px;font-size:14.5px}.quote .qsum td:last-child{text-align:left;font-weight:600;white-space:nowrap}
+.quote .qsum tfoot td{font-size:17px;font-weight:800!important;border-top:2px solid var(--brand);border-bottom:0}
+.quote .qpkg{margin-bottom:16px}
+.quote .qpkg h3{display:flex;justify-content:space-between;gap:12px;font-size:15.5px;background:var(--soft);border-radius:8px;padding:7px 12px;margin-bottom:4px}
+.quote .qpkg ul{list-style:none;margin:0;padding:0 12px}.quote .qpkg ul.two{columns:2;column-gap:32px}
+.quote .qpkg li{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--line2);break-inside:avoid;font-size:13.5px}
+.quote .qpkg li small{color:var(--muted);font-size:12px;display:inline-block}.quote .qpkg li b{white-space:nowrap;font-weight:600}
+.quote .qterms ul{margin:0;padding-inline-start:18px}
+.quote .qpics figure{margin:0 0 14px;break-inside:avoid}.quote .qpics img{width:100%;display:block;border-radius:8px}.quote .qpics figcaption{color:var(--muted);font-size:12.5px;margin-top:4px}
+.quote .qpics .plan svg{display:block;width:100%;height:auto;max-height:420px;margin:auto}
+.quote .qpics h2{break-after:avoid}
+.quote .qend{display:grid;grid-template-columns:1fr 1fr;gap:28px;border-top:3px solid var(--brand);padding-top:16px;margin:18px 0 0}
+.quote .qend a{color:var(--brand);text-decoration:none}
+.quote .qsign div{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-top:16px}.quote .qsign .qblank{flex:1}
+@media (max-width:1000px){.qgrid{grid-template-columns:1fr}}
+@media print{.qgrid{display:block}.quote{padding:0;font-size:12.5px}.quote *{-webkit-print-color-adjust:exact;print-color-adjust:exact}.quote .qbreak,.quote .qpics{break-before:page}.quote .qbreak{break-after:avoid}.quote .qpkg h3{break-after:avoid}.quote .qpics img{max-height:118mm;object-fit:contain}.quote .qpics .plan svg{max-height:95mm}}

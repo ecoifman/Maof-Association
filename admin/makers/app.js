@@ -4,6 +4,7 @@
 const VQ = new URL(import.meta.url).search;
 const { drawPlan, planSvg } = await import('./plan.js' + VQ);
 const { createScene, thumbnail } = await import('./scene.js' + VQ);
+const { quoteDoc, quoteDefaults, fmtDate, addDays } = await import('./quote.js' + VQ); // מסמך הצעת המחיר ללקוח
 
 const E = window.MakerEngine, C = E.CATALOG;
 const LS = window.MakerLayout; // ציון אדריכלי ואופטימיזציה (layout-score.js)
@@ -269,7 +270,7 @@ $('projMore').onclick = () => {
 $('jsonIn').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const p = JSON.parse(await f.text()); p.id = 'p' + Date.now().toString(36); P = p; save(); go('room'); } catch (x) { toast('הקובץ לא תקין'); } e.target.value = ''; };
 document.querySelectorAll('#steps button').forEach(b => b.onclick = () => go(b.dataset.step));
 
-function go(s) { if (realJob) { realJob.cancel(); realJob = null; } if (scene3) { scene3.dispose(); scene3 = null; } step = s; renderHeader(); ({ room: viewRoom, plan: viewPlan, '3d': view3d, render: viewRender, out: viewOut })[s](); window.scrollTo(0, 0); }
+function go(s) { if (realJob) { realJob.cancel(); realJob = null; } if (scene3) { scene3.dispose(); scene3 = null; } step = s; renderHeader(); ({ room: viewRoom, plan: viewPlan, '3d': view3d, render: viewRender, out: viewOut, quote: viewQuote })[s](); window.scrollTo(0, 0); }
 
 /* ---------- תמונות ---------- */
 function resizeImage(src, max) {
@@ -749,12 +750,54 @@ document.addEventListener('keydown', ev => {
 
 /* ---------- תמחור והעברה להצעת מחיר ---------- */
 const ils = v => v == null ? '—' : '₪' + Math.round(v).toLocaleString('he-IL');
-function paintPricing() {
-  const box = $('priceCard'); if (!box) return;
+function currentPricing() {
   P.costs = P.costs || {}; if (P.markup == null) P.markup = 80; if (P.delivery == null) P.delivery = 'ta';
   if (!P.material) P.material = 'birch';
-  const pr = E.pricing(P.items, { paint: P.paint !== false, paintCost: P.paintCost, tools: P.tools !== false, toolsTier: P.toolsTier || 'ext', toolsCnc: P.toolsCnc === true, printerTier: P.printerTier || null, toolsCost: P.toolsCost, softCornerCost: P.softCornerCost, install: P.install !== false, installCost: P.installCost, markup: P.markup, costs: P.costs, material: P.material, delivery: P.delivery === 'other' ? null : P.delivery, deliveryCost: P.delivery === 'other' ? P.deliveryCost : null, deliveryName: P.deliveryName });
-  box.innerHTML = `<h2>תמחור להצעת מחיר</h2>
+  return E.pricing(P.items, { paint: P.paint !== false, paintCost: P.paintCost, tools: P.tools !== false, toolsTier: P.toolsTier || 'ext', toolsCnc: P.toolsCnc === true, printerTier: P.printerTier || null, toolsCost: P.toolsCost, softCornerCost: P.softCornerCost, install: P.install !== false, installCost: P.installCost, markup: P.markup, costs: P.costs, material: P.material, delivery: P.delivery === 'other' ? null : P.delivery, deliveryCost: P.delivery === 'other' ? P.deliveryCost : null, deliveryName: P.deliveryName });
+}
+/* פרטי הצעת המחיר של החדר: מחירים שנקבעו ידנית לכל חבילה, חבילות נוספות, פרטי הלקוח ונוסח */
+function quoteState() {
+  const q = P.quote = P.quote || {};
+  q.prices = q.prices || {}; q.base = q.base || {}; q.extras = q.extras || []; q.pics = q.pics || {};
+  return q;
+}
+/* מחיר ללקוח לפי חבילות (אייל 24.12). העלות והרווח מוצגים רק כאן, במסך הפנימי */
+function packagesHtml(qp) {
+  const pct = p => p.cost ? Math.round(p.profit / p.cost * 100) + '%' : '—';
+  const sum = p => p.lines.map(l => (l.qty > 1 ? l.qty + ' ' : '') + l.name).join(', ');
+  return `<h2>מחיר ללקוח לפי חבילות</h2>
+    <p class="hint">כאן קובעים כמה הלקוח משלם על כל חבילה. העלות והרווח מופיעים רק במסך הזה. בהצעה עצמה הלקוח רואה שם חבילה, כמויות ומחיר. שדה ריק מחזיר למחיר המחושב.</p>
+    <table class="t pk"><thead><tr><th>חבילה</th><th>עלות (רק לך)</th><th>מחיר מחושב</th><th>מחיר ללקוח ₪</th><th>רווח ₪</th><th>% מעל עלות</th></tr></thead><tbody>
+    ${qp.packages.map(p => p.extra ? `<tr><td><input data-xn="${esc(p.key)}" value="${esc(p.name)}" placeholder="שם החבילה, למשל: הדרכת צוות"><textarea data-xd="${esc(p.key)}" rows="2" placeholder="מה כלול, שורה לכל פריט" style="margin-top:4px">${esc((P.quote.extras.find(x => x.id === p.key) || {}).desc || '')}</textarea>${p.name ? '' : '<div class="pkw">בלי שם החבילה לא תופיע בהצעה, והיא עדיין נספרת בסה״כ</div>'}</td>
+        <td><input type="number" min="0" data-xc="${esc(p.key)}" value="${p.cost || ''}" placeholder="0"></td><td>—</td><td><input type="number" min="0" data-xp="${esc(p.key)}" value="${p.price || ''}" placeholder="0"></td>`
+      : `<tr><td><b>${esc(p.name)}</b><div class="muted">${esc(sum(p))}</div>${p.missing.length ? `<div class="pkw">⚠️ בלי מחיר ולכן לא נספר: ${esc(p.missing.join(', '))}</div>` : ''}${p.moved != null ? `<div class="pkw">⚠️ המחיר המחושב היה ${ils(p.moved)} כשקבעת את המחיר, ועכשיו הוא ${ils(p.calc)}</div>` : ''}</td>
+        <td class="ltr">${ils(p.cost)}</td><td class="ltr">${ils(p.calc)}</td><td><input type="number" min="0" data-pp="${p.key}" value="${p.price}"${p.manual ? ' class="man"' : ''}>${p.manual ? `<button class="lnk" data-pr="${p.key}">↺ חזרה למחושב</button>` : ''}</td>`).map((h, i) => {
+      const p = qp.packages[i];
+      return h + `<td class="ltr"${p.profit < 0 ? ' style="color:var(--danger);font-weight:700"' : ''}>${ils(p.profit)}</td><td class="ltr">${pct(p)}${p.extra ? ` <button data-xdel="${esc(p.key)}" title="מחיקת החבילה">🗑</button>` : ''}</td></tr>`;
+    }).join('')}
+    </tbody><tfoot><tr style="font-weight:700"><td>סה״כ <span class="muted">(ללא תוספת מע״מ, עמותה)</span></td><td class="ltr">${ils(qp.cost)}</td><td></td><td class="ltr" id="pkTotal">${ils(qp.total)}</td><td class="ltr"${qp.profit < 0 ? ' style="color:var(--danger)"' : ''}>${ils(qp.profit)}</td><td class="ltr">${pct(qp)}</td></tr></tfoot></table>
+    ${qp.packages.some(p => p.profit < 0) ? '<p class="pkw">⚠️ יש חבילה שהמחיר שלה נמוך מהעלות.</p>' : ''}
+    ${qp.orphans.length ? `<p class="pkw">⚠️ נמצאים בחדר אבל לא מתומחרים ולא מופיעים בהצעה: ${esc(qp.orphans.join(', '))}</p>` : ''}
+    <div class="row" style="margin:8px 0 14px"><button class="btn" id="toDoc">📄 להצעת המחיר ללקוח</button><button class="btn ghost" id="pkAdd">+ חבילה נוספת</button><button class="btn ghost" id="toQuote">שליחה למסך ההצעות במערכת</button></div>`;
+}
+function bindPackages(box) {
+  const q = P.quote, redo = () => { save(); paintPricing(); }, x = id => q.extras.find(e => e.id === id);
+  const calc = k => (E.quotePackages(currentPricing(), P.items, {}).packages.find(p => p.key === k) || {}).calc;
+  const on = (attr, fn) => box.querySelectorAll('[data-' + attr + ']').forEach(el => { el[el.tagName === 'BUTTON' ? 'onclick' : 'onchange'] = () => { fn(el.getAttribute('data-' + attr), el.value); redo(); }; });
+  const num = v => Math.max(0, +v || 0);
+  on('pp', (k, v) => { if (v === '') { delete q.prices[k]; delete q.base[k]; } else { q.prices[k] = num(v); q.base[k] = calc(k); } });
+  on('pr', k => { delete q.prices[k]; delete q.base[k]; });
+  on('xn', (k, v) => { x(k).name = v.trim(); }); on('xd', (k, v) => { x(k).desc = v; });
+  on('xc', (k, v) => { x(k).cost = num(v); }); on('xp', (k, v) => { x(k).price = num(v); });
+  on('xdel', k => { q.extras = q.extras.filter(e => e.id !== k); });
+  $('pkAdd').onclick = () => { q.extras.push({ id: E.uid('x'), name: '', desc: '', cost: 0, price: 0 }); redo(); };
+  $('toDoc').onclick = () => go('quote');
+}
+function paintPricing() {
+  const box = $('priceCard'); if (!box) return;
+  const pr = currentPricing(), qp = E.quotePackages(pr, P.items, quoteState());
+  const open = box.querySelector('#costDet') && box.querySelector('#costDet').open;
+  box.innerHTML = packagesHtml(qp) + `<details id="costDet"${open ? ' open' : ''}><summary><b>עלויות, מה כלול בחדר ורווח לכל פריט (פנימי)</b></summary>
     <p class="hint">מעוף היא עמותה: לא מזדכה על מע״מ ולא מוסיפה מע״מ ללקוח, לכן העלות היא מה שמשלמים בפועל כולל מע״מ. מחירוני ספקים שניתנו לפני מע״מ מוכפלים ב-1.18: הנגרות לפי הצעת העץ של יאשה מ-15.12 (שולחן נגרים 1,400, מרובע 900, עגול 2,150 כולל 6 כיסאות, כוורת 1,950, פגבורד 1,800, התקנה 1,000 לסט), וגם עגלה 1,500, שילוט CNC והובלה. הכיסאות סביב שולחן עגול כלולים במחירו ולא מתומחרים שוב. חבילת הכלים בשלוש רמות (בסיסית, מורחבת, מלאה עם מדפסת תלת-ממד) מחושבת מהפירוק שלה (מחירי חנות כוללים מע״מ). מדפסת תלת-ממד (שלוש רמות: A1 mini, A1, P2S, כל אחת עם גלילי פילמנט) ומכונת CNC (לפי דולר) הן תוספות בשורה נפרדת. אביזרים מאתר יאשה: מחיר האתר (כולל מע״מ) פחות 35%. מחיר ללקוח: נגרות (יאשה), התקנה וייצור = עלות + רווח הנגרות; רכש (יאשה, כיסאות, עגלה, כלים) = עלות + ${E.PURCHASE_MARKUP_MAX}% לכל היותר; הובלה בעלות. אפשר לדרוס כל עלות ידנית (כולל מע״מ). הטבלה פנימית ולא מודפסת בדוח.</p>
     <div class="row"><div class="f" style="max-width:160px"><label>רווח נגרות % (רכש: ${E.PURCHASE_MARKUP_MAX}%)</label><input id="mk" type="number" min="0" step="1" value="${P.markup}"></div>
       <div class="f" style="max-width:220px"><label>הובלה והתקנה</label><select id="dlv">${[['', 'בלי'], ['ta', 'עד תל אביב · 4,000'], ['bs', 'באר שבע · 6,000'], ['other', 'אזור אחר (סכום ידני)']].map(o => `<option value="${o[0]}"${(P.delivery || '') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>${P.delivery === 'other' ? `<input id="dlvName" placeholder="אזור" value="${esc(P.deliveryName || '')}" style="margin-top:4px"><input id="dlvCost" type="number" min="0" placeholder="סכום ללא מע״מ" value="${P.deliveryCost != null ? P.deliveryCost : ''}" style="margin-top:4px">` : ''}</div>
@@ -786,7 +829,8 @@ function paintPricing() {
     })()}
     </tbody></table>
     ${pr.missing ? `<p class="hint" style="color:#b45309">⚠️ ל-${pr.missing} פריטים אין עדיין מחיר. הזינו עלות, או השלימו אותה במסך ההצעה.</p>` : ''}
-    <div class="row"><button class="btn" id="toQuote">💰 צור הצעת מחיר במערכת</button><span class="hint">נפתח מסך "הצעת מחיר חדשה" עם כל פריטי החדר. שם בוחרים ליד ושולחים כרגיל.</span></div>`;
+</details>`;
+  bindPackages(box);
   $('tlsTier').onchange = () => { const v = $('tlsTier').value; P.tools = v !== 'none'; if (v !== 'none') P.toolsTier = v; P.toolsCost = null; save(); paintPricing(); };
   $('prnTier').onchange = () => { P.printerTier = $('prnTier').value || null; delete P.costs.PRN; save(); paintPricing(); };
   $('tlsCnc').onchange = () => { P.toolsCnc = $('tlsCnc').checked; save(); paintPricing(); };
@@ -804,9 +848,10 @@ function paintPricing() {
     const k = inp.getAttribute('data-cost'); if (inp.value === '') delete P.costs[k]; else P.costs[k] = +inp.value; save(); paintPricing();
   });
   $('toQuote').onclick = () => {
-    const items = pr.rows.map(r => ({ code: (r.code === 'X6' ? 'X6-' + Math.round(r.w * 1000) : r.code) + (r.material ? '-' + r.material : ''), name: r.name, desc: r.delivery ? '' : r.breakdown ? 'כולל: ' + r.breakdown.map(b => (b.qty > 1 ? b.qty + ' ' : '') + b.name.replace(/ \(.*\)$/, '')).join(', ') : r.kit || r.addon ? '' : (r.supplier ? r.supplier + ' · ' : '') + Math.round(r.w * 100) + '×' + Math.round(r.d * 100) + '×' + Math.round(r.h * 100) + ' ס״מ',
-      qty: r.qty, price: r.unit || 0, unit: r.delivery ? '' : r.kit ? 'סט' : 'יח׳', makers: !r.delivery, cost: r.cost || 0, costCurrency: 'ILS', fx: 1, markupPct: r.markup }));
-    localStorage.setItem('maofmk_quoteDraft', JSON.stringify({ items, subject: 'הצעת מחיר: מרחב מייקרים · ' + P.name, note: 'תכנון לפי תקן מעוף לחינוך. חדר ' + r2(P.room.L) + '×' + r2(P.room.W) + ' מ׳.', at: Date.now() }));
+    // למסך ההצעות עוברות אותן חבילות ואותם מחירים, בנוסח של הלקוח (ה-PDF שם נשלח ללקוח, לכן בלי שמות ספקים והערות עלות)
+    const q = quoteState(), items = qp.packages.filter(p => p.name).map(p => ({ code: 'MK-' + p.key, name: p.name, desc: p.lines.length ? 'כולל: ' + p.lines.map(l => (l.qty > 1 ? l.qty + ' ' : '') + l.name).join(', ') : '',
+      qty: 1, price: p.price, unit: 'חבילה', makers: true, cost: p.cost, costCurrency: 'ILS', fx: 1, markupPct: p.cost ? Math.round((p.price / p.cost - 1) * 1e6) / 1e4 : 0 }));
+    localStorage.setItem('maofmk_quoteDraft', JSON.stringify({ items, customer: q.to || '', org: q.school || '', subject: 'הצעת מחיר: מרחב מייקרים' + (q.school ? ' · ' + q.school : ''), note: 'תכנון לפי תקן מעוף לחינוך. חדר ' + r2(P.room.L) + '×' + r2(P.room.W) + ' מ׳.', at: Date.now() }));
     location.href = '../?makersQuote=1';
   };
 }
@@ -1210,7 +1255,7 @@ function viewOut() {
     })()}
     ${renders.length ? `<section><h3>הדמיות</h3><div class="two">${renders.map(r => withLabels(`<img class="full" src="${esc(r.url)}" alt="">`, r.labels, r)).join('')}</div></section>` : ''}
     <section><h3>רשימת כמויות (קודי התמחור מבקשת הצעת המחיר)</h3><table class="t"><thead><tr><th>קוד</th><th>פריט</th><th>מידות (מ״מ)</th><th>כמות</th><th>הערה</th></tr></thead><tbody>
-      ${b.map(r => `<tr><td class="ltr">${r.comfort ? '—' : esc(r.code)}</td><td>${esc(r.name)}</td><td class="ltr">${Math.round(r.w * 1000)}×${Math.round(r.d * 1000)}×${Math.round(r.h * 1000)}</td><td>${r.qty}</td><td class="muted">${r.comfort ? 'שכבת נוחות, לא בבקשה להצעת מחיר' : r.supplier ? esc(r.supplier) + (r.price ? ' · ' + r.price + ' ₪ ליח׳ (מחיר אתר)' : '') + (r.dimGuess ? ' · ' + esc(r.dimGuess) : '') : r.extra ? 'פריט נוסף, לא בבקשה להצעת המחיר הנוכחית' : r.optional ? 'אופציונלי' : ''}</td></tr>`).join('')}
+      ${b.map(r => `<tr><td class="ltr">${r.comfort ? '—' : esc(r.code)}</td><td>${esc(E.clientName(r))}</td><td class="ltr">${Math.round(r.w * 1000)}×${Math.round(r.d * 1000)}×${Math.round(r.h * 1000)}</td><td>${r.qty}</td><td class="muted">${r.comfort ? 'שכבת נוחות, לא בבקשה להצעת מחיר' : r.supplier ? esc(r.supplier) + (r.dimGuess ? ' · ' + esc(r.dimGuess) : '') : r.extra ? 'פריט נוסף, לא בבקשה להצעת המחיר הנוכחית' : r.optional ? 'אופציונלי' : ''}</td></tr>`).join('')}
       <tr><td class="ltr">—</td><td>הובלה והתקנה</td><td></td><td>1</td><td></td></tr>
     </tbody></table></section>
   </div>`;
@@ -1218,12 +1263,82 @@ function viewOut() {
   $('lblOnO').onchange = () => { P.showLabels = $('lblOnO').checked; save(); viewOut(); };
   paintSignFix($("main"));
   $('print').onclick = () => window.print();
-  $('snap').onclick = () => {
+  $('snap').onclick = async () => { P.lastScene = (await shoot()).data; save(); viewOut(); };
+}
+
+/* צילום תלת-ממד עדכני של החדר, מהזווית של התמונה המכוילת או מהכניסה */
+function shoot() {
+  return new Promise(res => {
     const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1'; document.body.appendChild(d);
     const sc = createScene(d); sc.update(P.room, P.items, P.centralWall, P.look);
     const ph = P.photos.find(p => p.cam); sc.setCamera(ph ? ph.cam : defaultCam());
-    setTimeout(() => { P.lastScene = sc.snapshot(1280); sc.dispose(); save(); d.remove(); viewOut(); }, 500);
+    setTimeout(() => { const r = { data: sc.snapshot(1280), labels: labelsFor(sc, P.items) }; sc.dispose(); d.remove(); res(r); }, 500);
+  });
+}
+
+/* ---------- שלב 6: הצעת מחיר ללקוח ----------
+   הדף הזה מקבל רק את clientQuote (שם, מחיר וכמויות). עלויות ורווח לא נכתבים לדף, כך שהם לא יכולים להגיע ל-PDF */
+let quoteShot = null; // צילום התלת-ממד להצעה, לא נשמר באחסון; מתרענן כשהתכנון משתנה
+function viewQuote() {
+  const q = quoteState(), doc = E.clientQuote(E.quotePackages(currentPricing(), P.items, q));
+  if (!q.date) q.date = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  if (!q.days) q.days = 30;
+  const def = quoteDefaults(P, E, r2);
+  const renders = P.renders.filter(r => r.url && r.status === 'done' && !staleRender(r));
+  const key = JSON.stringify([P.id, P.room, P.items, P.look]);
+  if (!quoteShot || quoteShot.key !== key) quoteShot = null;
+  const pics = () => renders.map((r, i) => ({ id: r.id, name: 'הדמיה ' + (i + 1), caption: 'הדמיה של המרחב', on: r.inReport !== false, html: withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r) }))
+    .concat({ id: 'shot', name: 'תלת-ממד של החדר', caption: 'מודל תלת-ממד של המרחב, במידות אמיתיות', on: !renders.length, html: quoteShot ? withLabels(`<img src="${quoteShot.data}" alt="">`, quoteShot.labels) : '<p class="hint">מכין תמונה…</p>' },
+      { id: 'plan', name: 'תוכנית קומה', caption: 'תוכנית קומה (מ׳)', on: true, html: planSvg(P.room, P.items, P.centralWall) })
+    .map(p => Object.assign(p, { on: q.pics[p.id] != null ? q.pics[p.id] : p.on }));
+  const F = (k, label, inp) => `<div class="f"><label>${label}</label>${inp}</div>`;
+  const val = k => q[k] != null ? q[k] : def[k];
+  $('main').innerHTML = `<div class="qgrid"><div class="card noprint">
+      <h2>פרטי ההצעה</h2>
+      ${F('to', 'לכבוד (שם)', `<input data-q="to" value="${esc(q.to)}" placeholder="שם איש או אשת הקשר">`)}
+      ${F('role', 'תפקיד (לא חובה)', `<input data-q="role" value="${esc(q.role)}" placeholder="למשל: מנהל/ת בית הספר">`)}
+      ${F('school', 'בית ספר / מוסד', `<input data-q="school" value="${esc(q.school)}">`)}
+      <div class="row" style="flex-wrap:nowrap">${F('date', 'תאריך', `<input type="date" data-q="date" value="${esc(q.date)}">`)}${F('days', 'תוקף (ימים)', `<input type="number" min="1" data-q="days" value="${esc(q.days)}">`)}</div>
+      ${F('intro', 'הקדמה', `<textarea data-q="intro" rows="9">${esc(val('intro'))}</textarea>`)}
+      ${F('pay', 'תנאי תשלום', `<textarea data-q="pay" rows="2" placeholder="לא יופיע בהצעה אם נשאר ריק">${esc(q.pay)}</textarea>`)}
+      ${F('terms', 'הערות ותנאים (שורה לכל סעיף)', `<textarea data-q="terms" rows="5">${esc(val('terms'))}</textarea>`)}
+      <button class="lnk" id="qReset">↺ חזרה לנוסח ברירת המחדל</button>
+      <div class="f" style="margin-top:10px"><label>תמונות בהצעה</label>${pics().map(p => `<label class="qpic"><input type="checkbox" data-pic="${esc(p.id)}"${p.on ? ' checked' : ''}> ${esc(p.name)}</label>`).join('')}${renders.length ? '' : '<span class="hint">אין עדיין הדמיה עדכנית לחדר הזה. אפשר ליצור בשלב 4, והיא תופיע כאן.</span>'}</div>
+      <div class="row"><button class="btn" id="qPrint">🖨 הדפסה / שמירה כ-PDF</button><button class="btn ghost" id="qBack">שינוי מחירים</button></div>
+      <p class="hint" id="qMiss"></p>
+    </div><div class="report quote" id="qdoc"></div></div>`;
+  const draw = () => {
+    $('qdoc').innerHTML = quoteDoc({ to: q.to, role: q.role, school: q.school, date: fmtDate(q.date), until: fmtDate(addDays(q.date, q.days)), intro: val('intro'), pay: q.pay, terms: val('terms'), quote: doc, pics: pics().filter(p => p.on) });
+    paintSignFix($('qdoc'));
+    const miss = [['to', 'שם'], ['school', 'בית ספר']].filter(m => !q[m[0]]).map(m => m[1]);
+    $('qMiss').textContent = miss.length ? 'עוד לא מולא: ' + miss.join(', ') + '. בהצעה יישאר שם קו ריק.' : '';
   };
+  draw();
+  document.querySelectorAll('[data-q]').forEach(el => el.oninput = () => {
+    const k = el.dataset.q, v = el.value;
+    if (k === 'date' && !v) return;
+    if (k === 'days') { if (!(+v >= 1)) return; q.days = Math.round(+v); }
+    else if ((k === 'intro' || k === 'terms') && v === def[k]) delete q[k]; // נוסח שלא נערך ממשיך להתעדכן עם החדר
+    else q[k] = v;
+    save(); draw();
+  });
+  document.querySelectorAll('[data-pic]').forEach(el => el.onchange = () => { q.pics[el.dataset.pic] = el.checked; save(); draw(); });
+  $('qReset').onclick = () => { delete q.intro; delete q.terms; save(); viewQuote(); };
+  $('qBack').onclick = () => go('out');
+  $('qPrint').onclick = async () => {
+    await Promise.all([...$('qdoc').querySelectorAll('img')].map(i => i.decode().catch(() => {})));
+    const t = document.title; document.title = ['הצעת מחיר', q.school || P.name, q.date].join(' - '); // שם קובץ ה-PDF
+    window.addEventListener('afterprint', () => { document.title = t; }, { once: true });
+    window.print();
+  };
+  if (!quoteShot) shoot().then(s => { quoteShot = Object.assign(s, { key }); if (step === 'quote' && $('qdoc')) draw(); });
+  // תנאי התשלום והתוקף שכבר הוגדרו במסך ההצעות של מערכת הניהול, פעם אחת לכל חדר
+  if (!q.termsAsked && hubGet('token')) api('quote_catalog', {}, 30000).then(c => {
+    q.termsAsked = true;
+    if (!q.pay && c.terms && c.terms['תנאי_תשלום']) q.pay = c.terms['תנאי_תשלום'];
+    if (q.days === 30 && +c.validDays >= 1) q.days = +c.validDays;
+    save(); if (step === 'quote' && $('qdoc') && !document.activeElement.matches('[data-q]')) viewQuote();
+  }).catch(() => {});
 }
 
 /* ---------- התחלה ---------- */
