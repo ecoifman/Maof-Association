@@ -49,6 +49,8 @@
     <button data-step="quote">6. הצעת מחיר</button>
   </nav>
   <span class="sp"></span>
+  <button class="btn sm" id="dsSave">שמירת עיצוב</button>
+  <button class="btn ghost sm" id="dsList">העיצובים שלי</button>
   <select id="projSel" style="width:auto;max-width:200px"></select>
   <button class="btn ghost sm" id="projNew">חדר חדש</button>
   <button class="btn ghost sm" id="projMore">⋯</button>
@@ -65,7 +67,7 @@
   const css = document.querySelector('link[href="makers.css"]'); if (css) css.href = 'makers.css?v=' + encodeURIComponent(v);
   const q = '?v=' + encodeURIComponent(v);
   // כל הקבצים יורדים במקביל; הסקריפטים הרגילים רצים לפי הסדר (async = false), ו-app.js אחריהם
-  for (const f of ['app.js', 'plan.js', 'quote.js', 'scene.js']) { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = f + q; document.head.appendChild(l); }
+  for (const f of ['app.js', 'plan.js', 'quote.js', 'designs.js', 'scene.js']) { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = f + q; document.head.appendChild(l); }
   await Promise.all(['engine.js', 'layout-score.js', 'design-rules.js'].map(f => new Promise(res => { const s = document.createElement('script'); s.async = false; s.src = f + q; s.onload = s.onerror = res; document.body.appendChild(s); })));
   const m = document.createElement('script'); m.type = 'module'; m.src = 'app.js' + q; document.body.appendChild(m);
 })();
