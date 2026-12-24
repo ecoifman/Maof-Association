@@ -105,15 +105,15 @@
   }
   /* הצפה מהדלתות: אילו תאים נגישים לאדם ברוחב width (מרכז האדם במרחק width/2 לפחות מכל מכשול) */
   function flood(g, sources, width) {
-    var half = width / 2 - g.c / 2, seen = new Uint8Array(g.nx * g.ny), q = [];
-    sources.forEach(function (p) { if (g.dist[p] >= half && !seen[p]) { seen[p] = 1; q.push(p); } });
-    for (var h = 0; h < q.length; h++) {
-      var p = q[h], i = p % g.nx, j = (p - i) / g.nx;
-      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (s) {
-        var ii = i + s[0], jj = j + s[1]; if (ii < 0 || jj < 0 || ii >= g.nx || jj >= g.ny) return;
-        var n = jj * g.nx + ii; if (seen[n] || g.dist[n] < half) return;
-        seen[n] = 1; q.push(n);
-      });
+    // נקראת אלפי פעמים בכל סידור: תור קבוע מראש ובלי הקצאות בתוך הלולאה
+    var half = width / 2 - g.c / 2, nx = g.nx, N = nx * g.ny, dist = g.dist, seen = new Uint8Array(N), q = new Int32Array(N), len = 0;
+    for (var k = 0; k < sources.length; k++) { var p0 = sources[k]; if (dist[p0] >= half && !seen[p0]) { seen[p0] = 1; q[len++] = p0; } }
+    for (var h = 0; h < len; h++) {
+      var p = q[h], i = p % nx, n;
+      if (i + 1 < nx) { n = p + 1; if (!seen[n] && !(dist[n] < half)) { seen[n] = 1; q[len++] = n; } }
+      if (i > 0) { n = p - 1; if (!seen[n] && !(dist[n] < half)) { seen[n] = 1; q[len++] = n; } }
+      n = p + nx; if (n < N && !seen[n] && !(dist[n] < half)) { seen[n] = 1; q[len++] = n; }
+      n = p - nx; if (n >= 0 && !seen[n] && !(dist[n] < half)) { seen[n] = 1; q[len++] = n; }
     }
     return seen;
   }
@@ -136,7 +136,12 @@
     return { x0: b.x0 - depth, x1: b.x0, y0: b.y0, y1: b.y1 };
   }
   function ring(b, m) { return { x0: b.x0 - m, y0: b.y0 - m, x1: b.x1 + m, y1: b.y1 + m }; }
-  function reached(g, seen, b) { return cellsIn(g, b).some(function (p) { return seen[p]; }); }
+  function reached(g, seen, b) {
+    var c = g.c, i0 = Math.max(0, Math.floor(b.x0 / c)), i1 = Math.min(g.nx - 1, Math.ceil(b.x1 / c) - 1);
+    var j0 = Math.max(0, Math.floor(b.y0 / c)), j1 = Math.min(g.ny - 1, Math.ceil(b.y1 / c) - 1);
+    for (var j = j0; j <= j1; j++) for (var i = i0; i <= i1; i++) if (seen[j * g.nx + i]) return true;
+    return false;
+  }
 
   /* קטע חוצה מלבן? (Liang–Barsky) */
   function segHitsBox(x0, y0, x1, y1, b) {
