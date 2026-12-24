@@ -19,6 +19,10 @@
     '2.1': { type: 'square', name: 'שולחן מרובע 1200×1200', w: 1.2, d: 1.2, h: 0.55 },
     '3.1': { type: 'round', name: 'שולחן עגול Ø1100', w: 1.1, d: 1.1, h: 0.55 },
     '3.2': { type: 'round', name: 'שולחן עגול Ø1200', w: 1.2, d: 1.2, h: 0.55 },
+    // שולחן נגרים כבד לחללים גדולים (אייל 24.12): 200×100, עץ מלא, רגלי עץ מסיביות, עומד באמצע ועובדים סביבו מכל הצדדים.
+    // המבנה לפי שולחנות נגרים לבתי ספר (4 עמדות, משטח עבה, מלחציים בקצוות). העלות היא הערכה: שולחן בוק מוכן עם 4 עמדות עולה 3,389 לפני מע״מ
+    // (בר-גל BU-WB-24B, 24.12.2026), וזה גדול ממנו ובהזמנה. להחליף כשתגיע הצעה מנגר
+    'W1': { type: 'heavy', name: 'שולחן נגרים כבד מעץ מלא, רגליים מסיביות, 2 מלחציים (מחיר משוער)', w: 2.0, d: 1.0, h: 0.6, extra: true, table: true, costNet: 4500 },
     '4.1': { type: 'chair', name: 'כיסא בירץ׳ מושב 300', w: 0.35, d: 0.35, h: 0.6, seat: 0.3 },
     '4.2': { type: 'chair', name: 'כיסא בירץ׳ מושב 340', w: 0.35, d: 0.35, h: 0.64, seat: 0.34 },
     '5.1': { type: 'shelf', name: 'כוורת 1600 (ספריית חומרים)', w: 1.6, d: 0.4, h: 1.6 },
@@ -93,6 +97,7 @@
 
   var RULES = {
     aisle: 1.0,          // מעבר מינימלי בין אזור שולחן הנגרים לשולחנות (מ')
+    hugeRoom: 60, hugeRoom2: 80, // מ״ר: מ-60 הכלי מוסיף לבד שולחן נגרים כבד, מ-80 שניים (הצעה, אייל לא נתן מספר)
     tableGap: 0.8,       // מרחק בין קבוצות שולחן+כיסאות (מעבר בין כיסאות)
     wallGapChairs: 0.15, // מרווח בין כיסא לקיר
     chairDepth: 0.45,    // עומק אזור הכיסא מקצה השולחן
@@ -266,7 +271,7 @@
     var g = AGE_GROUPS[age]; if (!g || age === 'young') return items;
     items.forEach(function (o) {
       var c = CATALOG[o.code]; if (!c) return;
-      if (c.type === 'bench') o.h = g.bench;
+      if (c.type === 'bench' || c.type === 'heavy') o.h = g.bench;
       else if ((c.type === 'round' || c.type === 'square') && o.code !== 'LG1') o.h = g.table;
       else if (c.type === 'chair') { o.seat = g.seat; o.h = g.chairH; }
     });
@@ -453,9 +458,12 @@
       return out;
     }
     var tableEx = ex.filter(function (c) { return isTable(c) && CATALOG[c].type !== 'round'; });
+    // שולחן הנגרים הכבד, לאורך קיר הכוח או לרוחבו
+    function heavyObj(user) { return { make: (along ? [0, 90] : [90, 0]).map(function (r) { return function (x, y, id) { return tableGroup('W1', x, y, Object.assign({}, p, { rot: r }), id); }; }), pre: 'st', user: user }; }
     var kinds = { round: function () { var a = []; for (var i = 0; i < nWanted; i++) a.push({ make: [function (x, y, id) { return tableGroup(p.roundCode, x, y, p, id); }], pre: 'rt' }); return a; },
-      bench: function () { var a = []; for (var i = 0; i < nWanted; i++) a.push({ make: [function (x, y, id) { return island(along ? 0 : 90, x, y, id); }, function (x, y, id) { return island(along ? 90 : 0, x, y, id); }], pre: 'rb' }); return a; } };
-    var fixedEx = tableEx.map(function (c) { return { make: [function (x, y, id) { return tableGroup(c, x, y, p, id); }], pre: 'st', user: true, corner: CATALOG[c].type === 'legotable' }; });
+      bench: function () { var a = []; for (var i = 0; i < nWanted; i++) a.push({ make: [function (x, y, id) { return island(along ? 0 : 90, x, y, id); }, function (x, y, id) { return island(along ? 90 : 0, x, y, id); }], pre: 'rb' }); return a; },
+      heavy: function () { var a = []; for (var i = 0; i < nWanted; i++) a.push(heavyObj()); return a; } };
+    var fixedEx = tableEx.map(function (c) { return c === 'W1' ? heavyObj(true) : { make: [function (x, y, id) { return tableGroup(c, x, y, p, id); }], pre: 'st', user: true, corner: CATALOG[c].type === 'legotable' }; });
     var lego = { make: [0, 90].map(function (r) { return function (x, y, id) { var g = tableGroup('LG1', x, y, p, id); g[0].rot = r; return g; }; }), pre: 'lg', corner: true };
     var stat = boxes().concat(doors), solids = solid;
     var benchB = items.filter(function (o) { return o.group === 'bench' || o.id === 'bench' || o.id === 'bench2'; }).map(function (o) { return bbox(footprint(o)); });
@@ -514,14 +522,14 @@
       }
       return best;
     }
-    function solve(kind, more, floorGap) {
+    function solve(kind, more, floorGap, rugs) { // rugs = לנסות רק את מקומות השטיח האלה (חיסכון בזמן בחדר גדול)
       var objs = kinds[kind]().concat(fixedEx, more || []), res = null;
       if (!objs.length && !p.softCorner) return { gap: 0.9, objs: [], pl: [], rug: null };
       ZONE_GAPS.some(function (gap) {
         if (floorGap && gap < floorGap - 1e-9) return true;
         var sizes = p.softCorner ? (gap > 0.5 ? [[rugC.w, rugC.d]] : [[rugC.w, rugC.d], [1.6, 1.1]]) : [null];
         return sizes.some(function (sz) {
-          (sz ? rugSpots(sz[0], sz[1]) : [null]).forEach(function (rug) {
+          (rugs || (sz ? rugSpots(sz[0], sz[1]) : [null])).forEach(function (rug) {
             var r = objs.length ? pack(objs, gap, rug) : { s: 0, pl: [] }; if (!r) return;
             var s = r.s + (rug ? rug.cost : 0); if (!res || s < res.s) res = { s: s, gap: gap, objs: objs, pl: r.pl, rug: rug, kind: kind };
           });
@@ -532,7 +540,7 @@
     }
     var pick = null, askedN = nWanted, askedRug = p.softCorner;
     for (;;) {
-      var want = p.middle === 'round' || p.middle === 'bench' ? [p.middle] : p.roundTables != null ? ['round'] : p.age === 'older' ? ['bench', 'round'] : ['round', 'bench'];
+      var want = p.middle === 'round' || p.middle === 'bench' || p.middle === 'heavy' ? [p.middle] : p.roundTables != null ? ['round'] : p.age === 'older' ? ['bench', 'round'] : ['round', 'bench'];
       want.map(function (k) { return solve(k); }).filter(Boolean).forEach(function (r) { if (!pick || r.gap > pick.gap + 1e-9 && pick.gap < 0.75) pick = r; });
       if (pick) break;
       if (p.softCorner) { p.softCorner = false; continue; } // קודם מוותרים על השטיח, ורק אז על שולחן
@@ -540,15 +548,23 @@
       if (fixedEx.length) { fixedEx = []; nWanted = askedN; p.softCorner = askedRug; continue; } // מה שביקשת ולא נכנס נוסף אחר כך בכל מקרה
       break;
     }
-    var middle = pick && pick.kind === 'bench' ? 'שולחנות נגרים' : 'שולחנות עגולים';
+    // חלל גדול מאוד (אייל 24.12): מתווסף שולחן נגרים כבד, ומ-80 מ״ר שניים, רק אם נשאר מטר שלם מכל צד. לא באים במקום שולחן אחר
+    var heavyN = 0;
+    if (pick && p.middle === 'auto' && nWanted === askedN && room.L * room.W >= RULES.hugeRoom) (room.L * room.W >= RULES.hugeRoom2 ? [2, 1] : [1]).some(function (n) {
+      var hv = []; for (var i = 0; i < n; i++) hv.push(heavyObj());
+      var wh = solve(pick.kind || 'round', hv, 1.0, [pick.rug]) || solve(pick.kind || 'round', hv, 1.0); if (!wh || (pick.rug && !wh.rug)) return false;
+      pick = wh; heavyN = n; return true;
+    });
+    var middle = pick && pick.kind === 'heavy' ? 'שולחנות נגרים כבדים' : pick && pick.kind === 'bench' ? 'שולחנות נגרים' : 'שולחנות עגולים';
     // לגו מצטרף אחרי שכל השאר כבר בפנים, ורק אם נשארים מעברים של 60 ס״מ לפחות
     if (pick && pick.rug && nWanted === askedN && !ex.some(function (c) { return CATALOG[c].type === 'legotable'; })) {
-      var wl = solve(pick.kind || 'round', [lego], 0.6);
+      var heavies = []; for (var hi = 0; hi < heavyN; hi++) heavies.push(heavyObj());
+      var withLego = heavies.concat([lego]), wl = (heavyN && solve(pick.kind || 'round', withLego, 0.8, [pick.rug])) || solve(pick.kind || 'round', withLego, heavyN ? 0.8 : 0.6);
       if (wl && wl.rug) pick = wl; else notes.push('שולחן לגו לא נכנס בלי לצופף את המעברים. אפשר להוסיף אותו ברשימת המוצרים');
     }
     if (pick) {
       pick.pl.forEach(function (c, k) {
-        var o = pick.objs[k], id = o.pre === 'lg' ? 'lego' : o.pre + (o.user ? k - nWanted : k);
+        var o = pick.objs[k], id = o.pre === 'lg' ? 'lego' : o.pre + (o.user && pick.kind !== 'heavy' ? k - nWanted : k);
         o.make[c.m](c.x, c.y, id).forEach(function (it) { if (!o.user) it.auto = true; items.push(it); });
       });
       if (pick.rug) {
@@ -556,7 +572,8 @@
         if (f < 1) { rug.w = rg.w; rug.d = rg.d; }
         [[-0.5, -0.3], [0.5, -0.3], [0, 0.35]].forEach(function (o, k) { auto({ id: 'pf' + k, code: 'C2', x: round2(rg.x + (rg.rot ? o[1] : o[0]) * f), y: round2(rg.y + (rg.rot ? o[0] : o[1]) * f), rot: 0, group: 'rug' }); });
       }
-      if (nWanted) notes.push('באמצע: ' + nWanted + ' ' + middle + ' עם ' + items.filter(function (o) { return /^r[tb]\d+c/.test(o.id); }).length + ' כיסאות');
+      if (nWanted) notes.push('באמצע: ' + nWanted + ' ' + middle + ' עם ' + items.filter(function (o) { return (pick.kind === 'heavy' ? /^st\d+c/ : /^r[tb]\d+c/).test(o.id); }).length + ' כיסאות');
+      if (heavyN) notes.push('החלל גדול (' + Math.round(room.L * room.W) + ' מ״ר), ולכן ' + (heavyN === 2 ? 'נוספו 2 שולחנות נגרים כבדים' : 'נוסף שולחן נגרים כבד') + ' 200×100, עם 6 מקומות סביב כל אחד');
       if (items.some(function (o) { return o.id === 'lego'; })) notes.push('שולחן לגו ליד השטיח והפופים');
       var tight = tightSpots(items)[0];
       if (tight && tight.gap < 0.75) notes.push('המעבר הצר ביותר בין השולחנות הוא ' + Math.round(tight.gap * 100) + ' ס״מ: צמצמנו מרווחים ולא הורדנו שולחנות. פחות מ-90 ס״מ לא מתאים לכיסא גלגלים');
@@ -1602,7 +1619,7 @@
     }
     return ({ N: 'W', S: 'E', E: 'N', W: 'S' })[centralWall] || 'W';
   }
-  var PREF_KEYS = { seating: ['zones', 'auto', 'power', 'round', 'benchRows', 'young'], middle: ['auto', 'round', 'bench'], benchRows: 'int', benchesPerRow: 'int', chairsPerSide: 'int', roundTables: 'int', chairsPerRound: 'int', benchChairs: 'int', roundCode: ['3.1', '3.2'], chairCode: ['4.1', '4.2', 'Y8'], age: ['young', 'older'], softCorner: 'bool', cart: 'bool', panelFull: 'bool' };
+  var PREF_KEYS = { seating: ['zones', 'auto', 'power', 'round', 'benchRows', 'young'], middle: ['auto', 'round', 'bench', 'heavy'], benchRows: 'int', benchesPerRow: 'int', chairsPerSide: 'int', roundTables: 'int', chairsPerRound: 'int', benchChairs: 'int', roundCode: ['3.1', '3.2'], chairCode: ['4.1', '4.2', 'Y8'], age: ['young', 'older'], softCorner: 'bool', cart: 'bool', panelFull: 'bool' };
   function lookOf(look) { return Object.assign({}, LOOK_DEFAULT, look || {}); }
   function applyDesignOps(state, ops) {
     // state: { items, prefs, look, material, notes }. מחזיר state חדש + מה בוצע/נדחה. סידור מחדש נעשה אחר כך בצד הלקוח
@@ -1722,6 +1739,7 @@
       'all carpentry furniture in light birch plywood (18 mm, clear lacquer) with planed pine frames',
       'child-size birch plywood chairs with CNC-cut side frames and a hand-hole in the backrest',
       'the birch pegboards as a richly stocked, tidy shadow board, full of real tools with real depth and soft shadows: tools hang in labelled groups exactly as drawn (drills and saws at the top, all safety glasses together, all ear muffs together, measuring tools, scissors, screwdrivers, hammers, pliers and files together), each group inside a thin engraved outline, every hook filled',
+      has('heavy') ? 'the large heavy carpentry island tables: thick solid beech tops with visible end grain and rows of round dog holes, massive square solid-wood legs with sturdy lower stretchers, a wooden-jaw vise at each short end' : '',
       has('printer') ? 'the black 3D printer on its birch cabinet' : '',
       has('cabinet') ? 'closed birch cabinets with engraved doors' : '',
       has('bins') ? 'the tall birch cubby unit with transparent clear-plastic pull-out boxes' : '',
@@ -1810,6 +1828,14 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
     var tc = CATALOG[code], out = [{ id: gid, code: code, x: x, y: y, rot: 0, group: gid }];
     prefs = Object.assign({ chairCode: '4.1', chairsPerRound: 6 }, prefs || {});
     if (tc.type === 'legotable' && !prefs.legoChairs) return out; // שולחן לגו עומד לבד (אייל 23.12), כיסאות רק כשמבקשים
+    if (tc.type === 'heavy') { // 3 כיסאות בכל צד ארוך; הקצוות פנויים למלחציים
+      out[0].rot = prefs.rot || 0;
+      for (var hs = 0; hs < 2; hs++) for (var hj = 0; hj < 3; hj++) {
+        var hu = tc.w * ((hj + 0.5) / 3 - 0.5), hv = (hs ? 1 : -1) * (tc.d / 2 + 0.2), turned = out[0].rot % 180 !== 0;
+        out.push({ id: gid + 'c' + (hs * 3 + hj), code: prefs.chairCode, x: round2(x + (turned ? hv : hu)), y: round2(y + (turned ? hu : hv)), rot: turned ? (hs ? 270 : 90) : (hs ? 180 : 0), group: gid });
+      }
+      return applyAge(out, prefs.age || 'young');
+    }
     if (tc.table) { // שולחן מלבני של ספק: 2 כיסאות בכל צד ארוך
       [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q, j) {
         var px = q[0] * tc.w / 4, py = q[1] * (tc.d / 2 + 0.1);
@@ -1995,7 +2021,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
   /* ---------- תוויות הסבר בתלת-ממד ובהדמיה (אייל 23.12) ----------
      תווית לכל אזור: שולחן נגרים, לוח כלי עבודה, שולחן עבודה, שולחן לגו, פינת ישיבה, ספריית חומרים (וגם מדפסת תלת-ממד).
      נקודת העיגון בראש הפריט (מטרים), כדי שהתווית תשב מעליו מכל זווית. */
-  var LABELS = { bench: 'שולחן נגרים', panel: 'לוח כלי עבודה', round: 'שולחן עבודה', square: 'שולחן עבודה', table: 'שולחן עבודה',
+  var LABELS = { bench: 'שולחן נגרים', heavy: 'שולחן נגרים כבד', panel: 'לוח כלי עבודה', round: 'שולחן עבודה', square: 'שולחן עבודה', table: 'שולחן עבודה',
     legotable: 'שולחן לגו', lighttable: 'שולחן אור', rug: 'פינת ישיבה', shelf: 'ספריית חומרים', bins: 'ספריית מגירות', printer: 'מדפסת תלת-ממד', gallery: 'גלריית יצירות', gearwall: 'קיר גלגלי שיניים' };
   function labelText(it) { var c = CATALOG[it.code]; return c ? LABELS[LABELS[c.type] ? c.type : c.table ? 'table' : c.type] || '' : ''; }
   function labelPoints(items) {

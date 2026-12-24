@@ -206,7 +206,8 @@ function newProject(sample) {
   relayout(p); return p;
 }
 // גרסת חוקי הסידור: סידור שמור מגרסה קודמת מקבל הודעה עם כפתור, כדי שלא ייראה כאילו החוקים החדשים לא עובדים
-const LAYOUT_VER = '2026-12-24c'; // c = קנבס ריק, d-e = קיר כוח, 24a = 18 מקומות גן–ב׳, 24b = סידור לפי אזורים
+const LAYOUT_VER = '2026-12-24d'; // c = קנבס ריק, d-e = קיר כוח, 24a = 18 מקומות גן–ב׳, 24b = סידור לפי אזורים, 24d = שולחנות נגרים כבדים בחלל גדול
+const staleLayout = p => p.layoutVer !== LAYOUT_VER && !(p.layoutVer === '2026-12-24c' && p.room.L * p.room.W < E.RULES.hugeRoom); // 24d לא משנה חדרים קטנים יותר
 // המידות והפתחים שלפיהם סודר החדר. אם תוקנו אחר כך בשלב 1, הרהיטים צריכים סידור מחדש
 const roomKey = R => JSON.stringify([R.L, R.W, R.H, R.centralWall || null, (R.openings || []).map(o => [o.wall, o.type, o.offset, o.width, o.sill, o.height, o.depth || 0])]);
 /* תיקון מידות בשלב 1: מסדרים מחדש למידות החדשות ושומרים על הפריטים שנוספו */
@@ -670,7 +671,7 @@ function viewPlan() {
         <div class="row">${(P.history || []).length ? '<button class="btn ghost sm" id="dUndo">↶ ביטול השינוי האחרון</button>' : ''}</div>
         ${P.prevLayout ? '<div class="fitbox"><b>החדר סודר מחדש לפי האזורים החדשים.</b> מה שהוספת בעצמך נשאר. <div class="row"><button class="btn ghost sm" id="prevLay">החזרת הסידור הקודם</button> <button class="btn ghost sm" id="keepLay">להשאיר</button></div></div>' : ''}
         ${P.roomMoved ? '<div class="fitbox"><b>מידות החדר תוקנו אחרי שהעיצוב הזה נשמר.</b> הסידור נשאר כמו ששמרת, וייתכן שפריטים כבר לא יושבים נכון. <div class="row"><button class="btn ghost sm" id="fitRoom">סידור מחדש למידות החדשות</button> <button class="btn ghost sm" id="keepRoom">להשאיר</button></div></div>' : ''}
-        ${P.items.length && !P.prevLayout && P.layoutVer !== LAYOUT_VER ? '<div class="fitbox"><b>הסידור הזה נשמר לפני שחוקי הסידור עודכנו.</b><div class="row"><button class="btn ghost sm" id="toZones">סידור לפי האזורים החדשים</button></div></div>' : ''}
+        ${P.items.length && !P.prevLayout && staleLayout(P) ? '<div class="fitbox"><b>הסידור הזה נשמר לפני שחוקי הסידור עודכנו.</b><div class="row"><button class="btn ghost sm" id="toZones">סידור לפי האזורים החדשים</button></div></div>' : ''}
       </div>
       ${(P.layoutNotes || []).length ? `<div class="card"><h3>מה סודר</h3><ul class="notes">${P.layoutNotes.filter(n => !/^ציון אדריכלי \d/.test(n)).map(n => '<li>' + esc(n) + '</li>').join('')}</ul></div>` : ''}
       <details class="card more" id="planMore"${planMore ? ' open' : ''}><summary>עוד אפשרויות</summary>
@@ -680,7 +681,7 @@ function viewPlan() {
         <h3>הגדרות סידור</h3>
         <div class="f3">
           <div class="f"><label>שיטת סידור</label><select id="pSeat"><option value="zones"${zones ? ' selected' : ''}>לפי אזורים (מומלץ)</option><option value="auto"${pr.seating === 'auto' || pr.seating === 'power' ? ' selected' : ''}>קיר כוח ומולו שורת שולחנות נגרים</option><option value="round"${sel(pr.seating, 'round')}>שולחנות עגולים בלבד</option><option value="benchRows"${sel(pr.seating, 'benchRows')}>שורות שולחנות נגרים</option></select></div>
-          ${zones ? `<div class="f"><label>באמצע החדר</label><select id="pMid"><option value="auto">הכלי בוחר לפי המרחב</option><option value="round"${sel(pr.middle, 'round')}>שולחנות עגולים</option><option value="bench"${sel(pr.middle, 'bench')}>שולחנות נגרים</option></select></div>` : ''}
+          ${zones ? `<div class="f"><label>באמצע החדר</label><select id="pMid"><option value="auto">הכלי בוחר לפי המרחב</option><option value="round"${sel(pr.middle, 'round')}>שולחנות עגולים</option><option value="bench"${sel(pr.middle, 'bench')}>שולחנות נגרים</option><option value="heavy"${sel(pr.middle, 'heavy')}>שולחנות נגרים כבדים 200×100</option></select></div>` : ''}
           ${pr.seating === 'benchRows' ? `<div class="f"><label>שורות</label><select id="pBR">${[1, 2, 3].map(n => `<option${sel(pr.benchRows, n)}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>שולחנות בשורה</label><select id="pBP">${[1, 2].map(n => `<option${sel(pr.benchesPerRow, n)}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>כיסאות בכל צד</label><select id="pCS">${[2, 3, 4].map(n => `<option${sel(pr.chairsPerSide, n)}>${n}</option>`).join('')}</select></div>` : ''}
@@ -936,7 +937,7 @@ function paint() {
   paintSel(); paintSelTools();
 }
 function itemsListHtml() {
-  const TYPE_ORDER = ['bench', 'panel', 'round', 'square', 'chair', 'shelf', 'cabinet', 'bins', 'printer', 'cart', 'rug', 'pouf'];
+  const TYPE_ORDER = ['bench', 'heavy', 'panel', 'round', 'square', 'chair', 'shelf', 'cabinet', 'bins', 'printer', 'cart', 'rug', 'pouf'];
   const by = {};
   P.items.forEach(i => { const c = C[i.code]; if (!c) return; const k = i.code; by[k] = by[k] || { code: k, c, n: 0, free: 0 }; by[k].n++; if (!lockedItem(i)) by[k].free++; });
   const rows = Object.values(by).sort((a, b) => { const ta = TYPE_ORDER.indexOf(a.c.type), tb = TYPE_ORDER.indexOf(b.c.type); return (ta < 0 ? 99 : ta) - (tb < 0 ? 99 : tb) || (a.code > b.code ? 1 : -1); });

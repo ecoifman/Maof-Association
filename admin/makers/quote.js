@@ -12,7 +12,7 @@ export const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.s
 export function quoteDefaults(P, E, r2) {
   const C = E.CATALOG, has = (...t) => P.items.some(i => C[i.code] && t.includes(C[i.code].type));
   const seats = E.chairCount(P.items), age = P.prefs && P.prefs.age === 'older' ? 'כיתות ג׳ עד ו׳' : P.prefs && P.prefs.age === 'young' ? 'גן עד כיתה ב׳' : '';
-  const zones = [has('bench', 'panel') && 'אזור עבודה עם שולחן נגרות וקיר כלים', has('round', 'square') && 'שולחנות ליצירה בקבוצות', has('shelf', 'bins') && 'ספריית חומרים', has('legotable') && 'פינת לגו', has('gallery', 'dshelf') && 'גלריה ליצירות הילדים', has('inventors') && 'פינת השראה עם ממציאים'].filter(Boolean);
+  const zones = [has('bench', 'panel') && 'אזור עבודה עם שולחן נגרות וקיר כלים', has('heavy') && 'שולחנות נגרים גדולים מעץ מלא לעבודה משותפת', has('round', 'square') && 'שולחנות ליצירה בקבוצות', has('shelf', 'bins') && 'ספריית חומרים', has('legotable') && 'פינת לגו', has('gallery', 'dshelf') && 'גלריה ליצירות הילדים', has('inventors') && 'פינת השראה עם ממציאים'].filter(Boolean);
   const list = zones.length > 1 ? zones.slice(0, -1).join(', ') + ' ו' + zones[zones.length - 1] : zones[0] || '';
   return {
     intro: ['תודה שפניתם לעמותת מעוף לחינוך. אנחנו מאפיינים, מקימים ומטמיעים מרחבי מייקרים בגנים ובבתי ספר.',
