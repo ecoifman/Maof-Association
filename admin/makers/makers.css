@@ -100,7 +100,7 @@ textarea.prompt{min-height:180px;font-size:12px;direction:ltr;text-align:left}
 /* תוויות הסבר מעל התלת-ממד וההדמיות (אייל 23.12) */
 .lbls{position:absolute;inset:0;pointer-events:none;z-index:3}
 .lblwrap{position:relative;display:block;line-height:0}
-.lblwrap img{display:block;width:100%}
+.lblwrap img{display:block;width:100%;background:#e5e7eb}
 .lbl{position:absolute;transform:translate(-50%,-100%);background:rgba(15,31,46,.86);color:#fff;font:600 12px/1.25 Heebo,Arial,sans-serif;padding:4px 9px;border-radius:999px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.25);pointer-events:none}
 .lbl::after{content:'';position:absolute;left:50%;top:100%;width:2px;height:10px;margin-left:-1px;background:rgba(15,31,46,.86)}
 .lbl-bench,.lbl-panel{background:rgba(31,111,104,.92)}.lbl-bench::after,.lbl-panel::after{background:rgba(31,111,104,.92)}

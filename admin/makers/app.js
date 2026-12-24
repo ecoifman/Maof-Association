@@ -37,18 +37,78 @@ async function api(action, data, timeoutMs) {
 
 /* ---------- אחסון פרויקטים (בדפדפן) ---------- */
 const LSK = 'maofmk_';
+/* תמונות והדמיות (אייל 24.12: "האחסון מלא"): localStorage מוגבל לכ-5 מגה, ולכן כל תמונה נשמרת פעם אחת ב-IndexedDB,
+   ובפרויקט שב-localStorage נשארת רק הפניה "idb:<מפתח>". בזיכרון ובייצוא לקובץ הפרויקט תמיד מלא.
+   כלל: הפניה נכתבת רק אחרי שהתמונה נקראה חזרה מ-IndexedDB, כך שעותק מלא לא נדרס לפני שיש לו מחליף */
+const REF = 'idb:', isImg = v => typeof v === 'string' && v.length > 2000 && v.startsWith('data:');
+const pics = {
+  known: new Map(), saved: new Set(), dbp: null, // known: תוכן → מפתח
+  db() {
+    return pics.dbp || (pics.dbp = new Promise((res, rej) => {
+      const q = indexedDB.open('maofmk', 1);
+      q.onupgradeneeded = () => { q.result.createObjectStore('img', { keyPath: 'k' }); q.result.createObjectStore('backup', { keyPath: 'k' }); };
+      q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); q.onblocked = () => rej(new Error('blocked'));
+    }));
+  },
+  async tx(name, mode, fn) {
+    const db = await pics.db();
+    return new Promise((res, rej) => { const t = db.transaction(name, mode), out = fn(t.objectStore(name)); t.oncomplete = () => res(out && 'result' in out ? out.result : out); t.onerror = t.onabort = () => rej(t.error || new Error('idb')); });
+  },
+  key(v) { // cyrb53 בשני זרעים + אורך: אותה תמונה מקבלת אותו מפתח
+    let k = pics.known.get(v); if (k) return k;
+    let a = 0xdeadbeef, b = 0x41c6ce57, c = 0x9e3779b9, d = 0x85ebca6b;
+    for (let i = 0; i < v.length; i++) { const ch = v.charCodeAt(i); a = Math.imul(a ^ ch, 2654435761); b = Math.imul(b ^ ch, 1597334677); c = Math.imul(c ^ ch, 3266489909); d = Math.imul(d ^ ch, 668265263); }
+    k = [a, b, c, d].map(n => ((n ^ (n >>> 15)) >>> 0).toString(36)).join('') + '-' + v.length.toString(36);
+    pics.known.set(v, k); return k;
+  },
+  split(p) { const imgs = new Map(); const json = JSON.stringify(p, (_, v) => { if (!isImg(v)) return v; const k = pics.key(v); imgs.set(k, v); return REF + k; }); return { json, imgs }; },
+  async put(imgs) { // כותב, ואז קורא חזרה ומשווה
+    const need = [...imgs].filter(([k]) => !pics.saved.has(k)); if (!need.length) return;
+    await pics.tx('img', 'readwrite', s => { need.forEach(([k, d]) => s.put({ k, d, t: Date.now() })); });
+    for (const [k, d] of need) { const r = await pics.tx('img', 'readonly', s => s.get(k)); if (!r || r.d !== d) throw new Error('התמונה לא נשמרה'); pics.saved.add(k); }
+  },
+  async join(p) { // מחזיר לפרויקט את התמונות עצמן; מה שחסר נשאר הפניה, כדי ששמירה לא תמחק אותו
+    const keys = new Set(), walk = (o, f) => { if (o && typeof o === 'object') Object.keys(o).forEach(n => { const v = o[n]; if (typeof v === 'string') { if (v.startsWith(REF)) f(o, n, v.slice(REF.length)); } else walk(v, f); }); };
+    walk(p, (o, n, k) => keys.add(k)); if (!keys.size) return 0;
+    const got = new Map(); await Promise.all([...keys].map(async k => { const r = await pics.tx('img', 'readonly', s => s.get(k)); if (r) { got.set(k, r.d); pics.known.set(r.d, k); pics.saved.add(k); } }));
+    walk(p, (o, n, k) => { if (got.has(k)) o[n] = got.get(k); }); return keys.size - got.size;
+  }
+};
 const store = {
   index() { try { return JSON.parse(localStorage.getItem(LSK + 'index')) || { list: [], cur: null }; } catch (e) { return { list: [], cur: null }; } },
-  saveIndex(ix) { localStorage.setItem(LSK + 'index', JSON.stringify(ix)); },
-  load(id) { store.flush(); try { const p = migrate(JSON.parse(localStorage.getItem(LSK + 'p_' + id))); if (p && p.items && dropOrphanChairs(p)) p.layoutNotes = (p.layoutNotes || []).filter(n => !/^שורות שולחנות נגרים/.test(n)); return p; } catch (e) { return null; } },
-  /* הפרויקט כולל את התמונות (כמה מגה), ולכן כמה שינויים רצופים נכתבים פעם אחת, רבע שנייה אחרי האחרון.
-     flush כותב מיד: כשעוזבים את הדף, עוברים לשונית או טוענים פרויקט */
-  pending: null, timer: 0,
-  flush() {
-    clearTimeout(store.timer); const p = store.pending; store.pending = null; if (!p) return;
-    try { localStorage.setItem(LSK + 'p_' + p.id, JSON.stringify(p)); }
-    catch (e) { toast('האחסון בדפדפן מלא. ייצאו את הפרויקט לקובץ או מחקו תמונות.'); }
+  saveIndex(ix) { try { localStorage.setItem(LSK + 'index', JSON.stringify(ix)); } catch (e) { console.warn(e); } },
+  async load(id) {
+    await store.flush();
+    try {
+      const raw = JSON.parse(localStorage.getItem(LSK + 'p_' + id)); if (!raw) return null;
+      let miss = 0; try { miss = await pics.join(raw); } catch (e) { console.warn(e); miss = 1; }
+      if (miss) toast('חלק מהתמונות של החדר לא נטענו. נסו לרענן את הדף, ואל תמחקו את החדר.', 9000);
+      const p = migrate(raw); if (p && p.items && dropOrphanChairs(p)) p.layoutNotes = (p.layoutNotes || []).filter(n => !/^שורות שולחנות נגרים/.test(n)); return p;
+    } catch (e) { return null; }
   },
+  /* כמה שינויים רצופים נכתבים פעם אחת, רבע שנייה אחרי האחרון. flush כותב מיד: כשעוזבים את הדף, עוברים לשונית או טוענים פרויקט */
+  pending: null, flying: null, epoch: 0, timer: 0, busy: Promise.resolve(), failed: 0, // flying = נכתב ברגע זה
+  put(id, json) { localStorage.setItem(LSK + 'p_' + id, json); },
+  flush() { clearTimeout(store.timer); return (store.busy = store.busy.then(store.write, store.write)); },
+  async write() {
+    const p = store.pending; if (!p) return; store.pending = null; store.flying = p; const ep = store.epoch, ok = () => !store.gone.has(p.id) && ep === store.epoch; // leave כתב בינתיים מצב חדש יותר? לא דורסים
+    const { json, imgs } = pics.split(p); // צילום מצב לפני כל המתנה
+    try {
+      try { await pics.put(imgs); if (ok()) store.put(p.id, json); }
+      catch (e) { console.warn(e); if (ok()) store.put(p.id, JSON.stringify(p)); } // אין IndexedDB (למשל גלישה פרטית): כמו קודם
+      store.failed = 0;
+    } catch (e) {
+      if (!store.pending) store.pending = p; // לא מוותרים על השינוי: ננסה שוב
+      if (!store.failed++) toast('השמירה בדפדפן נכשלה. אל תסגרו את הלשונית: לחצו ⋯ ואז 1 כדי לייצא את החדר לקובץ.', 12000);
+      clearTimeout(store.timer); store.timer = setTimeout(store.flush, 15000);
+    } finally { store.flying = null; }
+  },
+  leave() { // הדף נסגר: אי אפשר לחכות ל-IndexedDB, ולכן כותבים מיד מה שאפשר
+    const p = store.pending || store.flying; if (!p || store.gone.has(p.id)) return; const done = () => { store.pending = null; store.epoch++; }, { json, imgs } = pics.split(p);
+    if ([...imgs.keys()].every(k => pics.saved.has(k))) { try { store.put(p.id, json); done(); } catch (e) {} return; }
+    try { store.put(p.id, JSON.stringify(p)); done(); } catch (e) { store.flush(); }
+  },
+  gone: new Set(),
   save(p) {
     p.updated = Date.now();
     if (store.pending && store.pending !== p) store.flush();
@@ -58,10 +118,27 @@ const store = {
     if (row) row.name = p.name; else ix.list.push({ id: p.id, name: p.name });
     ix.cur = p.id; store.saveIndex(ix);
   },
-  remove(id) { if (store.pending && store.pending.id === id) { clearTimeout(store.timer); store.pending = null; } localStorage.removeItem(LSK + 'p_' + id); const ix = store.index(); ix.list = ix.list.filter(r => r.id !== id); if (ix.cur === id) ix.cur = ix.list[0] && ix.list[0].id; store.saveIndex(ix); }
+  remove(id) { store.gone.add(id); if (store.pending && store.pending.id === id) { clearTimeout(store.timer); store.pending = null; } localStorage.removeItem(LSK + 'p_' + id); const ix = store.index(); ix.list = ix.list.filter(r => r.id !== id); if (ix.cur === id) ix.cur = ix.list[0] && ix.list[0].id; store.saveIndex(ix); },
+  /* פעם אחת לכל חדר ישן: עותק גיבוי מלא ב-IndexedDB, ורק אז התמונות עוברות. שום דבר לא נמחק אם שלב נכשל */
+  async shrink() {
+    const keys = Object.keys(localStorage).filter(k => k.startsWith(LSK + 'p_'));
+    for (const lk of keys) {
+      const txt = localStorage.getItem(lk); if (!txt || txt.indexOf('"data:') < 0) continue;
+      try {
+        await pics.tx('backup', 'readwrite', s => s.put({ k: lk, d: txt, t: Date.now() }));
+        const b = await pics.tx('backup', 'readonly', s => s.get(lk)); if (!b || b.d !== txt) continue;
+        const { json, imgs } = pics.split(JSON.parse(txt)); await pics.put(imgs);
+        if (localStorage.getItem(lk) === txt) localStorage.setItem(lk, json); // לשונית אחרת שמרה בינתיים? משאירים את שלה
+      } catch (e) { console.warn('shrink', e); }
+    }
+  },
+  async tidy() { // תמונות שאף חדר לא מפנה אליהן כבר 30 יום
+    const used = Object.keys(localStorage).filter(k => k.startsWith(LSK + 'p_')).map(k => localStorage.getItem(k)).join('\n'), old = Date.now() - 30 * 864e5;
+    await pics.tx('img', 'readwrite', s => { s.openCursor().onsuccess = e => { const c = e.target.result; if (!c) return; if (c.value.t < old && !used.includes(REF + c.key)) c.delete(); c.continue(); }; });
+  }
 };
-window.addEventListener('pagehide', () => store.flush());
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') store.flush(); });
+window.addEventListener('pagehide', () => store.leave());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') store.leave(); });
 /* עדכון פרויקטים ישנים: לפחות 6 כיסאות סביב שולחן עגול (בקשת אייל, 13.12) — הכיסאות מתווספים בסידור הבא */
 function migrate(p) {
   if (!p) return p;
@@ -296,14 +373,14 @@ function renderHeader() {
   $('pname').textContent = P.name + ' · ' + r2(P.room.L) + '×' + r2(P.room.W) + ' מ׳';
   document.querySelectorAll('#steps button').forEach(b => b.classList.toggle('on', b.dataset.step === step));
 }
-$('projSel').onchange = e => { const p = store.load(e.target.value); if (p) { P = p; const ix = store.index(); ix.cur = p.id; store.saveIndex(ix); go('room'); } };
+$('projSel').onchange = async e => { const p = await store.load(e.target.value); if (p) { P = p; const ix = store.index(); ix.cur = p.id; store.saveIndex(ix); go('room'); } };
 $('projNew').onclick = () => { P = newProject(false); save(); go('room'); };
-$('projMore').onclick = () => {
+$('projMore').onclick = async () => {
   const a = prompt('פעולות: 1 = ייצוא לקובץ, 2 = ייבוא מקובץ, 3 = שכפול, 4 = מחיקה, 5 = טעינת חדר 1 לדוגמה', '1');
   if (a === '1') { const b = new Blob([JSON.stringify(P)], { type: 'application/json' }); const u = URL.createObjectURL(b); const l = document.createElement('a'); l.href = u; l.download = 'maker-room-' + P.name + '.json'; l.click(); }
   else if (a === '2') $('jsonIn').click();
   else if (a === '3') { P = JSON.parse(JSON.stringify(P)); P.id = 'p' + Date.now().toString(36); P.name += ' (עותק)'; save(); go(step); }
-  else if (a === '4' && confirm('למחוק את "' + P.name + '"?')) { store.remove(P.id); const ix = store.index(); P = ix.cur ? store.load(ix.cur) : newProject(true); save(); go('room'); }
+  else if (a === '4' && confirm('למחוק את "' + P.name + '"?')) { store.remove(P.id); const ix = store.index(); P = (ix.cur && await store.load(ix.cur)) || newProject(true); save(); go('room'); }
   else if (a === '5') { P = newProject(true); save(); go('room'); }
 };
 $('jsonIn').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const p = JSON.parse(await f.text()); p.id = 'p' + Date.now().toString(36); P = p; save(); go('room'); } catch (x) { toast('הקובץ לא תקין'); } e.target.value = ''; };
@@ -1223,6 +1300,23 @@ function paintSignFix(root) {
   });
 }
 const labelsHtml = list => (list || []).map(l => `<span class="lbl lbl-${esc(l.key || '')}" style="left:${(l.u * 100).toFixed(1)}%;top:${(l.v * 100).toFixed(1)}%">${esc(l.text)}</span>`).join('');
+/* תוויות לא עולות זו על זו ולא נחתכות: מודדים בגודל שבו התמונה מוצגת, מזיזים למעלה או למטה, ומה שאין לו מקום לא מוצג */
+function tidyLabels(root) {
+  (root || document).querySelectorAll('.lblwrap').forEach(w => {
+    const W = w.clientWidth, H = w.clientHeight, els = [...w.querySelectorAll('.lbl')]; if (!W || H < 40 || !els.length) return;
+    const put = [];
+    els.map(e => { if (!e.dataset.u) { e.dataset.u = parseFloat(e.style.left); e.dataset.v = parseFloat(e.style.top); } e.style.visibility = ''; return { e, x: e.dataset.u / 100 * W, y: e.dataset.v / 100 * H, w: e.offsetWidth, h: e.offsetHeight }; })
+      .sort((a, b) => b.y - a.y).forEach(q => {
+        const x = Math.min(W - q.w / 2 - 2, Math.max(q.w / 2 + 2, q.x)), step = q.h + 3;
+        const ok = y => y - q.h >= 2 && y <= H - 2 && !put.some(r => Math.abs(r.x - x) < (r.w + q.w) / 2 + 3 && Math.abs(r.y - y) < step);
+        const y = [0, -1, -2, 1, -3, 2].map(n => q.y + n * step).find(ok);
+        if (y == null) { q.e.style.visibility = 'hidden'; return; }
+        q.e.style.left = (x / W * 100).toFixed(2) + '%'; q.e.style.top = (y / H * 100).toFixed(2) + '%'; put.push({ x, y, w: q.w });
+      });
+  });
+}
+document.addEventListener('load', e => { const w = e.target.closest && e.target.closest('.lblwrap'); if (w) tidyLabels(w.parentNode); }, true);
+window.addEventListener('resize', () => tidyLabels());
 const showLabels = () => P.showLabels !== false;
 const withLabels = (imgHtml, labels, rec) => `<div class="lblwrap">${imgHtml}${signFixHtml(rec)}${showLabels() ? labelsHtml(labels) : ''}</div>`;
 
@@ -1232,7 +1326,7 @@ function viewRender() {
   $('main').innerHTML = `<div class="grid">
     <div>
       <div class="card"><h2>הדמיה אוטומטית</h2>
-        ${errs.length ? `<div class="issues"><li class="error">⛔ יש ${errs.length} שגיאות בתכנון. מומלץ לתקן לפני הדמיה.</li></div>` : ''}
+        ${errs.length ? `<div class="issues"><li class="error">⛔ ${errs.length === 1 ? 'יש שגיאה אחת בתכנון' : 'יש ' + errs.length + ' שגיאות בתכנון'}. מומלץ לתקן לפני הדמיה: ${errs.slice(0, 3).map(i => esc(E.cleanName(i.msg))).join('; ')} <button class="btn ghost sm" id="fixPlan">לתכנון</button></li></div>` : ''}
         <p class="hint">בלי תמונות: ההדמיה נוצרת ישירות מהתלת-ממד, במבט מהכניסה אל הקיר המרכזי. לזווית אחרת: בשלב 3 מסובבים את המבט ולוחצים "הדמיה מהזווית הזו".<br>לכל תמונה מכוילת (📷) נשלחת הסצנה התלת-ממדית מאותה זווית. ה-AI (Higgsfield) מחליף רק חומרים ותאורה, בלי לשנות גדלים, מיקומים או זווית. בפינת כל הדמיה מוצג התלת-ממד שממנו נוצרה, להשוואה.</p>
         ${photosHtml(true)}
         <div class="row"><div class="f"><label>מודל הדמיה</label><select id="rModel">${E.RENDER_MODELS.map(m => `<option value="${m.id}"${(P.renderModel || 'sunburst') === m.id ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div>
@@ -1253,6 +1347,7 @@ function viewRender() {
   $('rModel').onchange = () => { P.renderModel = $('rModel').value; save(); };
   $('usePhoto').onchange = () => { P.usePhoto = $('usePhoto').checked; save(); };
   $('styleRef').onchange = () => { P.styleRef = $('styleRef').checked; save(); };
+  if ($('fixPlan')) $('fixPlan').onclick = () => go('plan');
   $('go').onclick = startRenders;
   $('wallOpts').onclick = () => {
     go('3d');
@@ -1278,7 +1373,7 @@ function paintRenders() {
   host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure${staleRender(r) && r.status === 'done' ? ' class="stale"' : ''}>${staleRender(r) && r.status === 'done' ? '<div class="stalenote">⚠ ההדמיה הזו נוצרה לפני השינויים האחרונים בתכנון, ולכן היא לא תואמת לחדר כפי שהוא עכשיו. היא נשמרת כאן, אבל לא נכנסת לדוח. כדי לקבל הדמיה עדכנית מאותה זווית, לחצו שוב על יצירת ההדמיות.</div>' : ''}${(() => { const ph = r.photoId && P.photos.find(p => p.id === r.photoId); return ph ? `<div class="vsphoto"><img src="${ph.data}" alt=""><span>התמונה שבחרת${ph.cam ? '' : ' (לא מכוילת)'}</span></div>` : ''; })()}${r.url ? `<div class="pair"><a href="${esc(r.url)}" target="_blank">${withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r)}</a>${r.scene ? `<img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה">` : ''}</div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
     <figcaption><span>${r.status === 'pending' ? '⏳ בעבודה…' : r.status === 'done' ? '✅ ' + new Date(r.created).toLocaleString('he-IL') : '⛔ ' + esc(r.error || 'נכשל')}${r.model === 'local' ? ' · תמונה ריאליסטית מהתלת-ממד' : r.model ? ' · ' + esc((E.RENDER_MODELS.find(m => m.id === r.model) || {}).name || r.model) : ''}</span>
     <span><label><input type="checkbox" data-pick="${r.id}"${r.inReport && !staleRender(r) ? ' checked' : ''}${staleRender(r) ? ' disabled title="הדמיה ישנה לא נכנסת לדוח"' : ''}> בדוח</label> <button data-rdel="${r.id}">🗑</button></span></figcaption></figure>`).join('') : '<p class="hint">עוד אין הדמיות.</p>';
-  paintSignFix(host);
+  paintSignFix(host); tidyLabels(host);
   host.querySelectorAll('[data-pick]').forEach(c => c.onchange = () => { P.renders.find(r => r.id === c.dataset.pick).inReport = c.checked; save(); });
   host.querySelectorAll('[data-rdel]').forEach(b => b.onclick = () => { P.renders = P.renders.filter(r => r.id !== b.dataset.rdel); save(); paintRenders(); });
 }
@@ -1371,7 +1466,7 @@ function viewOut() {
   </div>`;
   paintPricing();
   $('lblOnO').onchange = () => { P.showLabels = $('lblOnO').checked; save(); viewOut(); };
-  paintSignFix($("main"));
+  paintSignFix($("main")); tidyLabels($("main"));
   $('print').onclick = () => window.print();
   $('snap').onclick = async () => { P.lastScene = (await shoot())[0].data; save(); viewOut(); };
 }
@@ -1428,7 +1523,7 @@ function viewQuote() {
     </div><div class="report quote" id="qdoc"></div></div>`;
   const draw = () => {
     $('qdoc').innerHTML = quoteDoc({ to: q.to, role: q.role, school: q.school, date: fmtDate(q.date), until: fmtDate(addDays(q.date, q.days)), intro: val('intro'), pay: q.pay, terms: val('terms'), quote: doc, pics: pics().filter(p => p.on) });
-    paintSignFix($('qdoc'));
+    paintSignFix($('qdoc')); tidyLabels($('qdoc'));
     const miss = [['to', 'שם'], ['school', 'בית ספר']].filter(m => !q[m[0]]).map(m => m[1]);
     $('qMiss').textContent = miss.length ? 'עוד לא מולא: ' + miss.join(', ') + '. בהצעה יישאר שם קו ריק.' : '';
   };
@@ -1463,9 +1558,12 @@ function viewQuote() {
 }
 
 /* ---------- התחלה ---------- */
-(function init() {
+(async function init() {
+  await store.shrink(); // חדרים שנשמרו עם התמונות בפנים
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   const ix = store.index();
-  P = ix.cur && store.load(ix.cur);
+  P = ix.cur && await store.load(ix.cur);
+  setTimeout(() => store.tidy().catch(() => {}), 8000);
   if (!P) P = newProject(true);
   save(); // שומר גם עדכון גרסה של פרויקט ישן
   go('room');
