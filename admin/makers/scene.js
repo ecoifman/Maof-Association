@@ -286,6 +286,17 @@ function buildItem(it) {
       else if (k === 2) { g.add(cyl(0.04, 0.08, col, x, y, 0, 14)); g.add(cyl(0.025, 0.05, cols[(i + 2) % cols.length], x, y + 0.08, 0, 12)); } // פסל חימר
       else g.add(box(0.12, 0.09, 0.012, col, x, y, -dd / 2 + 0.03)); // ציור/לוח עבודה
     }
+  } else if (c.type === 'boomerang') { // מדפיית בומרנג: גב עץ בצורת יהלום משופע עם 5 מדפים קצרים
+    const z0 = it.z != null ? it.z : c.z, t = 0.018, lx = y => y < 0.42 * h ? -w / 2 + (0.42 * h - y) / (0.42 * h) * 0.7 * w : -w / 2 + (y - 0.42 * h) / (0.58 * h) * 0.7 * w;
+    const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0.42 * h); sh.lineTo(0.2 * w, h); sh.lineTo(w / 2, h); sh.lineTo(w / 2, 0); sh.lineTo(0.2 * w, 0); sh.closePath();
+    const back = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false }), mat(BIRCH)); back.position.set(0, z0, -d / 2); back.castShadow = back.receiveShadow = true; g.add(back);
+    const cols = [0xc46a55, 0xd8b062, 0x5e9e9c, 0x4d6c9c, 0xc56b8e];
+    [0.1, 0.3, 0.5, 0.7, 0.88].forEach((f, i) => {
+      const y = f * h, x0 = lx(y) + 0.03, sw = w / 2 - x0;
+      g.add(box(sw, t, d - t, BIRCH, x0 + sw / 2, z0 + y, t / 2));
+      g.add(box(0.06, 0.07, 0.06, cols[i], x0 + sw * 0.35, z0 + y + t, 0.01)); // עבודה קטנה על המדף
+      if (i % 2 === 0) g.add(box(0.03, 0.11, 0.08, cols[(i + 2) % 5], x0 + sw * 0.75, z0 + y + t, 0)); // ספר
+    });
   } else if (c.type === 'magnet') {
     const z0 = it.z != null ? it.z : c.z, sw = 0.23, gap = w - 2 * sw;
     [-1, 1].forEach(s => g.add(box(sw, h, 0.004, 0xd9a89a, s * (sw / 2 + gap / 2), z0, d / 2 - 0.002)));
