@@ -2,9 +2,12 @@
  * זרימה: תמונות → מידות (AI + אישור) → סידור לפי חוקים → תלת-ממד בזווית התמונה → הדמיה אוטומטית → דוח להדפסה. */
 // אותה גרסה כמו app.js (מ-index.html), כדי שגם המודולים האלה ייטענו מחדש אחרי עדכון
 const VQ = new URL(import.meta.url).search;
-const { drawPlan, planSvg } = await import('./plan.js' + VQ);
-const { createScene, thumbnail } = await import('./scene.js' + VQ);
-const { quoteDoc, quoteDefaults, fmtDate, addDays } = await import('./quote.js' + VQ); // מסמך הצעת המחיר ללקוח
+// התלת-ממד (three.js, תמונות החומרים) נטען ברקע, והמסך הראשון לא מחכה לו. need3d() לפני כל שימוש
+let createScene = null, thumbnail = null;
+const load3d = import('./scene.js' + VQ).then(m => { createScene = m.createScene; thumbnail = m.thumbnail; });
+load3d.catch(e => console.warn('3D', e));
+const need3d = () => load3d.catch(() => { throw new Error('התלת-ממד לא נטען. בדקו את החיבור לאינטרנט ורעננו את הדף'); });
+const [{ drawPlan, planSvg }, { quoteDoc, quoteDefaults, fmtDate, addDays }] = await Promise.all([import('./plan.js' + VQ), import('./quote.js' + VQ)]); // quote.js: מסמך הצעת המחיר ללקוח
 
 const E = window.MakerEngine, C = E.CATALOG;
 const LS = window.MakerLayout; // ציון אדריכלי ואופטימיזציה (layout-score.js)
@@ -37,17 +40,28 @@ const LSK = 'maofmk_';
 const store = {
   index() { try { return JSON.parse(localStorage.getItem(LSK + 'index')) || { list: [], cur: null }; } catch (e) { return { list: [], cur: null }; } },
   saveIndex(ix) { localStorage.setItem(LSK + 'index', JSON.stringify(ix)); },
-  load(id) { try { const p = migrate(JSON.parse(localStorage.getItem(LSK + 'p_' + id))); if (p && p.items && dropOrphanChairs(p)) p.layoutNotes = (p.layoutNotes || []).filter(n => !/^שורות שולחנות נגרים/.test(n)); return p; } catch (e) { return null; } },
-  save(p) {
-    p.updated = Date.now();
+  load(id) { store.flush(); try { const p = migrate(JSON.parse(localStorage.getItem(LSK + 'p_' + id))); if (p && p.items && dropOrphanChairs(p)) p.layoutNotes = (p.layoutNotes || []).filter(n => !/^שורות שולחנות נגרים/.test(n)); return p; } catch (e) { return null; } },
+  /* הפרויקט כולל את התמונות (כמה מגה), ולכן כמה שינויים רצופים נכתבים פעם אחת, רבע שנייה אחרי האחרון.
+     flush כותב מיד: כשעוזבים את הדף, עוברים לשונית או טוענים פרויקט */
+  pending: null, timer: 0,
+  flush() {
+    clearTimeout(store.timer); const p = store.pending; store.pending = null; if (!p) return;
     try { localStorage.setItem(LSK + 'p_' + p.id, JSON.stringify(p)); }
     catch (e) { toast('האחסון בדפדפן מלא. ייצאו את הפרויקט לקובץ או מחקו תמונות.'); }
+  },
+  save(p) {
+    p.updated = Date.now();
+    if (store.pending && store.pending !== p) store.flush();
+    store.pending = p; clearTimeout(store.timer);
+    if (localStorage.getItem(LSK + 'p_' + p.id) == null) store.flush(); else store.timer = setTimeout(store.flush, 250);
     const ix = store.index(), row = ix.list.find(r => r.id === p.id);
     if (row) row.name = p.name; else ix.list.push({ id: p.id, name: p.name });
     ix.cur = p.id; store.saveIndex(ix);
   },
-  remove(id) { localStorage.removeItem(LSK + 'p_' + id); const ix = store.index(); ix.list = ix.list.filter(r => r.id !== id); if (ix.cur === id) ix.cur = ix.list[0] && ix.list[0].id; store.saveIndex(ix); }
+  remove(id) { if (store.pending && store.pending.id === id) { clearTimeout(store.timer); store.pending = null; } localStorage.removeItem(LSK + 'p_' + id); const ix = store.index(); ix.list = ix.list.filter(r => r.id !== id); if (ix.cur === id) ix.cur = ix.list[0] && ix.list[0].id; store.saveIndex(ix); }
 };
+window.addEventListener('pagehide', () => store.flush());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') store.flush(); });
 /* עדכון פרויקטים ישנים: לפחות 6 כיסאות סביב שולחן עגול (בקשת אייל, 13.12) — הכיסאות מתווספים בסידור הבא */
 function migrate(p) {
   if (!p) return p;
@@ -242,6 +256,7 @@ function applyRemoved(p, prefs) {
 /* תלת-ממד מחוץ לשלב 3 (אייל 23.12): תמונות מבט-על לכל הצעה, וחלון סיבוב חופשי */
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
 async function shots3d(list, w, cam) {
+  await need3d();
   const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + (w || 640) + 'px;height:' + Math.round((w || 640) * 0.66) + 'px';
   document.body.appendChild(host);
   const sc = createScene(host); sc.resize(); const out = [];
@@ -253,8 +268,9 @@ function open3d(title, room, items, centralWall, look, listHtml) {
   const m = document.createElement('div'); m.className = 'modal3d';
   m.innerHTML = `<div class="box"><div class="hd"><b>${esc(title)}</b><button class="btn ghost sm" data-x>✕ סגירה</button></div><div class="v"></div><div class="hint">גוררים כדי לסובב, גלגלת או צביטה לזום</div>${listHtml || ''}</div>`;
   document.body.appendChild(m);
-  const sc = createScene(m.querySelector('.v')); sc.update(room, items, centralWall, look); sc.setOrbit();
-  const close = () => { sc.dispose(); m.remove(); };
+  let sc = null, open = true;
+  need3d().then(() => { if (!open) return; sc = createScene(m.querySelector('.v')); sc.update(room, items, centralWall, look); sc.setOrbit(); }).catch(e => toast(e.message, 6000));
+  const close = () => { open = false; if (sc) sc.dispose(); m.remove(); };
   m.querySelector('[data-x]').onclick = close; m.onclick = e => { if (e.target === m) close(); };
 }
 /* רשימת הרהיטים המוצעים בסידור (בלי שילוט CNC), לתצוגה ליד התלת-ממד */
@@ -295,7 +311,9 @@ document.querySelectorAll('#steps button').forEach(b => b.onclick = () => go(b.d
 
 function go(s) {
   if (step === 'room' && s !== 'room' && P.items.length && P.layoutRoom !== roomKey(P.room)) { relayoutToRoom(P); P.prompt = P.promptManual ? P.prompt : null; save(); toast('הרהיטים סודרו מחדש לפי המידות שתיקנת'); }
-  if (realJob) { realJob.cancel(); realJob = null; } if (scene3) { scene3.dispose(); scene3 = null; } step = s; renderHeader(); ({ room: viewRoom, plan: viewPlan, '3d': view3d, render: viewRender, out: viewOut, quote: viewQuote })[s](); window.scrollTo(0, 0); }
+  if (realJob) { realJob.cancel(); realJob = null; } if (scene3) { scene3.dispose(); scene3 = null; } step = s; renderHeader();
+  if (s === '3d' && !createScene) { $('main').innerHTML = '<p class="hint" style="text-align:center;padding:60px">טוען את התלת-ממד…</p>'; need3d().then(() => { if (step === '3d') go('3d'); }).catch(e => { if (step === '3d') $('main').firstChild.textContent = e.message; }); return; }
+  ({ room: viewRoom, plan: viewPlan, '3d': view3d, render: viewRender, out: viewOut, quote: viewQuote })[s](); window.scrollTo(0, 0); }
 
 /* ---------- תמונות ---------- */
 function resizeImage(src, max) {
@@ -1046,10 +1064,12 @@ function paintGallery() {
   const ks = galleryItems();
   g.innerHTML = ks.map(k => `<div class="gtile" draggable="true" data-code="${esc(k)}" title="${esc(k + ' · ' + C[k].name)}"><img data-th="${esc(k)}" alt=""><span><b class="ltr">${esc(k)}</b> ${esc(C[k].name)}</span><small class="ltr">${Math.round(C[k].w * 100)}×${Math.round(C[k].d * 100)}×${Math.round(C[k].h * 100)}</small></div>`).join('') || '<p class="hint">אין פריטים מתאימים.</p>';
   g.querySelectorAll('.gtile').forEach(t => t.ondragstart = ev => { ev.dataTransfer.setData('text/maker-code', t.dataset.code); ev.dataTransfer.effectAllowed = 'copy'; });
-  // תמונות ממוזערות בתלת-ממד, נוצרות בהדרגה כדי לא לתקוע את הדף
-  const imgs = [...g.querySelectorAll('img[data-th]')];
-  const step = () => { const im = imgs.shift(); if (!im) return; if (im.isConnected) { const c = C[im.dataset.th]; im.src = c.type === 'cnc' && c.img ? c.img : thumbnail(im.dataset.th); } setTimeout(step, 0); };
-  step();
+  // תמונות ממוזערות: רק למה שנראה בגלריה, אחת בכל פעם ובזמן פנוי, כדי שהחדר עצמו ייפתח קודם
+  const queue = [], idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 1000 }) : f => setTimeout(f, 30);
+  let busy = false;
+  const next = () => { const im = queue.shift(); if (!im || !im.isConnected) { if (queue.length && im) return next(); busy = false; return; } im.src = thumbnail(im.dataset.th); idle(next); };
+  const io = new IntersectionObserver(es => { es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); queue.push(e.target); } }); if (queue.length && !busy) { busy = true; idle(next); } }, { root: g, rootMargin: '150px' });
+  g.querySelectorAll('img[data-th]').forEach(im => { const c = C[im.dataset.th]; if (c.type === 'cnc' && c.img) { im.loading = 'lazy'; im.src = c.img; } else io.observe(im); });
 }
 function bind3dEditing(host) {
   galCat = galCat || 0;
@@ -1278,6 +1298,8 @@ async function startRenders() {
   const fromScene = !targets.length;
   if (fromScene) targets = [null];
   $('go').disabled = true;
+  try { await need3d(); } catch (e) { if ($('go')) $('go').disabled = false; return toast(e.message, 6000); }
+  if (!$('three')) return;
   const sc = createScene($('three'));
   sc.update(P.room, P.items, P.centralWall, P.look);
   for (const ph of targets) {
@@ -1356,6 +1378,7 @@ function viewOut() {
 
 /* צילומי תלת-ממד עדכניים של החדר: מהזווית של התמונה המכוילת (או מהכניסה). both = להצעת המחיר: מבט אל הקיר המרכזי ומבט ממנו */
 async function shoot(both) {
+  await need3d();
   const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1'; document.body.appendChild(d);
   const sc = createScene(d), ph = P.photos.find(p => p.cam), out = [];
   sc.update(P.room, P.items, P.centralWall, P.look);

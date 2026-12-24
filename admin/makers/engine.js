@@ -574,6 +574,8 @@
         var len = wallLen(room, wl), goal = aim(wl);
         var on = items.filter(function (i) { return i.wall === wl; }).map(function (i) { var s = itemSize(i), tt = wl === 'S' || wl === 'N' ? i.x : i.y, z = onFloor(i.code) ? 0 : i.z != null ? i.z : 1.2; return [tt - s.w / 2 - m, tt + s.w / 2 + m, z - m, z + s.h + m]; })
           .concat((room.openings || []).filter(function (i) { return i.wall === wl; }).map(function (i) { var z = i.sill || 0; return [i.offset - 0.05, i.offset + i.width + 0.05, z - 0.05, z + (i.height || 2.1) + 0.05]; }));
+        // o.clear: פריט שהילדים מפעילים, ולכן צריך רצפה פנויה לפניו (שטיח ופופים לא מפריעים)
+        if (o.clear) items.forEach(function (i) { var ty = CATALOG[i.code].type; if (!onFloor(i.code) || ty === 'rug' || ty === 'pouf') return; var b = bbox(footprint(i)); if (nearWallDist(room, b, wl) < o.clear) on.push(wl === 'S' || wl === 'N' ? [b.x0, b.x1, 0, 9] : [b.y0, b.y1, 0, 9]); });
         for (var z = o.z0 != null ? o.z0 : 1.0; z <= Math.min(o.z1 || 9, H - 0.08) - h + 1e-9; z += 0.05) for (var t = w / 2 + 0.08; t <= len - w / 2 - 0.08 + 1e-9; t += 0.1) {
           if (on.some(function (r) { return t + w / 2 > r[0] && t - w / 2 < r[1] && z + h > r[2] && z < r[3]; })) continue;
           var sc = Math.abs(t - goal[0]) + 1.6 * Math.abs(z + h / 2 - goal[1]) + wi * 10; if (!best || sc < best.sc) best = { sc: sc, w: wl, t: t, z: z };
@@ -594,7 +596,7 @@
     // פריטי השראה: גלגלי שיניים בגובה הילדים, לוחות שרטוט וקיר רעיונות. נתלים רק במקום פנוי, אחרי 3 המשפטים הראשונים
     var decor = function (code, walls, z, o) { var d = hang(code, walls, function (wl) { return [mid(wl), z]; }, Object.assign({ id: 'insp-' + code }, o)); if (d) auto(d); return d; };
     var extraInsp = [], gearsIn = false;
-    var placeGears = function () { if (gearsIn) return; gearsIn = true; if (['M', 'S'].some(function (s) { return decor('GW1', iWalls, 0.95, { size: s, z0: 0.45, z1: 1.5 }); })) extraInsp.push('קיר גלגלי שיניים שהילדים מסובבים'); };
+    var placeGears = function () { if (gearsIn) return; gearsIn = true; if ([['M', 0.7], ['S', 0.7], ['S', 0.45]].some(function (s) { return decor('GW1', iWalls, 0.95, { size: s[0], clear: s[1], z0: 0.45, z1: 1.5 }); })) extraInsp.push('קיר גלגלי שיניים שהילדים מסובבים'); };
     QUOTES.forEach(function (code) {
       if (insp >= 3) placeGears();
       var qi = hang(code, iWalls, function (wl) { return [mid(wl), 1.9]; }, { z0: 1.15, id: 'quote-' + code, margin: 0.12 }); if (!qi) return;
@@ -609,7 +611,7 @@
       if (rugI) { var z5 = hang('Z05', [opp].concat(adjacent(cw)), by(rugI, 1.5), { z0: 1.0 }); if (z5) auto(z5); }
     }
     if (decor('BP1', iWalls, 1.6, { z0: 1.1, z1: 2.1 })) extraInsp.push('לוחות שרטוט של המצאות');
-    if (decor('CL1', iWalls, 1.1, { z0: 0.7, z1: 1.6 })) extraInsp.push('קיר רעיונות עם קליפסים לשרטוטי הילדים');
+    if ([1.6, 1.1, 0.8].some(function (w) { return decor('CL1', iWalls, 1.1, { w: w, z0: 0.7, z1: 1.7 }); })) extraInsp.push('קיר רעיונות עם קליפסים לשרטוטי הילדים');
     if (extraInsp.length) notes.push('נוספו לקירות: ' + extraInsp.join(', '));
     // 6. קישוטים ושלטים שביקשת, ועגלה
     ex.filter(function (c) { return CATALOG[c].wallMount && c !== 'T01'; }).forEach(function (code, k) {
@@ -1008,7 +1010,14 @@
     }
     var cx = (zone.x0 + zone.x1) / 2, cy = (zone.y0 + zone.y1) / 2;
     // תיבת הקבוצה בפועל (שולחן + כל הכיסאות), כדי שהמעבר בין קבוצות יעמוד בבדיקת החוקים
+    // אותן נקודות נבדקות שוב ושוב לכל נקודת פתיחה, ולכן התיבה מחושבת פעם אחת לכל סוג שולחן ונקודה
+    var boxCache = {};
     function groupBox(code, c) {
+      var m = boxCache[code] || (boxCache[code] = new Map()), b = m.get(c);
+      if (!b) m.set(c, b = groupBox1(code, c));
+      return b;
+    }
+    function groupBox1(code, c) {
       return tableGroup(code, c[0], c[1], prefs, 'g').map(function (o) { return bbox(footprint(o)); }).reduce(function (a, b) { return { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) }; });
     }
     function greedy(first) {
@@ -1016,11 +1025,16 @@
       for (var k2 = 1; k2 < tables.length; k2++) {
         var r = groupR(tables[k2]), best = null, code2 = tables[k2];
         candsFor(r).forEach(function (c) {
-          if (pl.some(function (p) { return Math.hypot(p.c[0] - c[0], p.c[1] - c[1]) < p.r + r + RULES.tableGap - 0.4; })) return;
+          var near = Infinity, i, p, h;
+          for (i = 0; i < pl.length; i++) {
+            p = pl[i]; h = Math.hypot(p.c[0] - c[0], p.c[1] - c[1]);
+            if (h < p.r + r + RULES.tableGap - 0.4) return;
+            if (h < near) near = h;
+          }
+          if (best && -near <= best.s) return; // לא טוב מהמועמד הקיים, אין צורך לבדוק מעברים
           var gb = groupBox(code2, c);
-          if (pl.some(function (p) { return rectGap(p.b, gb) < RULES.tableGap; })) return;
-          var s2 = -Math.min.apply(null, pl.map(function (p) { return Math.hypot(p.c[0] - c[0], p.c[1] - c[1]); }));
-          if (!best || s2 > best.s) best = { s: s2, c: c };
+          for (i = 0; i < pl.length; i++) if (rectGap(pl[i].b, gb) < RULES.tableGap) return;
+          best = { s: -near, c: c };
         });
         if (!best) break;
         pl.push({ c: best.c, r: r, b: groupBox(code2, best.c) });

@@ -270,3 +270,13 @@ console.log('OK12');
   const d = E.applyDesignOps({ items: [], prefs: {}, look: { floor: 'tile' } }, [{ op: 'look', key: 'theme', value: 'sea' }]); assert.strictEqual(d.state.look.floor, 'tile', 'theme keeps the floor'); assert.strictEqual(E.themeOf(d.state.look).id, 'sea');
   console.log('OK21 zones layout');
 }
+
+{
+  // פריטי השראה (24.12): קיר גלגלי שיניים נגיש, לוחות שרטוט וקיר רעיונות, עם מחיר משוער ובלי ההערה בטקסט ללקוח
+  const door = { id: 'd', wall: 'E', type: 'door', offset: 4.6, width: 0.9, sill: 0, height: 2.05 }, room = { L: 7, W: 7, H: 2.9, openings: [door] };
+  const r = E.autoLayout(room, { seating: 'zones' }), it = c => r.items.find(i => i.code === c);
+  ['GW1', 'BP1', 'CL1', 'I1'].forEach(c => assert.ok(it(c) && it(c).auto, c));
+  assert.ok(it('GW1').z <= 1, 'gears at child height'); assert.strictEqual(E.validate(room, r.items).filter(i => i.level === 'error').length, 0);
+  const rows = E.pricing(r.items, {}).rows; ['GW1', 'BP1', 'CL1'].forEach(c => { const q = rows.find(x => x.code === c); assert.ok(q.cost > 0 && q.unit > q.cost, c + ' priced'); assert.ok(!/משוער/.test(E.clientName(q)), 'client text has no cost note'); });
+  console.log('OK22 inspiration items');
+}
