@@ -436,11 +436,11 @@ function viewPlan() {
       ${LS ? `<div class="card"><h2>📐 ציון אדריכלי</h2><div id="archScore"></div>
         <div class="row" style="margin-top:8px"><button class="btn ghost sm" id="archOpt">✨ שיפור הסידור</button></div>
         <p class="hint">בודק מעברים מהדלת לכל אזור, יציאה מכל כיסא, שאין מעבר דרך אזור העבודה, מקום למטף ועזרה ראשונה ליד הדלת, קו ראייה לקיר המרכזי, שטח פתוח, הפרדה בין אזור רועש לשקט, איזון, אור יום, וצבע לפי 60-30-10. "שיפור הסידור" מזיז רק שולחנות עם הכיסאות שלהם ואת הפינה הרכה, בלי להוסיף שגיאות.</p></div>` : ''}
-      <div class="card"><h3>פריט נבחר</h3><div id="selBox" class="hint">לחצו על פריט בתוכנית. גוררים כדי להזיז (קפיצות של 5 ס״מ); שולחן זז עם הכיסאות שלו.</div>
+      <div class="card"><h3>פריט נבחר</h3><div id="selBox" class="hint">לחצו על פריט בתוכנית. גוררים כדי להזיז (קפיצות של 5 ס״מ); שולחן זז עם הכיסאות שלו. R מסובב 90°, ו-Shift+R לכיוון השני.</div>
         <div class="row" style="margin-top:10px"><select id="addSel" style="flex:1">${Object.keys(C).map(k => `<option value="${k}">${k} · ${C[k].name}</option>`).join('')}</select><button class="btn ghost sm" id="addIt">+ הוספה</button></div>
       </div>
     </div>
-    <div class="plan-wrap"><div id="plan"></div></div></div>`;
+    <div class="plan-wrap"><div id="selTools" class="seltools" hidden></div><div id="plan"></div></div></div>`;
   const prefs = () => ({ seating: $('pSeat').value, benchRows: $('pBR') ? +$('pBR').value : (P.prefs && P.prefs.benchRows) || 2, benchesPerRow: $('pBP') ? +$('pBP').value : (P.prefs && P.prefs.benchesPerRow) || 1, chairsPerSide: $('pCS') ? +$('pCS').value : (P.prefs && P.prefs.chairsPerSide) || 4, roundTables: $('pT').value ? +$('pT').value : null, chairsPerRound: +$('pCR').value, benchChairs: +$('pBC').value, roundCode: $('pRC').value, chairCode: $('pCC').value, age: $('pAge') ? $('pAge').value : (P.prefs && P.prefs.age) || 'young', softCorner: $('pSC').checked, cart: $('pCart').checked, panelFull: true, extras: collectExtras().extras, sizes: collectExtras().sizes, removed: Object.assign({}, P.prefs && P.prefs.removed), powerRows: P.prefs && P.prefs.powerRows });
   ['pSeat', 'pBR', 'pBP', 'pCS', 'pT', 'pCR', 'pBC', 'pRC', 'pCC', 'pAge', 'pSC', 'pCart'].filter(id => $(id)).forEach(id => $(id).onchange = () => { P.prefs = prefs(); relayout(P); save(); viewPlan(); });
   $('see3d').onclick = () => open3d(P.name + ' · הסידור הנוכחי', P.room, P.items, P.centralWall, P.look, offerList(P.items));
@@ -624,6 +624,24 @@ function collectExtras(proj, cartOn) {
   if (Q.items.some(i => C[i.code].type === 'panel' && i.id !== 'panel')) out.panelFull = true;
   return out;
 }
+/* סיבוב רהיט (אייל 24.12: "אני רוצה אפשרות לסובב רהיטים"): כל פריט רצפה, יחד עם הכיסאות הצמודים אליו, סביב המרכז שלו */
+const canRotate = it => !!(it && C[it.code] && !C[it.code].wallMount && C[it.code].type !== 'panel' && E.onFloor(it.code));
+function rotateItem(it, deg) {
+  if (!canRotate(it)) return false;
+  const a = deg * Math.PI / 180, ca = Math.round(Math.cos(a) * 1e6) / 1e6, sa = Math.round(Math.sin(a) * 1e6) / 1e6;
+  E.attachedGroup(P.items, it).forEach(i => { const dx = i.x - it.x, dy = i.y - it.y; i.x = r2(it.x + dx * ca + dy * sa); i.y = r2(it.y - dx * sa + dy * ca); i.rot = (((i.rot || 0) + deg) % 360 + 360) % 360; });
+  const w = E.wallOfFloorItem(P.room, it); if (w) it.wall = w; else delete it.wall;
+  P.prompt = null; save(); return true;
+}
+function paintSelTools() {
+  const t = $('selTools'); if (!t) return;
+  const it = P.sel && P.items.find(i => i.id === P.sel);
+  if (!it) { t.hidden = true; return; }
+  t.hidden = false;
+  t.innerHTML = `<span>${esc(it.code)}</span>${canRotate(it) ? '<button class="btn ghost sm" data-r="-90" title="סיבוב נגד כיוון השעון (Shift+R)">⟲ 90°</button><button class="btn ghost sm" data-r="90" title="סיבוב עם כיוון השעון (R)">⟳ 90°</button><button class="btn ghost sm" data-r="45" title="סיבוב של 45°">⟳ 45°</button>' : '<span class="hint">פריט קיר: זז לאורך הקיר</span>'}<button class="btn danger sm" data-del="1">מחיקה</button>`;
+  t.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { if (rotateItem(it, +b.dataset.r)) paint(); });
+  t.querySelector('[data-del]').onclick = () => { if (deleteItem(it.id)) viewPlan(); };
+}
 function paint() {
   const issues = E.validate(P.room, P.items);
   drawPlan($('plan'), P.room, P.items, {
@@ -635,7 +653,7 @@ function paint() {
   document.querySelectorAll('#issues [data-i]').forEach(li => li.onclick = () => { const i = issues[+li.dataset.i]; if (i.ids[0]) { P.sel = i.ids[0]; paint(); paintSel(); } });
   if ($('archScore')) $('archScore').innerHTML = archScoreHtml();
   if ($('itemsList')) $('itemsList').innerHTML = itemsListHtml();
-  paintSel();
+  paintSel(); paintSelTools();
 }
 function itemsListHtml() {
   const TYPE_ORDER = ['bench', 'panel', 'round', 'square', 'chair', 'shelf', 'cabinet', 'bins', 'printer', 'cart', 'rug', 'pouf'];
@@ -675,7 +693,7 @@ function snapWallDecor() {
 }
 function paintSel() {
   const it = P.items.find(i => i.id === P.sel), box = $('selBox'); if (!box) return;
-  if (!it) { box.innerHTML = 'לחצו על פריט בתוכנית. גוררים כדי להזיז (קפיצות של 5 ס״מ); שולחן זז עם הכיסאות שלו.'; return; }
+  if (!it) { box.innerHTML = 'לחצו על פריט בתוכנית. גוררים כדי להזיז (קפיצות של 5 ס״מ); שולחן זז עם הכיסאות שלו. R מסובב 90°, ו-Shift+R לכיוון השני.'; return; }
   const c = C[it.code];
   box.innerHTML = `<b style="color:var(--ink)">${esc(it.code)} · ${esc(c.name)}</b><div>${Math.round((it.w || c.w) * 1000)}×${Math.round(c.d * 1000)} מ״מ, גובה ${Math.round((it.h || c.h) * 1000)}</div>${c.supplier ? `<div>${esc(c.supplier)}${c.price ? ' · ' + c.price + ' ₪' : ''} · <a href="${esc(c.url)}" target="_blank" rel="noopener">דף המוצר</a></div>${c.img ? `<img src="${esc(c.img)}" alt="" style="max-width:140px;max-height:110px;margin-top:6px;border-radius:6px">` : ''}${c.dimGuess ? `<div style="color:#b45309">⚠️ ${esc(c.dimGuess)}</div>` : ''}` : ''}
     <div class="f3" style="margin-top:6px"><div class="f"><label>X מ׳</label><input id="sx" type="number" step="0.05" value="${it.x}"></div><div class="f"><label>Y מ׳</label><input id="sy" type="number" step="0.05" value="${it.y}"></div>
@@ -704,7 +722,7 @@ function paintSel() {
   if ($('ssize')) $('ssize').onchange = () => { const k = $('ssize').value, sc = c.scales[k]; const zc = (it.z != null ? it.z : 0) + (it.h || c.h) / 2; Object.assign(it, { size: k, w: r2(c.w * sc), h: r2(c.h * sc) }); if (it.code !== 'T01') it.z = r2(zc - it.h / 2); upd(); };
   if ($('smat')) $('smat').onchange = () => { if ($('smat').value) it.material = $('smat').value; else delete it.material; upd(); };
   if ($('sr')) $('sr').onchange = () => { it.rot = ((+$('sr').value % 360) + 360) % 360; upd(); };
-  $('rot90').onclick = () => { E.attachedGroup(P.items, it).forEach(i => { const dx = i.x - it.x, dy = i.y - it.y; i.x = r2(it.x + dy); i.y = r2(it.y - dx); i.rot = ((i.rot || 0) + 90) % 360; }); if (it.wall) delete it.wall; upd(); };
+  $('rot90').onclick = () => { if (rotateItem(it, 90)) paint(); };
   if ($('swap')) $('swap').onchange = () => { it.code = $('swap').value; upd(); };
   $('delIt').onclick = () => { deleteItem(it.id); paint(); };
 }
@@ -725,6 +743,7 @@ document.addEventListener('keydown', ev => {
   if (step !== 'plan' || !P || !P.sel || !$('plan') || /input|textarea|select/i.test((document.activeElement || {}).tagName || '')) return;
   if (ev.key === 'Delete' || ev.key === 'Backspace') { if (deleteItem(P.sel)) { ev.preventDefault(); viewPlan(); } }
   if (ev.key === 'Escape') { P.sel = null; paint(); }
+  if (ev.key === 'r' || ev.key === 'R' || ev.key === 'ק') { const it = P.items.find(i => i.id === P.sel); if (rotateItem(it, ev.shiftKey ? -90 : 90)) { ev.preventDefault(); paint(); } }
 });
 
 /* ---------- תמחור והעברה להצעת מחיר ---------- */
@@ -987,24 +1006,21 @@ function bind3dEditing(host) {
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   document.onkeydown = ev => {
     if (!$('three') || !sel3 || /input|textarea|select/i.test(document.activeElement.tagName)) return;
-    if (ev.key === 'r' || ev.key === 'R' || ev.key === 'ק') { rotSel3(); ev.preventDefault(); }
+    if (ev.key === 'r' || ev.key === 'R' || ev.key === 'ק') { rotSel3(ev.shiftKey ? -90 : 90); ev.preventDefault(); }
     if (ev.key === 'Delete' || ev.key === 'Backspace') { delSel3(); ev.preventDefault(); }
   };
-  function rotSel3() {
-    const it = P.items.find(i => i.id === sel3); if (!it || C[it.code].wallMount || C[it.code].type === 'panel' || !E.onFloor(it.code)) return;
-    // שולחן מסתובב יחד עם הכיסאות שלו סביב המרכז שלו
-    const grp = E.attachedGroup(P.items, it);
-    grp.forEach(i => { const dx = i.x - it.x, dy = i.y - it.y; i.x = r2(it.x + dy); i.y = r2(it.y - dx); i.rot = ((i.rot || 0) + 90) % 360; });
-    { const w = E.wallOfFloorItem(P.room, it); if (w) it.wall = w; else delete it.wall; }
-    save(); refresh();
+  function rotSel3(deg) {
+    const it = P.items.find(i => i.id === sel3); // שולחן מסתובב יחד עם הכיסאות שלו סביב המרכז שלו
+    if (rotateItem(it, typeof deg === 'number' ? deg : 90)) refresh();
   }
   function delSel3() { if (!sel3 || !deleteItem(sel3)) return; sel3 = null; refresh(); }
   function paintSel3() {
     const box = $('sel3'), iss = $('issues3'); if (!box) return;
     const it = P.items.find(i => i.id === sel3), c = it && C[it.code];
     box.innerHTML = it ? `<b style="color:var(--ink)">${esc(it.code)} · ${esc(c.name)}</b> <span class="ltr">X ${it.x} · Y ${it.y}${it.z != null ? ' · Z ' + it.z : ''}</span>
-      <div class="row" style="margin-top:6px">${it.wall || c.wallMount ? '' : '<button class="btn ghost sm" id="r3rot">⟳ 90°</button>'}<button class="btn danger sm" id="r3del">מחיקה</button></div>` : 'לא נבחר פריט.';
-    if ($('r3rot')) $('r3rot').onclick = rotSel3;
+      <div class="row" style="margin-top:6px">${canRotate(it) ? '<button class="btn ghost sm" id="r3rotL">⟲ 90°</button><button class="btn ghost sm" id="r3rot">⟳ 90°</button>' : ''}<button class="btn danger sm" id="r3del">מחיקה</button></div>` : 'לא נבחר פריט.';
+    if ($('r3rot')) $('r3rot').onclick = () => rotSel3(90);
+    if ($('r3rotL')) $('r3rotL').onclick = () => rotSel3(-90);
     if ($('r3del')) $('r3del').onclick = delSel3;
     const issues = E.validate(P.room, P.items).filter(i => i.level !== 'info');
     const mine = sel3 ? issues.filter(i => (i.ids || []).includes(sel3)) : [];
