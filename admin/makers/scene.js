@@ -286,6 +286,14 @@ function buildItem(it) {
       else if (k === 2) { g.add(cyl(0.04, 0.08, col, x, y, 0, 14)); g.add(cyl(0.025, 0.05, cols[(i + 2) % cols.length], x, y + 0.08, 0, 12)); } // פסל חימר
       else g.add(box(0.12, 0.09, 0.012, col, x, y, -dd / 2 + 0.03)); // ציור/לוח עבודה
     }
+  } else if (c.type === 'openshelf') { // ארונית מדפים פתוחה: 4 עמודים דקים, 5 מדפים, בלי גב
+    const pp = 0.035, t = 0.018;
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(q => g.add(box(pp, h, pp, BIRCH, q[0] * (w / 2 - pp / 2), 0, q[1] * (d / 2 - pp / 2))));
+    const cols = [0xc46a55, 0xd8b062, 0x5e9e9c, 0x4d6c9c, 0xc56b8e];
+    [0.04, 0.3, 0.56, 0.82, h - t].forEach((y, i) => {
+      g.add(box(w - 0.01, t, d - 0.01, BIRCH, 0, y, 0));
+      if (y < h - 0.1) { g.add(box(0.14, 0.1, 0.2, cols[i], -0.08, y + t, 0)); if (i % 2) g.add(box(0.03, 0.16, 0.12, cols[(i + 2) % 5], 0.11, y + t, 0)); }
+    });
   } else if (c.type === 'boomerang') { // מדפיית בומרנג: גב עץ בצורת יהלום משופע עם 5 מדפים קצרים
     const z0 = it.z != null ? it.z : c.z, t = 0.018, lx = y => y < 0.42 * h ? -w / 2 + (0.42 * h - y) / (0.42 * h) * 0.7 * w : -w / 2 + (y - 0.42 * h) / (0.58 * h) * 0.7 * w;
     const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0.42 * h); sh.lineTo(0.2 * w, h); sh.lineTo(w / 2, h); sh.lineTo(w / 2, 0); sh.lineTo(0.2 * w, 0); sh.closePath();

@@ -30,7 +30,7 @@
     '- Primary route 0.9 m from the door to every zone, 0.6 m from every chair to the door. Keep one open area of about 2.4 m for gathering and presenting projects.',
     '- Safety station by the door: free wall for extinguisher and first-aid kit with 1 m clear in front. Safety sign Z06 beside the pegboard at child eye height.',
     '- Zone signs (birch, laser-engraved title): Z01 work, Z02 materials, Z03 design, Z06 safety always; Z04 display and Z05 talk only when that zone exists. Max 2 zone signs per wall.',
-    '- Display: custom-length birch display shelves S1 for student projects (add with qty; length set later by the user), or a project display (Y1 shadow board, Y6 magnetic strips, Y9 boomerang wall shelf, or cubbies Y2/Y3) on a side wall near the tables, at child height.',
+    '- Display: custom-length birch display shelves S1 for student projects (add with qty; length set later by the user), or a project display (Y1 shadow board, Y6 magnetic strips, Y9 boomerang wall shelf, or cubbies Y2/Y3, Y10 open shelf unit) on a side wall near the tables, at child height.',
     '- Daylight: never put tall storage in front of windows. Lighting target 500 lux on work surfaces, 300 lux general.',
     '',
     '## Colour and materials',
