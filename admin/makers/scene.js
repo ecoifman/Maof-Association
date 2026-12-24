@@ -32,22 +32,40 @@ function woodTex() {
   woodMap = new THREE.CanvasTexture(c); woodMap.colorSpace = THREE.SRGBColorSpace; woodMap.anisotropy = 8; woodMap.wrapS = woodMap.wrapT = THREE.RepeatWrapping;
   return woodMap;
 }
+/* חומרים מצולמים (Poly Haven, CC0, ראו assets/tex/LICENSE.md): עץ, פרקט, צמר ובד. נטענים לפני הציור הראשון; קובץ שלא נטען חוזר למרקם המצויר */
+const TEX_M = { wood: 1, planks: 1.7, wool: 0.45, linen: 0.3 }; // כמה מטרים מכסה כל תמונה במציאות
+const photoTex = {};
+await Promise.all(Object.keys(TEX_M).map(k => new Promise(res => {
+  const img = new Image(); img.onerror = () => res(); setTimeout(res, 8000);
+  img.onload = () => { const t = new THREE.Texture(img); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; photoTex[k] = t; res(); };
+  img.src = 'assets/tex/' + k + '.jpg' + new URL(import.meta.url).search;
+})));
+/* קנה מידה אמיתי למרקם: UV במטרים, סיבי העץ לאורך הצד הארוך של כל לוח, והיסט שונה לכל חלק כדי שלא יחזרו על עצמם */
+let uvSeed = 1;
+function realUV(geo, faces, m) {
+  const uv = geo.attributes.uv; uvSeed = (uvSeed * 16807) % 2147483647; const du = uvSeed % 97 / 97, dv = uvSeed % 89 / 89;
+  let i = 0; faces.forEach(([a, b, n]) => { for (let k = 0; k < n; k++, i++) { const u = uv.getX(i) * a / m, v = uv.getY(i) * b / m; if (b > a) uv.setXY(i, v + du, u + dv); else uv.setXY(i, u + du, v + dv); } });
+  return geo;
+}
+const texOf = (color, opts) => { const k = opts && opts.tex || (WOODS.has(color) && !(opts && (opts.map || opts.emissive)) ? 'wood' : null); return k && photoTex[k] ? k : null; };
 const WOODS = new Set([0xe9d3b0, 0xd6b17a]);
 const mats = {};
 function mat(color, opts) {
   const k = color + JSON.stringify(opts || {});
   if (!mats[k]) {
-    const wood = WOODS.has(color) && !(opts && (opts.map || opts.emissive));
-    mats[k] = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: wood ? 0.62 : 0.75, metalness: 0 }, wood ? { map: woodTex() } : {}, opts || {}));
+    const wood = WOODS.has(color) && !(opts && (opts.map || opts.emissive)), tk = texOf(color, opts), { tex, ...rest } = opts || {};
+    mats[k] = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: wood ? 0.62 : 0.75, metalness: 0 }, tk ? { map: photoTex[tk] } : wood ? { map: woodTex() } : {}, rest));
   }
   return mats[k];
 }
 function box(w, h, d, color, x, y, z, opts) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, opts));
+  const geo = new THREE.BoxGeometry(w, h, d), tk = texOf(color, opts); if (tk) realUV(geo, [[d, h, 8], [w, d, 8], [w, h, 8]], TEX_M[tk]);
+  const m = new THREE.Mesh(geo, mat(color, opts));
   m.position.set(x || 0, (y || 0) + h / 2, z || 0); m.castShadow = true; m.receiveShadow = true; return m;
 }
-function cyl(r, h, color, x, y, z, seg) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg || 40), mat(color));
+function cyl(r, h, color, x, y, z, seg, opts) {
+  const n = seg || 40, geo = new THREE.CylinderGeometry(r, r, h, n), tk = texOf(color, opts); if (tk) realUV(geo, [[2 * Math.PI * r, h, 2 * (n + 1)], [2 * r, 2 * r, 2 * (2 * n + 1)]], TEX_M[tk]);
+  const m = new THREE.Mesh(geo, mat(color, opts));
   m.position.set(x || 0, (y || 0) + h / 2, z || 0); m.castShadow = true; m.receiveShadow = true; return m;
 }
 function wheels(g, pts) { pts.forEach(p => g.add(cyl(0.035, 0.05, 0x333333, p[0], 0, p[1], 12))); }
@@ -76,11 +94,15 @@ function portraitTex(i) { // דיוקן מופשט (צללית) בגווני ס�
   x.fillStyle = '#5b4632'; x.beginPath(); x.arc(60, 62, 26, 0, Math.PI * 2); x.fill(); x.beginPath(); x.ellipse(60, 150, 48, 52, 0, Math.PI, 0); x.fill();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+function woodGrain(x, W, H, px) { // סיבי עץ מצולמים על לוח שמצויר בקנבס (px פיקסלים למטר)
+  if (!photoTex.wood) return; const im = photoTex.wood.image; x.save(); x.globalCompositeOperation = 'multiply';
+  for (let i = 0; i < W; i += px) for (let j = 0; j < H; j += px) x.drawImage(im, i, j, px, px); x.restore();
+}
 function pegTex(w, h, kind) {
   // לוח בירץ' מסודר בקבוצות (shadow board): כל סוג כלי במקום אחד, בתוך מסגרת חרוטה עם שם (אייל 13.12)
   const px = 400, c = document.createElement('canvas'); c.width = Math.round(px * w); c.height = Math.round(px * h);
   const x = c.getContext('2d'), W = c.width, H = c.height, P = v => v * px;
-  x.fillStyle = '#ecd8b6'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#ecd8b6'; x.fillRect(0, 0, W, H); woodGrain(x, W, H, px);
   x.fillStyle = '#c9ad80';
   for (let i = 0.075; i < w; i += 0.075) for (let j = 0.1; j < h; j += 0.1) x.fillRect(P(i) - 6, P(j) - 1.2, 12, 2.4);
   const k = h / 1.2, bands = { top: [0.03 * k, 0.32 * k], mid: [0.37 * k, 0.72 * k], low: [0.77 * k, 1.17 * k] };
@@ -123,7 +145,7 @@ function engraveTex(w, h) {
   // חריטה על דלת: גלגל שיניים ומסגרת דקה
   const px = 300, c = document.createElement('canvas'); c.width = Math.round(px * w); c.height = Math.round(px * h);
   const x = c.getContext('2d'), W = c.width, H = c.height;
-  x.fillStyle = '#ecd8b6'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#ecd8b6'; x.fillRect(0, 0, W, H); woodGrain(x, W, H, px);
   x.strokeStyle = '#a9875a'; x.lineWidth = 3; x.strokeRect(W * 0.1, H * 0.06, W * 0.8, H * 0.88);
   const cx = W / 2, cy = H * 0.3, r = Math.min(W, H) * 0.18;
   x.beginPath();
@@ -393,14 +415,14 @@ function buildItem(it) {
       m.position.z = d / 2 + 0.006;
     }
   } else if (c.type === 'rug') { // שטיח עגול-אליפטי קרם (אייל 24.12)
-    const m = new THREE.Mesh(new THREE.CircleGeometry(0.5, 48), mat(0xf7e3c8, { roughness: 1 })); m.scale.set(w, d, 1); m.rotation.x = -Math.PI / 2; m.position.y = 0.006; m.receiveShadow = true; g.add(m);
-    const m2 = new THREE.Mesh(new THREE.CircleGeometry(0.5, 48), mat(0xdda63a, { roughness: 1 })); m2.scale.set(w * 0.55, d * 0.55, 1); m2.rotation.x = -Math.PI / 2; m2.position.y = 0.008; m2.receiveShadow = true; g.add(m2);
+    const m = new THREE.Mesh(realUV(new THREE.CircleGeometry(0.5, 48), [[w, d, 50]], TEX_M.wool), mat(0xf7e3c8, { roughness: 1, tex: 'wool' })); m.scale.set(w, d, 1); m.rotation.x = -Math.PI / 2; m.position.y = 0.006; m.receiveShadow = true; g.add(m);
+    const m2 = new THREE.Mesh(realUV(new THREE.CircleGeometry(0.5, 48), [[w * 0.55, d * 0.55, 50]], TEX_M.wool), mat(0xdda63a, { roughness: 1, tex: 'wool' })); m2.scale.set(w * 0.55, d * 0.55, 1); m2.rotation.x = -Math.PI / 2; m2.position.y = 0.008; m2.receiveShadow = true; g.add(m2);
   } else if (c.type === 'pouf') { // פופים בצבעי הטרקוטה והירוק הרך: עגולים וקוביות
     const k = it.id.charCodeAt(it.id.length - 1) % 5, col = POUF_COLS[k];
-    if (k % 2) g.add(box(w * 0.9, h, w * 0.9, col, 0, 0, 0, { roughness: 1 })); else { const p = cyl(w / 2, h, col, 0, 0, 0, 24); p.material = mat(col, { roughness: 1 }); g.add(p); }
+    if (k % 2) g.add(box(w * 0.9, h, w * 0.9, col, 0, 0, 0, { roughness: 1, tex: 'linen' })); else g.add(cyl(w / 2, h, col, 0, 0, 0, 24, { roughness: 1, tex: 'linen' }));
   }
   if (c.type === 'legotable') { // שטיח טורקיז מאובק מתחת לשולחן הלגו (מראה טרקוטה וירוק רך, 24.12)
-    const rg = new THREE.Mesh(new THREE.PlaneGeometry(w + 1.3, d + 1.3), mat(0x657f7a, { roughness: 1 })); rg.rotation.x = -Math.PI / 2; rg.position.y = 0.005; rg.receiveShadow = true; g.add(rg);
+    const rg = new THREE.Mesh(realUV(new THREE.PlaneGeometry(w + 1.3, d + 1.3), [[w + 1.3, d + 1.3, 4]], TEX_M.wool), mat(0x657f7a, { roughness: 1, tex: 'wool' })); rg.rotation.x = -Math.PI / 2; rg.position.y = 0.005; rg.receiveShadow = true; g.add(rg);
   }
   return g;
 }
@@ -503,6 +525,7 @@ export function createScene(host) {
     const L = room.L, W = room.W, H = room.H || 2.8;
     // רצפה ותקרה
     const fm = new THREE.MeshStandardMaterial({ map: floorTex(lk.floor === 'tile' ? (room.tile || 0.6) : 0.3, L, W, (E.FLOORS[lk.floor] || E.FLOORS.tile)[0]), roughness: 0.55 });
+    if (lk.floor === 'wood' && photoTex.planks) { const t = photoTex.planks.clone(); t.repeat.set(L / TEX_M.planks, W / TEX_M.planks); fm.map = t; fm.color.set((E.FLOORS.wood || E.FLOORS.tile)[0]); fm.roughness = 0.5; } // פרקט מצולם, בגוון מהבנק
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(L, W), fm); floor.rotation.x = -Math.PI / 2; floor.position.set(L / 2, 0, -W / 2); floor.receiveShadow = true; roomGroup.add(floor);
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(L, W), mat(0xffffff, { emissive: 0xe8e8e8, emissiveIntensity: 0.6 })); ceil.rotation.x = Math.PI / 2; ceil.position.set(L / 2, H, -W / 2); ceil.material.shadowSide = THREE.DoubleSide; ceil.castShadow = true; roomGroup.add(ceil);
     // קירות (פונים פנימה, כך שבמבט מבחוץ הם שקופים)
@@ -652,7 +675,7 @@ export function createScene(host) {
     Object.entries(groups).forEach(([k, g]) => g.traverse(o => { if (o.isMesh && o.material && o.material.emissive) { if (!o.userData.m0) o.userData.m0 = o.material; o.material = k === id ? o.userData.m0.clone() : o.userData.m0; if (k === id) { o.material.emissive = new THREE.Color(0x2563eb); o.material.emissiveIntensity = 0.35; } } }));
   }
   function setOrbitEnabled(v) { if (mode === 'orbit') controls.enabled = v; }
-  return { update, setCamera, setOrbit, snapshot, resize, dispose, pick, pickWall, project, setOnFrame, floorAt, moveItem, placeItem, highlight, setOrbitEnabled, canvas: renderer.domElement, get mode() { return mode; } };
+  return { update, setCamera, setOrbit, snapshot, resize, dispose, pick, pickWall, project, setOnFrame, floorAt, moveItem, placeItem, highlight, setOrbitEnabled, canvas: renderer.domElement, scene, camera, get mode() { return mode; } };
 }
 
 /* תמונה ממוזערת של פריט מהקטלוג (לגלריה). renderer אחד משותף, תוצאות נשמרות */

@@ -116,3 +116,10 @@ textarea.prompt{min-height:180px;font-size:12px;direction:ltr;text-align:left}
 .lblwrap{position:relative}.lblwrap canvas.signfix{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .renders figure .vsphoto{position:relative;margin-bottom:6px}.renders figure .vsphoto img{width:100%;border-radius:8px;display:block}.renders figure .vsphoto span{position:absolute;top:6px;right:6px;background:#0009;color:#fff;font-size:12px;padding:2px 8px;border-radius:10px}
 .renders figure:has(.vsphoto){display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start}.renders figure:has(.vsphoto)>figcaption{grid-column:1/-1}.renders figure:has(.vsphoto) .vsphoto{margin:0}
+
+/* תמונה ריאליסטית מעל התלת-ממד */
+.realbox{position:absolute;inset:0;z-index:6;background:rgba(223,230,234,.55)}
+.realbox img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.realbar{position:absolute;inset-inline:10px;bottom:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:rgba(255,255,255,.94);border-radius:10px;padding:8px 10px;font-size:13px;box-shadow:var(--shadow)}
+.realbar progress{flex:1;min-width:90px}
+.realbar a.btn{text-decoration:none}
