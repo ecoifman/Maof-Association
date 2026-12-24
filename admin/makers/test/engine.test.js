@@ -280,3 +280,21 @@ console.log('OK12');
   const rows = E.pricing(r.items, {}).rows; ['GW1', 'BP1', 'CL1'].forEach(c => { const q = rows.find(x => x.code === c); assert.ok(q.cost > 0 && q.unit > q.cost, c + ' priced'); assert.ok(!/משוער/.test(E.clientName(q)), 'client text has no cost note'); });
   console.log('OK22 inspiration items');
 }
+
+{
+  // עריכת ההצעה (אייל 24.12): ערכה לפי גיל, הסרה והוספה, והמחיר והעלות עוקבים
+  const room = E.sampleRoom(), items = E.autoLayout(room, { seating: 'zones' }).items.filter(i => !['G1', 'C1', 'C2'].includes(i.code)).concat(['G1', 'C1', 'C2'].map(code => ({ id: 't' + code, code, x: 1, y: 1, rot: 0 }))), T = o => E.pricing(items, Object.assign({ delivery: 'ta' }, o)), Q = (pr, q) => E.quotePackages(pr, items, q || {});
+  const y = E.toolsKit({ tier: 'age', age: 'young' }), o = E.toolsKit({ tier: 'age', age: 'older' });
+  assert.ok(!y.rows.some(r => ['press', 'saw', 'pliers'].includes(r.id)) && o.rows.some(r => r.id === 'press'), 'no drill press for the young');
+  assert.strictEqual(new Set(E.TOOLS_KIT.items.map(i => i.id)).size, E.TOOLS_KIT.items.length, 'unique tool ids');
+  const a = T({ toolsTier: 'ext' }), b = T({ toolsTier: 'ext', toolsEdits: { press: { qty: 0 }, clamp: { qty: 4, cost: 20 } } }), tls = p => p.rows.find(r => r.code === 'TLS');
+  assert.strictEqual(tls(b).cost, Math.round(tls(a).cost - 499.9 - 100 + 80)); assert.strictEqual(Q(b).packages.find(p => p.key === 'tools').name, 'חבילת כלים');
+  assert.ok(!/מקדחת עמוד/.test(JSON.stringify(E.clientQuote(Q(b)))));
+  const c = T({ qty: { G1: 0, DLV: 0 }, custom: [{ id: 'q1', pkg: 'soft', name: 'וילון', qty: 2, cost: 100 }, { id: 'q2', pkg: 'tools', name: 'אקדח דבק', qty: 3, cost: null }] }), qc = Q(c, { text: { C2: 1, 'paint:art': 0 } });
+  const g = a.rows.find(r => r.code === 'G1'), base = T({});
+  assert.strictEqual(c.subtotal, base.subtotal - g.total - base.rows.find(r => r.code === 'DLV').total + 260); assert.strictEqual(qc.total, c.subtotal); assert.strictEqual(qc.cost, c.cost);
+  assert.deepStrictEqual(qc.off.map(x => x.id).sort(), ['DLV', 'G1', 'paint:art']); assert.deepStrictEqual(qc.missing, ['אקדח דבק']);
+  const out = JSON.stringify(E.clientQuote(qc)); assert.ok(/וילון/.test(out) && !/איורי קיר|גלריית/.test(out) && !/cost|mode|"id"|planQty/.test(out));
+  assert.ok(!T({ toolsEdits: Object.fromEntries(E.TOOLS_KIT.items.map(i => [i.id, { qty: 0 }])) }).rows.some(r => r.code === 'TLS'), 'empty kit is no row');
+  console.log('OK23 quote editing');
+}

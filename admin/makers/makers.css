@@ -135,7 +135,7 @@ table.pk td{vertical-align:top;padding:8px 4px}table.pk input[type=number]{width
 .pkw{color:#b45309;font-size:12.5px;margin-top:3px}
 .lnk{color:var(--brand);font-size:12px;display:block;margin-top:3px}
 #costDet>summary{cursor:pointer;padding:8px 0;border-top:1px solid var(--line)}
-.qgrid{display:grid;grid-template-columns:minmax(280px,340px) 1fr;gap:16px;align-items:start}.qgrid .f{flex:1}
+.qgrid{display:grid;grid-template-columns:minmax(280px,340px) minmax(0,1fr);gap:16px;align-items:start}.qgrid .f{flex:1}
 .qpic{display:block!important;font-size:13px!important;color:var(--ink)!important}
 .quote{width:100%;font-size:14px;line-height:1.55;padding:36px}
 .quote .qh{display:flex;justify-content:space-between;align-items:center;gap:16px;background:var(--brand);color:#fff;border-radius:12px;padding:16px 20px;font-size:13.5px}
@@ -162,7 +162,7 @@ table.pk td{vertical-align:top;padding:8px 4px}table.pk input[type=number]{width
 .quote .qend{display:grid;grid-template-columns:1fr 1fr;gap:28px;border-top:3px solid var(--brand);padding-top:16px;margin:18px 0 0}
 .quote .qend a{color:var(--brand);text-decoration:none}
 .quote .qsign div{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-top:16px}.quote .qsign .qblank{flex:1}
-@media (max-width:1000px){.qgrid{grid-template-columns:1fr}}
+@media (max-width:1000px){.qgrid{grid-template-columns:minmax(0,1fr)}}
 @media print{.qgrid{display:block}.quote{padding:0;font-size:12.5px}.quote *{-webkit-print-color-adjust:exact;print-color-adjust:exact}.quote .qbreak,.quote .qpics{break-before:page}.quote .qbreak{break-after:avoid}.quote .qpkg h3{break-after:avoid}.quote .qpics .today img{width:auto;max-width:100%;max-height:108mm;margin:auto}.quote .qpics .lblwrap{width:144mm;margin:0 auto}.quote .qpics .plan svg{max-height:72mm}.quote .qhero{height:58mm}.quote .qorg{font-size:30px}.quote .qmeta,.quote .qsum{margin-bottom:12px}.quote h1{margin:12px 0 10px}.quote .qsum td{padding:5px 4px}.quote .qg2 img{max-height:80mm}}
 
 /* שלב התכנון ושלב הצבעים (24.12) */
@@ -181,3 +181,20 @@ details.more>summary{cursor:pointer;font-weight:700;font-size:14.5px}details.mor
 .dzc{padding:14px 0;border-top:1px solid var(--line);display:grid;gap:7px}.dzc .dz3d{width:100%;border-radius:10px}.okt{color:#166534;font-size:13px}
 .views{margin-bottom:8px}
 svg.plan{max-height:calc(100vh - 190px);min-height:420px}
+
+/* עריכת ההצעה לפני הדפסה */
+.qcol{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}#qedit.nocost .qecost{display:none}
+.qehead{justify-content:space-between;align-items:center}.qehead h2{margin:0}
+.qepkg{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-top:8px}
+.qepkg>summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;list-style:none}.qepkg>summary::-webkit-details-marker{display:none}
+.qepkg>summary::before{content:"◂";color:var(--muted)}.qepkg[open]>summary::before{content:"▾"}
+.qep{margin-inline-start:auto;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px;color:var(--ink2)}
+.qep input,.qextra input[type=number]{width:104px;display:inline-block;padding:6px 8px}.qep input.man{border-color:var(--brand);background:var(--soft);font-weight:700}
+.qepkg table.t{margin-top:8px;font-size:13.5px}.qepkg table.t input{width:76px;padding:6px}.qepkg table.t th:nth-child(n+2),.qepkg table.t td:nth-child(n+2){width:92px}.qepkg table.t tr>:last-child{width:44px;text-align:left}
+.qex{min-width:36px;min-height:32px;border-radius:8px;color:var(--danger);background:none;border:1px solid transparent;cursor:pointer}.qex:hover{border-color:var(--danger)}
+.qeoff{margin-top:10px;font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.qechip{border:1px dashed var(--brand);color:var(--brand);background:#fff;border-radius:99px;padding:5px 11px;font-size:13px;cursor:pointer}
+.qeadd{margin-top:10px;flex-wrap:wrap;gap:6px}.qeadd input{width:96px}.qeadd input[name=n]{flex:1;min-width:150px}
+.qetier{align-items:center;margin-top:8px}.qetier select{width:auto}.qextra{display:grid;gap:6px}
+.qetot{margin-top:12px;align-items:center;gap:14px}
+@media (max-width:600px){.qepkg table.t input{width:58px}.qepkg table.t th:nth-child(n+2),.qepkg table.t td:nth-child(n+2){width:66px}#qdoc.quote{padding:16px;overflow:hidden}}

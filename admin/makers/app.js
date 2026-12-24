@@ -202,7 +202,7 @@ function newProject(sample) {
   const room = sample ? E.sampleRoom() : { name: 'חדר חדש', L: 6, W: 7, H: 2.8, tile: 0.6, openings: [{ id: 'o1', wall: 'S', type: 'door', offset: 0.4, width: 0.9, sill: 0, height: 2.1, label: 'דלת' }] };
   if (sample) room.tile = 0.6;
   E.emptyCanvas(room);
-  const p = { id: 'p' + Date.now().toString(36), v: 8, name: room.name, room, photos: [], items: [], centralWall: null, look: Object.assign({}, E.LOOK_DEFAULT), prefs: { seating: 'zones', age: 'young' }, renders: [], estimate: null, style: '', sel: null };
+  const p = { id: 'p' + Date.now().toString(36), v: 8, name: room.name, room, photos: [], items: [], centralWall: null, look: Object.assign({}, E.LOOK_DEFAULT), prefs: { seating: 'zones', age: 'young' }, toolsTier: 'age', renders: [], estimate: null, style: '', sel: null };
   relayout(p); return p;
 }
 // גרסת חוקי הסידור: סידור שמור מגרסה קודמת מקבל הודעה עם כפתור, כדי שלא ייראה כאילו החוקים החדשים לא עובדים
@@ -933,7 +933,7 @@ const ils = v => v == null ? '—' : '₪' + Math.round(v).toLocaleString('he-IL
 function currentPricing() {
   P.costs = P.costs || {}; if (P.markup == null) P.markup = 80; if (P.delivery == null) P.delivery = 'ta';
   if (!P.material) P.material = 'birch';
-  return E.pricing(P.items, { paint: P.paint !== false, paintCost: P.paintCost, tools: P.tools !== false, toolsTier: P.toolsTier || 'ext', toolsCnc: P.toolsCnc === true, printerTier: P.printerTier || null, toolsCost: P.toolsCost, softCornerCost: P.softCornerCost, install: P.install !== false, installCost: P.installCost, markup: P.markup, costs: P.costs, material: P.material, delivery: P.delivery === 'other' ? null : P.delivery, deliveryCost: P.delivery === 'other' ? P.deliveryCost : null, deliveryName: P.deliveryName });
+  return E.pricing(P.items, { age: P.prefs && P.prefs.age, toolsEdits: P.toolsEdits, qty: P.quoteQty, custom: P.quoteItems, paint: P.paint !== false, paintCost: P.paintCost, tools: P.tools !== false, toolsTier: P.toolsTier || 'ext', toolsCnc: P.toolsCnc === true, printerTier: P.printerTier || null, toolsCost: P.toolsCost, softCornerCost: P.softCornerCost, install: P.install !== false, installCost: P.installCost, markup: P.markup, costs: P.costs, material: P.material, delivery: P.delivery === 'other' ? null : P.delivery, deliveryCost: P.delivery === 'other' ? P.deliveryCost : null, deliveryName: P.deliveryName });
 }
 /* פרטי הצעת המחיר של החדר: מחירים שנקבעו ידנית לכל חבילה, חבילות נוספות, פרטי הלקוח ונוסח */
 function quoteState() {
@@ -946,7 +946,7 @@ function packagesHtml(qp) {
   const pct = p => p.cost ? Math.round(p.profit / p.cost * 100) + '%' : '—';
   const sum = p => p.lines.map(l => (l.qty > 1 ? l.qty + ' ' : '') + l.name).join(', ');
   return `<h2>מחיר ללקוח לפי חבילות</h2>
-    <p class="hint">כאן קובעים כמה הלקוח משלם על כל חבילה. העלות והרווח מופיעים רק במסך הזה. בהצעה עצמה הלקוח רואה שם חבילה, כמויות ומחיר. שדה ריק מחזיר למחיר המחושב.</p>
+    <p class="hint">כאן קובעים כמה הלקוח משלם על כל חבילה. העלות והרווח מופיעים רק במסך הזה. להסיר או להוסיף פריט, או לשנות כמות וכלים לפי הגיל: בשלב 6, הצעת מחיר. בהצעה עצמה הלקוח רואה שם חבילה, כמויות ומחיר. שדה ריק מחזיר למחיר המחושב.</p>
     <table class="t pk"><thead><tr><th>חבילה</th><th>עלות (רק לך)</th><th>מחיר מחושב</th><th>מחיר ללקוח ₪</th><th>רווח ₪</th><th>% מעל עלות</th></tr></thead><tbody>
     ${qp.packages.map(p => p.extra ? `<tr><td><input data-xn="${esc(p.key)}" value="${esc(p.name)}" placeholder="שם החבילה, למשל: הדרכת צוות"><textarea data-xd="${esc(p.key)}" rows="2" placeholder="מה כלול, שורה לכל פריט" style="margin-top:4px">${esc((P.quote.extras.find(x => x.id === p.key) || {}).desc || '')}</textarea>${p.name ? '' : '<div class="pkw">בלי שם החבילה לא תופיע בהצעה, והיא עדיין נספרת בסה״כ</div>'}</td>
         <td><input type="number" min="0" data-xc="${esc(p.key)}" value="${p.cost || ''}" placeholder="0"></td><td>—</td><td><input type="number" min="0" data-xp="${esc(p.key)}" value="${p.price || ''}" placeholder="0"></td>`
@@ -958,10 +958,88 @@ function packagesHtml(qp) {
     </tbody><tfoot><tr style="font-weight:700"><td>סה״כ <span class="muted">(ללא תוספת מע״מ, עמותה)</span></td><td class="ltr">${ils(qp.cost)}</td><td></td><td class="ltr" id="pkTotal">${ils(qp.total)}</td><td class="ltr"${qp.profit < 0 ? ' style="color:var(--danger)"' : ''}>${ils(qp.profit)}</td><td class="ltr">${pct(qp)}</td></tr></tfoot></table>
     ${qp.packages.some(p => p.profit < 0) ? '<p class="pkw">⚠️ יש חבילה שהמחיר שלה נמוך מהעלות.</p>' : ''}
     ${qp.orphans.length ? `<p class="pkw">⚠️ נמצאים בחדר אבל לא מתומחרים ולא מופיעים בהצעה: ${esc(qp.orphans.join(', '))}</p>` : ''}
-    <div class="row" style="margin:8px 0 14px"><button class="btn" id="toDoc">📄 להצעת המחיר ללקוח</button><button class="btn ghost" id="pkAdd">+ חבילה נוספת</button><button class="btn ghost" id="toQuote">שליחה למסך ההצעות במערכת</button></div>`;
+    <div class="row" style="margin:8px 0 14px"><button class="btn" id="toDoc">📄 לעריכת ההצעה ולהדפסה</button><button class="btn ghost" id="pkAdd">+ חבילה נוספת</button><button class="btn ghost" id="toQuote">שליחה למסך ההצעות במערכת</button></div>`;
 }
-function bindPackages(box) {
-  const q = P.quote, redo = () => { save(); paintPricing(); }, x = id => q.extras.find(e => e.id === id);
+/* עריכת ההצעה לפני הדפסה (אייל 24.12: "בשלב הצעת המחיר לפני הדפסה"). כל שינוי נשמר בנתונים שמהם שלב 5 מחשב, ולכן שניהם תמיד זהים.
+   P.toolsEdits = שינויים בערכת הכלים, P.quoteQty = כמות שונה מהתוכנית (0 = הוסר), P.quoteItems = פריטים שנוספו, P.quote.text = שורות פירוט */
+const toolsTierSelect = () => `<select id="tlsTier">${[['none', 'בלי חבילת כלים']].concat(Object.keys(E.TOOL_TIERS).map(k => [k, 'חבילה ' + E.TOOL_TIERS[k]])).map(o => `<option value="${o[0]}"${(P.tools === false ? 'none' : P.toolsTier || 'ext') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>`;
+function setToolsTier(v) { P.tools = v !== 'none'; if (v !== 'none') P.toolsTier = v; P.toolsCost = null; P.toolsEdits = {}; }
+let qeOpen = new Set(['tools']), qeCosts = true; // חבילות פתוחות בעורך, והאם להציג עלויות
+function quoteEditHtml(qp) {
+  const kit = E.toolsKit({ tier: P.toolsTier || 'ext', age: P.prefs && P.prefs.age, edits: P.toolsEdits }), a = l => `data-m="${l.mode}" data-id="${esc(l.id)}"`;
+  const inPrice = { paint: 1, soft: 1 };
+  const row = l => `<tr><td>${esc(l.name)}${l.size ? ` <span class="muted">${esc(l.size)}</span>` : ''}${l.planQty && l.planQty !== l.qty ? ` <span class="muted">(${l.mode === 'kit' ? 'בערכה' : 'בתוכנית'} ${l.planQty})</span>` : ''}</td>
+    <td>${!l.mode || l.fixed ? l.qty : `<input type="number" min="0" step="1" ${a(l)} data-qe="qty" aria-label="כמות: ${esc(l.name)}" value="${l.qty}">`}</td>
+    <td class="qecost">${l.mode === 'kit' || l.mode === 'custom' ? `<input type="number" min="0" step="any" ${a(l)} data-qe="cost" aria-label="עלות ליחידה: ${esc(l.name)}" value="${l.cost != null ? l.cost : ''}" placeholder="חסר">` : ''}</td>
+    <td>${l.mode ? `<button class="qex" ${a(l)} data-qe="del" title="להסיר מההצעה" aria-label="להסיר: ${esc(l.name)}">✕</button>` : ''}</td></tr>`;
+  const chip = (l, qty) => `<button class="qechip" ${a(l)} data-qe="back"${qty ? ` data-n="${qty}"` : ''}>+ ${esc(l.name)}</button>`;
+  const byKey = {}; qp.packages.forEach(p => { byKey[p.key] = p; });
+  const section = (k, p) => {
+    const off = qp.off.filter(o => o.pkg === k), tools = k === 'tools', kitOff = tools && P.tools !== false ? kit.off.map(t => ({ id: t.id, mode: 'kit', name: E.cleanName(t.name), n: t.baseQty || 1 })) : [];
+    if (!p && !off.length && !tools) return '';
+    return `<details class="qepkg" data-k="${k}"${qeOpen.has(k) ? ' open' : ''}><summary><b>${esc(p ? p.name : E.PACKAGES[k])}</b>${p ? `<span class="qep"><span class="qecost">עלות ${ils(p.cost)} · רווח <span${p.profit < 0 ? ' style="color:var(--danger)"' : ''}>${ils(p.profit)}</span></span><label>ללקוח ₪ <input type="number" min="0" data-pp="${k}" value="${p.price}"${p.manual ? ' class="man"' : ''} aria-label="מחיר ללקוח: ${esc(p.name)}"></label></span>` : '<span class="muted">לא בהצעה</span>'}</summary>
+      ${p && p.manual ? `<div class="hint">המחיר נקבע ידנית ולא משתנה כשמוסיפים או מסירים פריטים. המחיר המחושב עכשיו: ${ils(p.calc)}. <button class="lnk" style="display:inline" data-pr="${k}">↺ למחיר המחושב</button></div>` : ''}
+      ${p && p.missing.length ? `<div class="pkw">⚠️ חסרה עלות, ולכן לא נספר במחיר: ${esc(p.missing.join(', '))}</div>` : ''}
+      ${tools ? `<div class="row qetier"><label>ערכת התחלה</label>${toolsTierSelect()}${P.toolsEdits && Object.keys(P.toolsEdits).length ? '<button class="lnk" data-qe="kitreset">↺ ביטול השינויים בערכה</button>' : ''}</div>${P.toolsCost != null && P.tools !== false ? `<div class="pkw">בשלב 5 הוזנה עלות ידנית לכל הערכה (${ils(P.toolsCost)}). שינוי של כלי יחזיר לחישוב לפי הפריטים.</div>` : ''}` : ''}
+      ${p && inPrice[k] ? '<div class="hint">המחיר כאן הוא לכל החבילה. הסרת שורה משנה רק את הפירוט, ואת המחיר קובעים למעלה.</div>' : ''}
+      ${p && p.lines.length ? `<table class="t"><thead><tr><th>פריט</th><th>כמות</th><th class="qecost">עלות ליח׳ ₪</th><th></th></tr></thead><tbody>${p.lines.map(row).join('')}</tbody></table>` : ''}
+      ${off.length || kitOff.length ? `<div class="qeoff"><span class="muted">להוסיף או להחזיר:</span> ${off.map(o => chip(o)).join('')}${kitOff.map(o => chip(o, o.n)).join('')}</div>` : ''}
+      <form class="row qeadd" data-pkg="${k}"><input name="n" placeholder="פריט חדש" aria-label="שם פריט חדש" required><input name="q" type="number" min="1" step="1" value="1" aria-label="כמות"><input name="c" class="qecost" type="number" min="0" step="any" placeholder="עלות ליח׳" aria-label="עלות ליחידה"><button class="btn ghost sm">הוספה</button></form>
+      ${p ? `<button class="lnk" data-qe="pkgdel" data-id="${k}">להסיר את כל החבילה מההצעה</button>` : ''}</details>`;
+  };
+  return `<div class="row qehead"><h2>עריכת ההצעה</h2><label class="chk"><input type="checkbox" id="qeCosts"${qeCosts ? ' checked' : ''}> להציג עלויות ורווח</label></div>
+    <p class="hint">האזור הזה לא מודפס. מסירים, מוסיפים ומשנים כמויות ומחירים, והמסמך למטה ושלב 5 מתעדכנים. התוכנית והתלת-ממד לא משתנים.</p>
+    ${Object.keys(E.PACKAGES).map(k => section(k, byKey[k])).join('')}
+    ${qp.off.some(o => ['carpentry', 'soft', 'signs'].includes(o.pkg) && o.mode !== 'custom') ? '<div class="pkw">⚠️ הפריטים שהוסרו מהחדר עדיין מופיעים בתוכנית ובתמונות שבסוף ההצעה. כדי שייעלמו גם משם, מוחקים אותם בשלב 2.</div>' : ''}
+    ${qp.packages.filter(p => p.extra).map(p => `<div class="qepkg qextra"><input data-xn="${esc(p.key)}" value="${esc(p.name)}" placeholder="שם החבילה, למשל: הדרכת צוות" aria-label="שם החבילה"><textarea data-xd="${esc(p.key)}" rows="2" placeholder="מה כלול, שורה לכל פריט" aria-label="מה כלול">${esc((P.quote.extras.find(x => x.id === p.key) || {}).desc || '')}</textarea>${p.name ? '' : '<div class="pkw">בלי שם החבילה לא תופיע בהצעה, והיא עדיין נספרת בסה״כ</div>'}<div class="row"><label class="qecost">עלות ₪ <input type="number" min="0" data-xc="${esc(p.key)}" value="${p.cost || ''}"></label><label>ללקוח ₪ <input type="number" min="0" data-xp="${esc(p.key)}" value="${p.price || ''}"></label><button class="qex" data-xdel="${esc(p.key)}" title="מחיקת החבילה" aria-label="מחיקת החבילה">✕</button></div></div>`).join('')}
+    <div class="row qetot"><button class="btn ghost sm" id="pkAdd">+ חבילה נוספת</button><b>סה״כ ללקוח ${ils(qp.total)}</b><span class="qecost">עלות ${ils(qp.cost)} · רווח ${ils(qp.profit)}</span><button class="btn sm" id="qePrint">🖨 הדפסה / PDF</button></div>`;
+}
+function bindQuoteEdit(box, redo) {
+  const q = quoteState(), edits = () => P.toolsEdits = P.toolsEdits || {}, qty = () => P.quoteQty = P.quoteQty || {}, custom = id => (P.quoteItems || []).find(x => x.id === id);
+  const kitTouched = () => { if (P.toolsCost != null) { P.toolsCost = null; toast('העלות הידנית של ערכת הכלים בוטלה, והעלות מחושבת עכשיו לפי הפריטים.'); } };
+  const setQty = (m, id, n) => {
+    if (m === 'kit') { kitTouched(); edits()[id] = Object.assign({}, edits()[id], { qty: n }); }
+    else if (m === 'row') qty()[id] = n;
+    else if (m === 'text') { q.text = q.text || {}; q.text[id] = n; }
+    else if (custom(id)) { if (n) custom(id).qty = n; else P.quoteItems = P.quoteItems.filter(x => x.id !== id); }
+  };
+  box.querySelectorAll('details.qepkg').forEach(d => d.ontoggle = () => { if (d.isConnected) qeOpen[d.open ? 'add' : 'delete'](d.dataset.k); });
+  box.querySelectorAll('summary input').forEach(i => { i.onclick = e => { e.preventDefault(); i.focus(); }; i.onkeyup = e => { if (e.key === ' ') e.preventDefault(); }; });
+  box.querySelectorAll('[data-qe]').forEach(el => {
+    const { qe, m, id } = el.dataset;
+    if (el.tagName === 'INPUT') el.onchange = () => {
+      if (qe === 'qty') { if (el.value !== '') setQty(m, id, Math.max(0, Math.round(+el.value) || 0)); }
+      else {
+        const v = el.value === '' ? null : Math.max(0, +el.value || 0);
+        if (m === 'custom') custom(id).cost = v;
+        else { kitTouched(); const e = edits()[id] = Object.assign({}, edits()[id]); if (v == null) delete e.cost; else e.cost = v; if (!Object.keys(e).length) delete edits()[id]; }
+      }
+      redo();
+    };
+    else el.onclick = () => {
+      if (qe === 'del') setQty(m, id, 0);
+      else if (qe === 'back') { if (m === 'row') delete qty()[id]; else if (m === 'text') delete q.text[id]; else if (m === 'custom') custom(id).qty = 1; else setQty(m, id, +el.dataset.n || 1); }
+      else if (qe === 'kitreset') { P.toolsEdits = {}; }
+      else if (qe === 'pkgdel') {
+        const p = E.quotePackages(currentPricing(), P.items, q).packages.find(x => x.key === id);
+        p.rows.forEach(r => { if (r.code === 'TLS') P.tools = false; else if (r.custom) custom(r.key).qty = 0; else qty()[r.key] = 0; });
+      }
+      redo();
+    };
+  });
+  box.querySelectorAll('.qeadd').forEach(f => f.onsubmit = e => {
+    e.preventDefault(); const name = f.n.value.trim(); if (!name) return;
+    (P.quoteItems = P.quoteItems || []).push({ id: E.uid('q'), pkg: f.dataset.pkg, name, qty: Math.max(1, Math.round(+f.q.value) || 1), cost: f.c.value === '' ? null : Math.max(0, +f.c.value || 0) });
+    redo();
+  });
+  $('tlsTier').onchange = () => { setToolsTier($('tlsTier').value); redo(); };
+  $('qeCosts').onchange = () => { qeCosts = $('qeCosts').checked; box.classList.toggle('nocost', !qeCosts); };
+  box.classList.toggle('nocost', !qeCosts);
+  $('qePrint').onclick = () => $('qPrint').click();
+  bindPackages(box, redo);
+}
+function bindPackages(box, again) {
+  const q = P.quote, redo = again || (() => { save(); paintPricing(); }), x = id => q.extras.find(e => e.id === id);
   const calc = k => (E.quotePackages(currentPricing(), P.items, {}).packages.find(p => p.key === k) || {}).calc;
   const on = (attr, fn) => box.querySelectorAll('[data-' + attr + ']').forEach(el => { el[el.tagName === 'BUTTON' ? 'onclick' : 'onchange'] = () => { fn(el.getAttribute('data-' + attr), el.value); redo(); }; });
   const num = v => Math.max(0, +v || 0);
@@ -971,7 +1049,7 @@ function bindPackages(box) {
   on('xc', (k, v) => { x(k).cost = num(v); }); on('xp', (k, v) => { x(k).price = num(v); });
   on('xdel', k => { q.extras = q.extras.filter(e => e.id !== k); });
   $('pkAdd').onclick = () => { q.extras.push({ id: E.uid('x'), name: '', desc: '', cost: 0, price: 0 }); redo(); };
-  $('toDoc').onclick = () => go('quote');
+  if ($('toDoc')) $('toDoc').onclick = () => go('quote');
 }
 function paintPricing() {
   const box = $('priceCard'); if (!box) return;
@@ -982,7 +1060,7 @@ function paintPricing() {
     <div class="row"><div class="f" style="max-width:160px"><label>רווח נגרות % (רכש: ${E.PURCHASE_MARKUP_MAX}%)</label><input id="mk" type="number" min="0" step="1" value="${P.markup}"></div>
       <div class="f" style="max-width:220px"><label>הובלה והתקנה</label><select id="dlv">${[['', 'בלי'], ['ta', 'עד תל אביב · 4,000'], ['bs', 'באר שבע · 6,000'], ['other', 'אזור אחר (סכום ידני)']].map(o => `<option value="${o[0]}"${(P.delivery || '') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select>${P.delivery === 'other' ? `<input id="dlvName" placeholder="אזור" value="${esc(P.deliveryName || '')}" style="margin-top:4px"><input id="dlvCost" type="number" min="0" placeholder="סכום ללא מע״מ" value="${P.deliveryCost != null ? P.deliveryCost : ''}" style="margin-top:4px">` : ''}</div>
       <div class="f" style="max-width:170px"><label>צביעה וציורי קיר</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="pnt"${P.paint !== false ? ' checked' : ''}> צביעה, איורי קיר וקיר השראה</label></div>
-      <div class="f" style="max-width:280px"><label>אבזור וכלים</label><select id="tlsTier">${[['none', 'בלי חבילת כלים']].concat(Object.keys(E.TOOL_TIERS).map(k => [k, 'חבילה ' + E.TOOL_TIERS[k]])).map(o => `<option value="${o[0]}"${(P.tools === false ? 'none' : P.toolsTier || 'ext') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select><select id="prnTier" style="margin-top:4px">${[['', P.tools !== false && P.toolsTier === 'full' ? 'מדפסת: מתקדמת (כלולה במלאה)' : 'בלי מדפסת תלת-ממד']].concat(Object.keys(E.PRINTER_TIERS).map(k => [k, 'מדפסת ' + E.PRINTER_TIERS[k].name + ' · ' + E.PRINTER_TIERS[k].model.split(' (')[0].replace('Bambu Lab ', '') + ' · ' + E.printerCost(k).toLocaleString('he-IL')])).map(o => `<option value="${o[0]}"${(P.printerTier || '') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="tlsCnc"${P.toolsCnc === true ? ' checked' : ''}> תוספת: מכונת CNC</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="ins"${P.install !== false ? ' checked' : ''}> התקנת יאשה (1,000 לסט)</label></div>
+      <div class="f" style="max-width:280px"><label>אבזור וכלים</label>${toolsTierSelect()}<select id="prnTier" style="margin-top:4px">${[['', P.tools !== false && P.toolsTier === 'full' ? 'מדפסת: מתקדמת (כלולה במלאה)' : 'בלי מדפסת תלת-ממד']].concat(Object.keys(E.PRINTER_TIERS).map(k => [k, 'מדפסת ' + E.PRINTER_TIERS[k].name + ' · ' + E.PRINTER_TIERS[k].model.split(' (')[0].replace('Bambu Lab ', '') + ' · ' + E.printerCost(k).toLocaleString('he-IL')])).map(o => `<option value="${o[0]}"${(P.printerTier || '') === o[0] ? ' selected' : ''}>${o[1]}</option>`).join('')}</select><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="tlsCnc"${P.toolsCnc === true ? ' checked' : ''}> תוספת: מכונת CNC</label><label style="font-size:13px;color:var(--ink)"><input type="checkbox" id="ins"${P.install !== false ? ' checked' : ''}> התקנת יאשה (1,000 לסט)</label></div>
       <div class="f" style="max-width:200px"><label>חומר נגרות (ברירת מחדל)</label><select id="mat">${Object.keys(E.MATERIALS).map(k => `<option value="${k}"${P.material === k ? ' selected' : ''}>${E.MATERIALS[k]}</option>`).join('')}</select></div></div>
     <table class="t"><thead><tr><th>קוד</th><th>פריט</th><th>כמות</th><th>עלות בפועל ליח׳ (כולל מע״מ)</th><th>רווח</th><th>מחיר ללקוח ליח׳</th><th>סה״כ עלות</th><th>סה״כ ללקוח</th><th>רווח ₪</th></tr></thead><tbody>
     ${pr.rows.map(r => `<tr><td class="ltr">${esc(r.code)}</td><td>${esc(r.name)}${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">↗</a>` : ''}${r.cost == null ? ' <span style="color:#b45309;font-size:12px">⚠️ ללא מחיר: להזין עלות</span>' : ''}</td><td>${r.qty}</td>
@@ -1011,7 +1089,7 @@ function paintPricing() {
     ${pr.missing ? `<p class="hint" style="color:#b45309">⚠️ ל-${pr.missing} פריטים אין עדיין מחיר. הזינו עלות, או השלימו אותה במסך ההצעה.</p>` : ''}
 </details>`;
   bindPackages(box);
-  $('tlsTier').onchange = () => { const v = $('tlsTier').value; P.tools = v !== 'none'; if (v !== 'none') P.toolsTier = v; P.toolsCost = null; save(); paintPricing(); };
+  $('tlsTier').onchange = () => { setToolsTier($('tlsTier').value); save(); paintPricing(); };
   $('prnTier').onchange = () => { P.printerTier = $('prnTier').value || null; delete P.costs.PRN; save(); paintPricing(); };
   $('tlsCnc').onchange = () => { P.toolsCnc = $('tlsCnc').checked; save(); paintPricing(); };
   if ($('sftCost')) $('sftCost').onchange = () => { P.softCornerCost = $('sftCost').value === '' ? null : +$('sftCost').value; save(); paintPricing(); };
@@ -1025,7 +1103,7 @@ function paintPricing() {
   $('mat').onchange = () => { P.material = $('mat').value; save(); paintPricing(); };
   $('mk').onchange = () => { P.markup = Math.max(0, +$('mk').value || 0); save(); paintPricing(); };
   box.querySelectorAll('[data-cost]').forEach(inp => inp.onchange = () => {
-    const k = inp.getAttribute('data-cost'); if (inp.value === '') delete P.costs[k]; else P.costs[k] = +inp.value; save(); paintPricing();
+    const k = inp.getAttribute('data-cost'), c = (P.quoteItems || []).find(x => x.id === k); if (c) c.cost = inp.value === '' ? null : +inp.value; else if (inp.value === '') delete P.costs[k]; else P.costs[k] = +inp.value; save(); paintPricing();
   });
   $('toQuote').onclick = () => {
     // למסך ההצעות עוברות אותן חבילות ואותם מחירים, בנוסח של הלקוח (ה-PDF שם נשלח ללקוח, לכן בלי שמות ספקים והערות עלות)
@@ -1486,13 +1564,15 @@ async function shoot(both) {
 }
 
 /* ---------- שלב 6: הצעת מחיר ללקוח ----------
-   הדף הזה מקבל רק את clientQuote (שם, מחיר וכמויות). עלויות ורווח לא נכתבים לדף, כך שהם לא יכולים להגיע ל-PDF */
+   המסמך (#qdoc) מקבל רק את clientQuote (שם, מחיר וכמויות). העלויות והעריכה נמצאות רק בכרטיס #qedit, שלא מודפס */
 let quoteShots = null; // צילום התלת-ממד להצעה, לא נשמר באחסון; מתרענן כשהתכנון משתנה
 function viewQuote() {
-  const q = quoteState(), doc = E.clientQuote(E.quotePackages(currentPricing(), P.items, q));
+  const q = quoteState(), packs = () => E.quotePackages(currentPricing(), P.items, q); let doc = E.clientQuote(packs());
   if (!q.date) q.date = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   if (!q.days) q.days = 30;
-  const def = quoteDefaults(P, E, r2);
+  // ההקדמה לא מבטיחה ריהוט שהוסר מההצעה
+  const defaults = () => { const gone = new Set(packs().off.map(o => String(o.id).split(':')[0])); return quoteDefaults(Object.assign({}, P, { items: P.items.filter(i => !gone.has(i.code) && !(gone.has('SFT') && (i.code === 'C1' || i.code === 'C2'))) }), E, r2); };
+  let def = defaults();
   const done = P.renders.filter(r => r.url && r.status === 'done'), renders = done.filter(r => !staleRender(r)), old = done.length - renders.length;
   const key = JSON.stringify([P.id, P.room, P.items, P.look]);
   if (!quoteShots || quoteShots.key !== key) quoteShots = null;
@@ -1518,16 +1598,23 @@ function viewQuote() {
       <button class="lnk" id="qReset">↺ חזרה לנוסח ברירת המחדל</button>
       <div class="f" style="margin-top:10px"><label>תמונות בהצעה</label>${pics().map(p => `<label class="qpic"><input type="checkbox" data-pic="${esc(p.id)}"${p.on ? ' checked' : ''}> ${esc(p.name)}</label>`).join('')}${renders.length ? (old ? `<span class="hint">עוד ${old} הדמיות נוצרו לפני השינויים האחרונים בתכנון ולכן לא נכנסות להצעה.</span>` : '') : `<div class="fitbox">${old ? `לחדר יש ${old} הדמיות, אבל כולן נוצרו לפני השינויים האחרונים בתכנון ולא תואמות לחדר, ולכן הן לא בהצעה.` : 'עוד אין הדמיות לחדר הזה.'} בינתיים מופיעות תמונות התלת-ממד. <button class="lnk" id="qRender">ליצירת הדמיות עדכניות ←</button></div>`}${P.photos.length ? '' : '<span class="hint">לא הועלו תמונות של החדר. מעלים אותן בשלב 1, והן יופיעו כאן.</span>'}</div>
       ${P.estimate && missingOf(P).length ? `<div class="fitbox">המידות של החדר הן עדיין הערכה מתמונות (ביטחון ${estPct(P)}%). לפני שליחה ללקוח כדאי למדוד: ${missingOf(P).join(', ')}. <button class="lnk" id="qMeasure">לעדכון המידות ←</button></div>` : ''}
-      <div class="row"><button class="btn" id="qPrint">🖨 הדפסה / שמירה כ-PDF</button><button class="btn ghost" id="qBack">שינוי מחירים</button></div>
+      <div class="row"><button class="btn" id="qPrint">🖨 הדפסה / שמירה כ-PDF</button><button class="btn ghost" id="qBack">לעלויות (שלב 5)</button></div>
       <p class="hint" id="qMiss"></p>
-    </div><div class="report quote" id="qdoc"></div></div>`;
+    </div><div class="qcol"><div class="card noprint" id="qedit"></div><div class="report quote" id="qdoc"></div></div></div>`;
   const draw = () => {
     $('qdoc').innerHTML = quoteDoc({ to: q.to, role: q.role, school: q.school, date: fmtDate(q.date), until: fmtDate(addDays(q.date, q.days)), intro: val('intro'), pay: q.pay, terms: val('terms'), quote: doc, pics: pics().filter(p => p.on) });
     paintSignFix($('qdoc')); tidyLabels($('qdoc'));
     const miss = [['to', 'שם'], ['school', 'בית ספר']].filter(m => !q[m[0]]).map(m => m[1]);
     $('qMiss').textContent = miss.length ? 'עוד לא מולא: ' + miss.join(', ') + '. בהצעה יישאר שם קו ריק.' : '';
   };
-  draw();
+  /* אחרי שינוי מציירים מחדש, ומחזירים את הסמן לשדה שאליו עברו (Tab), כדי שאפשר יהיה לעבור על כמויות ברצף */
+  const edit = () => { $('qedit').innerHTML = quoteEditHtml(packs()); bindQuoteEdit($('qedit'), () => { save(); setTimeout(() => {
+    if (step !== 'quote' || !$('qedit')) return;
+    const f = document.activeElement, sel = f && f.tagName === 'INPUT' && $('qedit').contains(f) ? (f.dataset.pp ? `[data-pp="${f.dataset.pp}"]` : f.dataset.qe ? `[data-qe="${f.dataset.qe}"][data-id="${CSS.escape(f.dataset.id)}"]` : '') : '';
+    doc = E.clientQuote(packs()); def = defaults(); if (q.intro == null) document.querySelector('[data-q="intro"]').value = def.intro;
+    draw(); edit(); const n = sel && $('qedit').querySelector(sel); if (n) { n.focus({ preventScroll: true }); n.select(); }
+  }, 0); }); };
+  draw(); edit();
   document.querySelectorAll('[data-q]').forEach(el => el.oninput = () => {
     const k = el.dataset.q, v = el.value;
     if (k === 'date' && !v) return;
@@ -1553,7 +1640,7 @@ function viewQuote() {
     q.termsAsked = true;
     if (!q.pay && c.terms && c.terms['תנאי_תשלום']) q.pay = c.terms['תנאי_תשלום'];
     if (q.days === 30 && +c.validDays >= 1) q.days = +c.validDays;
-    save(); if (step === 'quote' && $('qdoc') && !document.activeElement.matches('[data-q]')) viewQuote();
+    save(); if (step === 'quote' && $('qdoc') && !document.activeElement.matches('input,textarea,select')) viewQuote();
   }).catch(() => {});
 }
 
