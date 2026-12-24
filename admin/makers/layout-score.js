@@ -17,13 +17,14 @@
     gather: 1.2,         // רדיוס שטח פתוח להתכנסות כל הקבוצה / הצגת פרויקטים (עיגול בקוטר 2.4 מ')
     tall: 1.2,           // פריט מעל גובה זה חוסם קו ראייה
     quietGap: 3.0,       // מרחק רצוי בין הפינה הרכה לשולחן הנגרים
-    weights: { circulation: 22, egress: 14, rules: 18, capacity: 15, workflow: 8, safetyPoint: 6, sightline: 9, open: 9, zoning: 7, balance: 3, daylight: 6, colorBalance: 12, contrast: 8 },
+    weights: { passages: 14, circulation: 22, egress: 14, rules: 18, capacity: 15, workflow: 8, safetyPoint: 6, sightline: 9, open: 9, zoning: 7, balance: 3, daylight: 6, colorBalance: 12, contrast: 8 },
     safetyClear: 1.0,    // מטר פנוי מול עמדת בטיחות (תקן המייקרספייס של קלגרי 2023)
     accentMax: 0.3,      // 60-30-10: עד 30% מהקירות והרצפה בצבע (השאר ניטרלי ועץ)
     neutrals: ['white', 'cream', 'grey', 'sand', 'birch'],
     lux: { work: 500, general: 300 } // EN 12464-1: משטחי עבודה בכיתות ובחדרי מלאכה
   };
   var NAMES = {
+    passages: 'מעברים בין השולחנות (90 ס״מ)',
     circulation: 'מעבר ראשי (0.9 מ׳) מהדלת לכל אזור',
     egress: 'יציאה מכל כיסא לדלת (0.6 מ׳)',
     rules: 'כללי מעוף ובטיחות',
@@ -206,6 +207,10 @@
     }
     put('rules', 1 - 0.34 * errs - 0.08 * warns - 0.5 * deficit, errs || warns ? errs + ' שגיאות, ' + warns + ' הערות בבדיקת החוקים' : 'אין שגיאות והערות');
 
+    // 2ב. מעבר צר מוריד ציון, ולא מוריד שולחן (אייל 24.12)
+    var ts = E.tightSpots(items);
+    put('passages', ts.length ? ts[0].score / 100 : 1, ts.length ? 'הצר ביותר ' + Math.round(ts[0].gap * 100) + ' ס״מ' : 'כל המעברים 90 ס״מ ומעלה');
+
     // 3א. קיבולת: כיסאות סביב שולחנות ישיבה / בשורות מול המבוקש
     var seated = chairs.filter(function (ch) { return /^(rt|st|rb)\d+$/.test(ch.group || ''); }).length;
     if (!opts.seatsWanted) put('capacity', null);
@@ -334,7 +339,8 @@
     var metrics = Object.keys(CFG.weights).map(function (k) { return M[k]; }).filter(function (m) { return m && m.score != null; });
     var total = W ? Math.round(S / W * 100) : 0;
     // כלל קבוע (אייל 23.12): בכל חדר קיר כוח, 2 שולחנות נגרים עם לוחות על קיר אחד. בלעדיו הסידור לא מקבל ציון גבוה
-    var hasPower = items.some(function (i) { return i.id === 'bench2'; }) && items.some(function (i) { return i.id === 'bench'; });
+    // או שולחן אחד וצמודה אליו ספריית מגירות (אייל 24.12)
+    var hasPower = items.some(function (i) { return i.id === 'bench'; }) && items.some(function (i) { return i.id === 'bench2' || i.id === 'drawers'; });
     if (!hasPower && items.some(function (i) { return E.onFloor(i.code); })) {
       var longest = Math.max(room.L, room.W);
       // מורידים ציון רק כשיש קיר פנוי של 6 מ׳ ומעלה (שם קיר הכוח נכנס). בחדר קטן יותר רק הערה
@@ -410,21 +416,24 @@
   /* סידור אוטומטי + אופטימיזציה: מנסה את הקיר המרכזי המומלץ וחלופות סבירות, ומחזיר את הסידור עם הציון הגבוה */
   function seatsWanted(room, prefs) {
     var p = Object.assign({ roundTables: null, chairsPerRound: 6, seating: 'round', benchRows: 2, benchesPerRow: 1, chairsPerSide: 4 }, prefs || {});
+    if (p.seating === 'zones' || p.seating === 'young') return (p.roundTables != null ? p.roundTables : 2) * p.chairsPerRound;
     if (p.seating === 'benchRows') return p.benchRows * p.benchesPerRow * p.chairsPerSide * 2 + (p.roundTables || 0) * p.chairsPerRound;
     var area = room.L * room.W, n = p.roundTables != null ? p.roundTables : area < 25 ? 1 : area < 50 ? 2 : 3;
     return n * p.chairsPerRound;
   }
   function bestLayout(room, prefs, opts) {
     opts = Object.assign({ seatsWanted: seatsWanted(room, prefs) }, opts || {});
-    var cands = wallCandidates(room), results = [];
+    var cands = wallCandidates(room), results = [], zones = !!prefs && (prefs.seating === 'zones' || prefs.seating === 'young');
+    // סידור לפי אזורים בוחר בעצמו קיר ומקום לכל פריט, ולכן משווים בין קירות ולא מזיזים אחר כך שולחנות
+    if (zones && !room.centralWall) { var z0 = E.zoneLayout(room, prefs); if (z0) cands = [z0.centralWall].concat(cands.filter(function (w) { return w !== z0.centralWall; })); }
     cands.forEach(function (w, wi) {
       var r2 = Object.assign({}, room, { centralWall: w });
       var base = E.autoLayout(r2, prefs);
       if (base.centralWall !== w) { w = base.centralWall; r2 = Object.assign({}, room, { centralWall: w }); } // המנוע העביר את הקיר המרכזי (אין בו מקום)
       if (results.some(function (x) { return x.wall === w; })) return;
-      var opt = optimize(r2, base.items, opts), sc = score(r2, opt.items, opts);
+      var opt = zones && base.gap !== undefined ? { items: base.items, before: 0, after: 0 } : optimize(r2, base.items, opts), sc = score(r2, opt.items, opts);
       // הקיר שמנוע מעוף בחר מקבל עדיפות קטנה: חלופה צריכה להיות טובה ממנו בבירור
-      results.push({ wall: w, base: base, opt: opt, sc: sc, rank: sc.total - sc.errors * 30 - 3 * (E.unmetNotes ? E.unmetNotes(base.notes).length : 0) + (wi === 0 ? 4 : 0) + (base.items.some(function (o) { return o.id === 'bench2'; }) ? 10 : 0) }); // קיר כוח (2 שולחנות נגרים בקיר ארוך) מועדף בבירור, אייל 23.12. כל דבר שלא נכנס (שולחן, פינה רכה, שלט) מוריד
+      results.push({ wall: w, base: base, opt: opt, sc: sc, rank: sc.total - sc.errors * 30 - 3 * (E.unmetNotes ? E.unmetNotes(base.notes).length : 0) + (wi === 0 ? 4 : 0) + (base.items.some(function (o) { return o.id === 'bench2'; }) ? 10 : 0) + (base.items.some(function (o) { return o.id === 'drawers'; }) ? 3 : 0) }); // קיר כוח (2 שולחנות נגרים בקיר ארוך) מועדף בבירור, אייל 23.12. כל דבר שלא נכנס (שולחן, פינה רכה, שלט) מוריד
     });
     results.sort(function (a, b) { return b.rank - a.rank; });
     var r = results[0], notes = r.base.notes.slice();

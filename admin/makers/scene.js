@@ -9,7 +9,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const E = window.MakerEngine, C = E.CATALOG;
 const BIRCH = 0xe9d3b0, PINE = 0xd6b17a, WALL = 0xf6f1e9, TEAL = 0x8fbfb8;
-const POUF_COLS = [0xd89f1d, 0x808a5f, 0xc08a78, 0x9d562c, 0x4a707a]; // חרדל, זית, ורוד מאובק, חלודה, טורקיז אפרפר
+let theme = E.themeOf(null); // הפלטה שנבחרה (אייל 24.12): צבעי השטיח, הפופים וציור הקיר
+const hexN = s => parseInt(s.slice(1), 16);
 const LOGO_COLS = [0xd9645a, 0xe59bb6, 0x5eada3, 0xe8c55a, 0x5b8fc9]; // צבעי הלוגו, מעומעמים
 // קופסאות הכוורת במראה החם (B2, 24.12): טרקוטה, חרדל, מרווה, קרם ופלסטיק שקוף
 const BIN_COLS = [0xc9774f, 0xd89f1d, 0x9fae84, 0xf1e4cc, 0xdfe7ea];
@@ -88,6 +89,33 @@ function textTex(text, w, h, color, bg) {
   x.fillText(text, w / 2, h / 2);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
+/* אותיות עץ (אייל 24.12: "מאותיות עץ על הקיר, בגדלים שונים ופונטים שונים"). הגופנים מ-Google Fonts ונטענים לפני הציור הראשון;
+   אם לא נטענו, מצוירים בגופן הרגיל */
+const LETTER_FONTS = [...new Set(Object.values(C).map(c => c.font).filter(Boolean))];
+await Promise.race([Promise.all(LETTER_FONTS.map(f => document.fonts.load(`700 80px "${f}"`, 'אבגם').catch(() => {}))), new Promise(r => setTimeout(r, 4000))]);
+const letterCache = {};
+function woodLetters(text, by, font, w, h) {
+  const lines = Array.isArray(text) ? text : splitLines(String(text), w / h), k = JSON.stringify([lines, by, font, w, h]);
+  if (letterCache[k]) return letterCache[k];
+  const px = 1400 / Math.max(w, h * 2), c = document.createElement('canvas'); c.width = Math.round(w * px); c.height = Math.round(h * px);
+  const layer = (col, tex) => { // כל השורות בצבע אחד, ואם יש, עם סיבי עץ
+    const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; const x = o.getContext('2d'), byH = by ? c.height * 0.17 : 0, lh = (c.height - byH) / lines.length;
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl'; x.fillStyle = col;
+    const put = (t, y, maxH, f) => { let s = maxH; x.font = `700 ${s}px "${f}", Heebo, Arial`; s *= Math.min(1, c.width * 0.94 / x.measureText(t).width); x.font = `700 ${s}px "${f}", Heebo, Arial`; x.fillText(t, c.width / 2, y); };
+    lines.forEach((t, i) => put(t, lh * (i + 0.5), lh * 0.88, font)); if (by) put(by, c.height - byH * 0.55, byH * 0.85, 'Heebo');
+    if (tex && photoTex.wood) { const im = photoTex.wood.image, n = Math.round(px * 0.6); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = 0.28; for (let i = 0; i < c.width; i += n) for (let j = 0; j < c.height; j += n) x.drawImage(im, i, j, n, n); }
+    return o;
+  };
+  const g = c.getContext('2d'), side = layer('#4a2c17'), th = Math.max(2, Math.round(px * 0.012));
+  g.save(); g.filter = `blur(${th}px)`; g.globalAlpha = 0.35; g.drawImage(side, -th, th * 2); g.restore();
+  for (let k = th; k > 0; k--) g.drawImage(side, -k * 0.6, k * 0.8);
+  g.drawImage(layer('#8d5a33', true), 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return (letterCache[k] = t);
+}
+function splitLines(t, ratio) { // משפט ארוך נשבר לשתי שורות מאוזנות
+  const ws = t.trim().split(/\s+/); if (ws.length < 3 || t.length < ratio * 2.2) return [t];
+  let best = null; for (let i = 1; i < ws.length; i++) { const a = ws.slice(0, i).join(' '), b = ws.slice(i).join(' '), d = Math.abs(a.length - b.length); if (!best || d < best.d) best = { d, l: [a, b] }; } return best.l;
+}
 function portraitTex(i) { // דיוקן מופשט (צללית) בגווני ספיה, כדי שההדמיה תצייר תמונות אמיתיות של ממציאים
   const c = document.createElement('canvas'); c.width = 120; c.height = 156; const x = c.getContext('2d');
   const bg = ['#d9c3a0', '#c9b08a', '#d4bd98', '#cdb490'][i % 4]; x.fillStyle = bg; x.fillRect(0, 0, 120, 156);
@@ -165,8 +193,8 @@ function floorTex(tile, L, W, base) {
 }
 
 /* --- רהיטים, בקואורדינטות מקומיות: w לאורך X, d לאורך Z, חזית לכיוון +Z --- */
-const isSign = it => { const c = C[it.code]; return !!(c && c.type === 'cnc' && ['T', 'Z', 'L'].indexOf(c.group) >= 0); };
-function buildItem(it) {
+const isSign = it => { const c = C[it.code]; return !!(c && c.type === 'cnc' && ['T', 'Z', 'L', 'Q'].indexOf(c.group) >= 0); };
+function buildItem(it, room) {
   const c = C[it.code], g = new THREE.Group(), w = it.w || c.w, d = it.d || c.d, h = it.h || c.h;
   if (c.type === 'bench') {
     g.add(box(w, 0.018, d, BIRCH, 0, h - 0.018, 0));
@@ -406,6 +434,9 @@ function buildItem(it) {
     const z0 = it.z != null ? it.z : c.z;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: textTex('READING CORNER', 900, 120, '#8a5a2b'), transparent: true }));
     m.position.set(0, z0 + h / 2, d / 2 + 0.002); g.add(m);
+  } else if (c.type === 'cnc' && c.lines) { // משפט באותיות עץ כהה חתוכות, עם עובי וצל (מצוירים במרקם, כדי שהאותיות יישארו חדות)
+    const z0 = it.z != null ? it.z : 1.6, m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: woodLetters(it.text || c.lines, it.text ? '' : c.by, c.font, w, h), transparent: true, alphaTest: 0.03, roughness: 0.7 }));
+    m.position.set(0, z0 + h / 2, d / 2 + 0.004); g.add(m);
   } else if (c.type === 'cnc') {
     // שילוט/קישוט CNC: תמונת התצוגה של הקובץ כטקסטורה שקופה על הקיר, בגודל האמיתי
     const z0 = it.z != null ? it.z : (c.zc != null ? c.zc - h / 2 : 1.5);
@@ -416,14 +447,18 @@ function buildItem(it) {
       m.position.z = d / 2 + 0.006;
     }
   } else if (c.type === 'rug') { // שטיח עגול-אליפטי קרם (אייל 24.12)
-    const m = new THREE.Mesh(realUV(new THREE.CircleGeometry(0.5, 48), [[w, d, 50]], TEX_M.wool), mat(0xf7e3c8, { roughness: 1, tex: 'wool' })); m.scale.set(w, d, 1); m.rotation.x = -Math.PI / 2; m.position.y = 0.006; m.receiveShadow = true; g.add(m);
-    const m2 = new THREE.Mesh(realUV(new THREE.CircleGeometry(0.5, 48), [[w * 0.55, d * 0.55, 50]], TEX_M.wool), mat(0xdda63a, { roughness: 1, tex: 'wool' })); m2.scale.set(w * 0.55, d * 0.55, 1); m2.rotation.x = -Math.PI / 2; m2.position.y = 0.008; m2.receiveShadow = true; g.add(m2);
+    const m = new THREE.Mesh(realUV(new THREE.CircleGeometry(0.5, 48), [[w, d, 50]], TEX_M.wool), mat(hexN(theme.rug[0]), { roughness: 1, tex: 'wool' })); m.scale.set(w, d, 1); m.rotation.x = -Math.PI / 2; m.position.y = 0.006; m.receiveShadow = true; g.add(m);
+    const m2 = new THREE.Mesh(realUV(new THREE.CircleGeometry(0.5, 48), [[w * 0.55, d * 0.55, 50]], TEX_M.wool), mat(hexN(theme.rug[1]), { roughness: 1, tex: 'wool' })); m2.scale.set(w * 0.55, d * 0.55, 1); m2.rotation.x = -Math.PI / 2; m2.position.y = 0.008; m2.receiveShadow = true; g.add(m2);
   } else if (c.type === 'pouf') { // פופים בצבעי הטרקוטה והירוק הרך: עגולים וקוביות
-    const k = it.id.charCodeAt(it.id.length - 1) % 5, col = POUF_COLS[k];
+    const k = it.id.charCodeAt(it.id.length - 1) % 5, col = hexN(theme.poufs[k]);
     if (k % 2) g.add(box(w * 0.9, h, w * 0.9, col, 0, 0, 0, { roughness: 1, tex: 'linen' })); else g.add(cyl(w / 2, h, col, 0, 0, 0, 24, { roughness: 1, tex: 'linen' }));
   }
   if (c.type === 'legotable') { // שטיח טורקיז מאובק מתחת לשולחן הלגו (מראה טרקוטה וירוק רך, 24.12)
-    const rg = new THREE.Mesh(realUV(new THREE.PlaneGeometry(w + 1.3, d + 1.3), [[w + 1.3, d + 1.3, 4]], TEX_M.wool), mat(0x657f7a, { roughness: 1, tex: 'wool' })); rg.rotation.x = -Math.PI / 2; rg.position.y = 0.005; rg.receiveShadow = true; g.add(rg);
+    // השטיח נחתך בקו הקירות, כדי שלא יבלוט מהחדר כשהשולחן קרוב לקיר
+    const a = (it.rot || 0) * Math.PI / 180, turn = Math.abs(Math.sin(a)) > 0.7, hx = (turn ? d : w) / 2 + 0.65, hy = (turn ? w : d) / 2 + 0.65;
+    const r = room ? { x0: Math.max(0.03, it.x - hx), x1: Math.min(room.L - 0.03, it.x + hx), y0: Math.max(0.03, it.y - hy), y1: Math.min(room.W - 0.03, it.y + hy) } : { x0: -hx, x1: hx, y0: -hy, y1: hy };
+    const ox = room ? (r.x0 + r.x1) / 2 - it.x : 0, oy = room ? (r.y0 + r.y1) / 2 - it.y : 0, rw = turn ? r.y1 - r.y0 : r.x1 - r.x0, rd = turn ? r.x1 - r.x0 : r.y1 - r.y0;
+    const rg = new THREE.Mesh(realUV(new THREE.PlaneGeometry(rw, rd), [[rw, rd, 4]], TEX_M.wool), mat(hexN(theme.lego), { roughness: 1, tex: 'wool' })); rg.rotation.x = -Math.PI / 2; rg.position.set(ox, 0, -oy).applyAxisAngle(new THREE.Vector3(0, 1, 0), a - Math.PI); rg.position.y = 0.005; rg.receiveShadow = true; g.add(rg);
   }
   return g;
 }
@@ -482,7 +517,7 @@ export function createScene(host) {
   sun.shadow.camera.left = sun.shadow.camera.bottom = -6; sun.shadow.camera.right = sun.shadow.camera.top = 6; sun.shadow.bias = -0.0005;
   scene.add(sun); scene.add(sun.target);
   let roomGroup = new THREE.Group(); scene.add(roomGroup);
-  let mode = 'orbit', photoCam = null, room0 = null, groups = {}, wallMeshes = [];
+  let mode = 'orbit', photoCam = null, room0 = null, cw0 = null, groups = {}, wallMeshes = [];
 
   function resize() {
     const r = host.getBoundingClientRect(); if (!r.width) return;
@@ -520,8 +555,9 @@ export function createScene(host) {
   function dispose() { alive = false; controls.dispose(); if (composer) composer.dispose(); pmrem.dispose(); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); }
 
   function update(room, items, centralWall, look) {
+    theme = E.themeOf(look);
     const lk = E.lookOf(look); lk.accentWall = E.accentWallOf(room, items, centralWall, lk); const col = k => new THREE.Color((E.PALETTE[lk[k]] || [lk[k]])[0]).getHex();
-    room0 = room;
+    room0 = room; cw0 = centralWall;
     scene.remove(roomGroup); roomGroup = new THREE.Group(); scene.add(roomGroup); groups = {}; wallMeshes = [];
     const L = room.L, W = room.W, H = room.H || 2.8;
     // רצפה ותקרה
@@ -543,7 +579,7 @@ export function createScene(host) {
       const rug = (items || []).find(o => o.id === 'rug');
       if (rug && wl === lk.accentWall) { // ציור קיר: שלוש קשתות חרדל, אפרסק וקרם מאחורי הפינה הרכה
         const tc = (rug.x - f.o[0]) * f.dir[0] + (rug.y - f.o[1]) * f.dir[1];
-        [[0.75, 1.5, 0xe3a63c, -0.35], [0.65, 1.25, 0xedb083, 0.15], [0.55, 1.0, 0xf7e3c8, 0.6]].forEach(([r, hh, cl, dx], i) => {
+        [[0.75, 1.5, hexN(theme.mural[0]), -0.35], [0.65, 1.25, hexN(theme.mural[1]), 0.15], [0.55, 1.0, hexN(theme.mural[2]), 0.6]].forEach(([r, hh, cl, dx], i) => {
           const sh = new THREE.Shape(); sh.moveTo(-r, 0); sh.lineTo(-r, hh - r); sh.absarc(0, hh - r, r, Math.PI, 0, true); sh.lineTo(r, 0); sh.closePath();
           const m = new THREE.Mesh(new THREE.ShapeGeometry(sh, 24), mat(cl, { roughness: 0.9 })); face(m, at(Math.max(r, Math.min(len - r, tc + dx)), 0.12, 0.004 + i * 0.002)); m.receiveShadow = true; roomGroup.add(m);
         });
@@ -592,7 +628,7 @@ export function createScene(host) {
     // רהיטים
     items.forEach(it => {
       if (!C[it.code]) return;
-      const g = buildItem(it.id === 'panel' && items.some(o => o.code === 'T01') ? Object.assign({}, it, { hasT01: true }) : it); g.position.copy(P(it.x, it.y, 0)); g.rotation.y = Math.PI - (it.rot || 0) * Math.PI / 180; g.userData.itemId = it.id; g.userData.sign = isSign(it); groups[it.id] = g; roomGroup.add(g);
+      const g = buildItem(it.id === 'panel' && items.some(o => o.code === 'T01') ? Object.assign({}, it, { hasT01: true }) : it, room); g.position.copy(P(it.x, it.y, 0)); g.rotation.y = Math.PI - (it.rot || 0) * Math.PI / 180; g.userData.itemId = it.id; g.userData.sign = isSign(it); groups[it.id] = g; roomGroup.add(g);
     });
     // השמש נכנסת מהקיר עם הכי הרבה חלונות, בזווית של אור אחר הצהריים, כך שהצללים נופלים לתוך החדר
     const win = {}; (room.openings || []).filter(o => o.type === 'window').forEach(o => { win[o.wall] = (win[o.wall] || 0) + o.width; });
@@ -600,7 +636,7 @@ export function createScene(host) {
     const sx = L / 2 - sf.n[0] * Math.max(L, W) * 0.9 + 0.6, sy = W / 2 - sf.n[1] * Math.max(L, W) * 0.9 + 0.4;
     sun.position.copy(P(sx, sy, H + Math.max(L, W) * 0.55)); sun.target.position.set(L / 2, 0, -W / 2);
     const sc = Math.max(L, W) * 0.85; Object.assign(sun.shadow.camera, { left: -sc, right: sc, top: sc, bottom: -sc }); sun.shadow.camera.updateProjectionMatrix();
-    if (mode === 'orbit' && !controls._init) { controls._init = true; camera.position.set(L / 2, Math.max(L, W) * 1.4, -W / 2 + Math.max(L, W) * 0.9); controls.target.set(L / 2, 0.6, -W / 2); }
+    if (mode === 'orbit' && !controls._init) { controls._init = true; orbitHome(); }
     if (mode === 'photo' && photoCam) setCamera(photoCam);
     invalidate();
   }
@@ -617,9 +653,14 @@ export function createScene(host) {
     camera.lookAt(camera.position.clone().add(new THREE.Vector3(Math.sin(yaw) * Math.cos(pit), Math.sin(pit), -Math.cos(yaw) * Math.cos(pit))));
     invalidate(false);
   }
+  // מבט-על מהצד שמול הקיר המרכזי, כדי שקיר הכלים ייראה מיד ולא מהגב
+  function orbitHome() {
+    const L = room0.L, W = room0.W, m = Math.max(L, W), d = { N: [0, 1], S: [0, -1], E: [-1, 0], W: [1, 0] }[cw0] || [0, 1];
+    camera.position.set(L / 2 + d[0] * m * 0.9, m * 1.4, -W / 2 + d[1] * m * 0.9); controls.target.set(L / 2, 0.6, -W / 2);
+  }
   function setOrbit() {
     mode = 'orbit'; controls.enabled = true; showOutside(false); camera.fov = 50; camera.updateProjectionMatrix();
-    if (room0) { camera.position.set(room0.L / 2, Math.max(room0.L, room0.W) * 1.4, -room0.W / 2 + Math.max(room0.L, room0.W) * 0.9); controls.target.set(room0.L / 2, 0.6, -room0.W / 2); }
+    if (room0) orbitHome();
     invalidate(false);
   }
   /* opts.hideSigns: שלטי CNC (כותרת, שלטי אזור, לוגו) מוסתרים רק בצילום הזה, כדי שמודל ההדמיה יקבל קיר נקי ולא ימציא עברית.
