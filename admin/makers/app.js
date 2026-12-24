@@ -50,10 +50,13 @@ const store = {
 /* עדכון פרויקטים ישנים: לפחות 6 כיסאות סביב שולחן עגול (בקשת אייל, 13.12) — הכיסאות מתווספים בסידור הבא */
 function migrate(p) {
   if (!p) return p;
-  const canvas = q => { if (q.room) { E.emptyCanvas(q.room); q.room.centralWall = null; } q.v = 4; return power(q); };
+  const canvas = q => { if (q.room) { E.emptyCanvas(q.room); q.room.centralWall = null; } q.v = 4; return warm(power(q)); };
   // קיר כוח (23.12): סידור ישיבה אוטומטי, כך שקיר ארוך ופנוי מקבל 2 שולחנות נגרים, לוחות ואחסון
   function power(q) { q.prefs = q.prefs || {}; if (!q.prefs.seating || q.prefs.seating === 'round') q.prefs.seating = 'auto'; q.prefs.panelFull = true; q.v = 5; return q; }
-  if (p.v === 4) return power(p); // קנבס ריק (23.12): הקיר המרכזי נבחר מחדש מהחלל הריק
+  // מראה חם (אייל 24.12): טרקוטה וירוק רך במקום הצבעים הקודמים
+  function warm(q) { q.look = Object.assign({}, E.LOOK_DEFAULT); q.v = 6; return q; }
+  if (p.v === 5) return warm(p);
+  if (p.v === 4) return warm(power(p)); // קנבס ריק (23.12): הקיר המרכזי נבחר מחדש מהחלל הריק
   if (p.v >= 3 && p.v < 4) return canvas(p); // קנבס ריק: רק קירות, חלונות ודלתות (23.12)
   if (p.v === 2 && p.room && p.items) { E.ensureTitleSign(p.room, p.items); return canvas(p); } // שלט קבוע מעל הלוח (13.12)
   if (p.v >= 2) return p;
@@ -75,7 +78,7 @@ function newProject(sample) {
   const room = sample ? E.sampleRoom() : { name: 'חדר חדש', L: 6, W: 7, H: 2.8, tile: 0.6, openings: [{ id: 'o1', wall: 'S', type: 'door', offset: 0.4, width: 0.9, sill: 0, height: 2.1, label: 'דלת' }] };
   if (sample) room.tile = 0.6;
   E.emptyCanvas(room);
-  const p = { id: 'p' + Date.now().toString(36), v: 5, name: room.name, room, photos: [], items: [], centralWall: null, prefs: {}, renders: [], estimate: null, style: '', sel: null };
+  const p = { id: 'p' + Date.now().toString(36), v: 6, name: room.name, room, photos: [], items: [], centralWall: null, prefs: {}, renders: [], estimate: null, style: '', sel: null };
   relayout(p); return p;
 }
 // גרסת חוקי הסידור: סידור שמור מגרסה קודמת מקבל הודעה עם כפתור, כדי שלא ייראה כאילו החוקים החדשים לא עובדים
@@ -472,7 +475,7 @@ function viewPlan() {
     out.innerHTML = designerRun.map((r, i) => { const l = E.lookOf(r.res.state.look); return `<div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:10px">
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="color:var(--ink)">${esc(r.c.name)}</b><b style="color:${r.sc.total >= 85 ? '#16a34a' : r.sc.total >= 70 ? '#d97706' : '#dc2626'}">${r.sc.total}/100${r.first != null && r.first !== r.sc.total ? ` <span class="hint">(היה ${r.first})</span>` : ''}</b></div>
       <div class="hint" style="margin:4px 0">${esc(r.c.idea)}</div>
-      <div style="display:flex;gap:4px;align-items:center;font-size:12px">${sw(l.wall)} ${sw(l.central)} ${l.accentWall ? sw(l.accent) : ''} ${sw(l.floor)} <span class="hint">${l.accentWall ? 'קיר הדגשה: ' + esc(E.WALL_NAMES[l.accentWall]) : 'בלי קיר הדגשה'}</span></div>
+      <div style="display:flex;gap:4px;align-items:center;font-size:12px">${sw(l.wall)} ${sw(l.central)} ${l.accentWall ? sw(l.accent) : ''} ${sw(l.floor)} <span class="hint">${l.accentWall ? 'קיר הדגשה: ' + esc(l.accentWall === 'auto' ? 'ליד הפינה הרכה' : E.WALL_NAMES[l.accentWall]) : 'בלי קיר הדגשה'}</span></div>
       <div class="dzviews"><div class="dzplan">${planSvg(P.room, r.lay.items, r.lay.centralWall)}</div>${r.shot ? `<img class="dz3d" src="${r.shot}" alt="תלת-ממד" data-dz3d="${i}" title="לחצו לסיבוב בתלת-ממד">` : '<div class="dz3d hint">מכין תלת-ממד…</div>'}</div>
       ${offerList(r.lay.items)}
       ${r.res.rejected.length ? `<div class="hint" style="color:#b45309">לא בוצע: ${esc(r.res.rejected.join('; '))}</div>` : ''}

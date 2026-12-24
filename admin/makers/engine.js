@@ -528,7 +528,8 @@
       if (!done) notes.push('אין מקום לפינה רכה בלי לחסום מעבר');
     }
     }
-    if (!rowsMode) placeSoftCorner();
+    // אייל 24.12: פינה רכה (שטיח ופופים) היא חלק מהמראה החם, ולכן בקיר כוח היא נכנסת לפני שורות השולחנות
+    if (!rowsMode || power) placeSoftCorner();
     // 3א. סידור "שורות שולחנות נגרים": שורות מקבילות לקיר המרכזי, בכל שולחן כיסאות משני הצדדים הארוכים
     if (rowsMode) {
       // בקיר כוח: שורה אחת של שולחנות נגרים מקבילה לקיר, עם כיסאות משני הצדדים (עד 2 שולחנות בשורה)
@@ -537,7 +538,7 @@
       rowsRes.notes.forEach(function (n) { notes.push(n); });
       rowsRes.blocks.forEach(function (b) { blockers.push(b); });
     }
-    if (rowsMode) placeSoftCorner();
+    if (rowsMode && !power) placeSoftCorner();
     var candCache = {};
     function candsFor(r) {
       if (candCache[r]) return candCache[r];
@@ -934,9 +935,23 @@
   /* ---------- עיצוב בטקסט: פעולות מובנות שה-AI מחזיר, מוגבלות לקטלוג, לחוקים ולבנק החומרים ---------- */
   // בנק הצבעים: צבעי הלוגו המעומעמים + ניטרליים (מספריית ה-CNC והאפיון)
   var PALETTE = { white: ['#f6f1e9', 'לבן חם'], cream: ['#efe6d6', 'קרם'], grey: ['#d9d6cf', 'אפור בהיר'], teal: ['#8fbfb8', 'טורקיז מעומעם'], tealDeep: ['#5e9e9c', 'טורקיז עמוק'],
-    red: ['#c46a55', 'אדום מעומעם'], pink: ['#c56b8e', 'ורוד מעומעם'], yellow: ['#d8b062', 'צהוב מעומעם'], blue: ['#4d6c9c', 'כחול מעומעם'], sand: ['#e4d3b4', 'חול'], birch: ['#e9d3b0', 'בירץ׳'] };
+    red: ['#c46a55', 'אדום מעומעם'], pink: ['#c56b8e', 'ורוד מעומעם'], yellow: ['#d8b062', 'צהוב מעומעם'], blue: ['#4d6c9c', 'כחול מעומעם'], sand: ['#e4d3b4', 'חול'], birch: ['#e9d3b0', 'בירץ׳'],
+    terracotta: ['#c4714f', 'טרקוטה'], sage: ['#a9b596', 'ירוק מרווה רך'], peach: ['#e6ad8c', 'אפרסק'] };
   var FLOORS = { tile: ['#d9d6cf', 'אריחים אפורים (קיים)'], wood: ['#c9a87c', 'פרקט עץ בהיר'], vinyl: ['#b8c4c2', 'PVC אפור-ירוק'], rubber: ['#7a8b99', 'גומי כחול-אפור'] };
-  var LOOK_DEFAULT = { wall: 'white', central: 'teal', accentWall: null, accent: 'yellow', floor: 'tile' };
+  // אייל 24.12: "תעבור לטרקוטה וירוק רך": קיר הכוח טרקוטה, קיר הפינה הרכה ירוק מרווה, שאר הקירות קרם, פרקט עץ בהיר
+  var LOOK_DEFAULT = { wall: 'cream', central: 'terracotta', accentWall: 'auto', accent: 'sage', floor: 'wood' };
+  var LOOK_OLD_DEFAULT = { wall: 'white', central: 'teal', accentWall: null, accent: 'yellow', floor: 'tile' };
+  /* קיר ההדגשה 'auto': הקיר הקרוב לפינה הרכה (שטיח), ואם אין, קיר צמוד לקיר הכוח */
+  function accentWallOf(room, items, centralWall, look) {
+    var l = lookOf(look); if (l.accentWall !== 'auto') return l.accentWall;
+    var rug = (items || []).filter(function (o) { return o.id === 'rug' || (CATALOG[o.code] && CATALOG[o.code].type === 'rug'); })[0];
+    if (rug && room) {
+      var d = { S: rug.y, N: room.W - rug.y, W: rug.x, E: room.L - rug.x };
+      var w = Object.keys(d).filter(function (k) { return k !== centralWall; }).sort(function (a, b) { return d[a] - d[b]; })[0];
+      if (w) return w;
+    }
+    return ({ N: 'W', S: 'E', E: 'N', W: 'S' })[centralWall] || 'W';
+  }
   var PREF_KEYS = { seating: ['auto', 'power', 'round', 'benchRows'], benchRows: 'int', benchesPerRow: 'int', chairsPerSide: 'int', roundTables: 'int', chairsPerRound: 'int', benchChairs: 'int', roundCode: ['3.1', '3.2'], chairCode: ['4.1', '4.2', 'Y8'], softCorner: 'bool', cart: 'bool', panelFull: 'bool' };
   function lookOf(look) { return Object.assign({}, LOOK_DEFAULT, look || {}); }
   function applyDesignOps(state, ops) {
@@ -968,7 +983,7 @@
           st.prefs[o.key] = v; applied.push('הגדרה: ' + o.key + ' = ' + v); relayout = true;
         } else if (o.op === 'look') {
           if (o.key === 'floor') { if (!FLOORS[o.value]) throw 'רצפה לא בבנק החומרים: ' + o.value; st.look.floor = o.value; applied.push('רצפה: ' + FLOORS[o.value][1]); }
-          else if (o.key === 'accentWall') { if (o.value && WALLS.indexOf(o.value) < 0) throw 'קיר לא מוכר: ' + o.value; st.look.accentWall = o.value || null; applied.push(o.value ? 'קיר הדגשה: ' + WALL_NAMES[o.value] : 'בלי קיר הדגשה'); }
+          else if (o.key === 'accentWall') { if (o.value && o.value !== 'auto' && WALLS.indexOf(o.value) < 0) throw 'קיר לא מוכר: ' + o.value; st.look.accentWall = o.value || null; applied.push(o.value ? 'קיר הדגשה: ' + WALL_NAMES[o.value] : 'בלי קיר הדגשה'); }
           else if (['wall', 'central', 'accent'].indexOf(o.key) >= 0) { if (!PALETTE[o.value]) throw 'צבע לא בבנק החומרים: ' + o.value; st.look[o.key] = o.value; applied.push({ wall: 'צבע קירות', central: 'צבע הקיר המרכזי', accent: 'צבע קיר ההדגשה' }[o.key] + ': ' + PALETTE[o.value][1]); }
           else throw 'מאפיין עיצוב לא מוכר: ' + o.key;
         } else if (o.op === 'material') {
@@ -981,8 +996,9 @@
     });
     return { state: st, applied: applied, rejected: rejected, relayout: relayout };
   }
-  function lookPrompt(look) {
-    var l = lookOf(look), c = function (k) { return PALETTE[l[k]] ? PALETTE[l[k]][0] + ' (' + l[k] + ')' : l[k]; };
+  function lookPrompt(look, room, items) {
+    var l = lookOf(look); if (l.accentWall === 'auto') { var bn = (items || []).filter(function (o) { return o.id === 'bench'; })[0]; l.accentWall = accentWallOf(room, items, bn && room ? wallOfFloorItem(room, bn) : null, l); }
+    var c = function (k) { return PALETTE[l[k]] ? PALETTE[l[k]][0] + ' (' + l[k] + ')' : l[k]; };
     return 'Wall colours: walls ' + c('wall') + ', central wall behind the workbench ' + c('central') + (l.accentWall ? ', accent wall (' + l.accentWall + ' side) ' + c('accent') : '') + '. Floor: ' + ({ tile: 'light grey ceramic floor tiles', wood: 'light oak parquet', vinyl: 'grey-green vinyl', rubber: 'blue-grey rubber flooring' }[l.floor] || l.floor) + (FLOORS[l.floor] ? ' ' + FLOORS[l.floor][0] : '') + '.';
   }
 
@@ -1057,7 +1073,8 @@
       has('cabinet') ? 'closed birch cabinets with engraved doors' : '',
       has('bins') ? 'the tall birch cubby unit with transparent clear-plastic pull-out boxes' : '',
       has('shelf') ? 'the shelf drawers in the same muted colours as drawn' : '',
-      has('rug') ? 'a low-pile rug' + (has('pouf') ? ' and fabric poufs in the same colours as drawn' : '') : '',
+      has('rug') ? 'a soft round cream wool rug' + (has('pouf') ? ' with fabric poufs (round and cube) in terracotta, mustard, soft sage green, peach and dusty teal, exactly where drawn' : '') + '; on the wall behind it a painted mural of three overlapping arches in mustard, peach and cream' : '',
+      'warm, inviting colour scheme: matte painted walls exactly in the colours given, warm white light from simple cream pendant lamps',
       has('cnc') ? 'CNC-cut birch plywood title letters and wall decor, and zone signs as birch plywood plaques with laser-engraved dark Hebrew text, same shapes, sizes and colours as drawn' : '',
       has('dshelf') ? 'birch wall display shelves with students\' maker projects on them (cardboard models, small robots, clay figures, colourful 3D prints), exactly where drawn' : '',
       has('openshelf') ? 'a tall narrow open birch shelf unit (slim square posts, five open shelves, no back) with materials boxes, books and small projects on it' : '',
@@ -1072,7 +1089,7 @@
       'Keep the exact same camera, framing, perspective and room shape, and every object in exactly the same position, size, count, orientation and colour. Do not add, remove, duplicate, move or resize anything. Empty walls stay empty and empty floor stays empty: no whiteboard, notice board, posters, air conditioner, cabinets or furniture that are not drawn (the room is designed from an empty shell). Anything outside the room stays a plain light grey background.',
       'Only upgrade materials, textures and lighting: ' + mats + '.',
       'Make it look like a real professional interior photograph: physically accurate light and soft shadows, real wood grain, fine material detail, natural colour, slight depth of field, no CGI or cartoon look.',
-      lookPrompt(look) + ' Every window stays exactly as drawn: same size, position, sill height, white aluminium frames and panes. Bright natural daylight streams in through these windows only, with soft sunlit patches on the floor exactly where they are drawn, gentle bounce light on the walls and ceiling, and through the glass a softly overexposed outdoor view of sky and trees, like a real daytime interior photograph. Clean and tidy.',
+      lookPrompt(look, room, items) + ' Every window stays exactly as drawn: same size, position, sill height, white aluminium frames and panes. Bright natural daylight streams in through these windows only, with soft sunlit patches on the floor exactly where they are drawn, gentle bounce light on the walls and ceiling, and through the glass a softly overexposed outdoor view of sky and trees, like a real daytime interior photograph. Clean and tidy.',
       style ? 'Extra style notes (materials and light only, never layout): ' + style : ''
     ].filter(Boolean).join('\n');
   }
@@ -1360,7 +1377,7 @@
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
+    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, LOOK_OLD_DEFAULT: LOOK_OLD_DEFAULT, accentWallOf: accentWallOf, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace, attachedGroup: attachedGroup, wallOfFloorItem: wallOfFloorItem, wallCaps: wallCaps, emptyCanvas: emptyCanvas, labelPoints: labelPoints, LABELS: LABELS
   };
