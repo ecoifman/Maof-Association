@@ -65,6 +65,7 @@ function migrate(p) {
     const ex = collectExtras(q, !!(q.prefs && q.prefs.cart));
     // פינת הלגו של ברירת המחדל היא תמיד LG1 כמו בתמונה של אייל, ולכן שולחן לגו ישן לא נכפה בנוסף לה
     ex.extras = ex.extras.filter(c => !(C[c] && C[c].type === 'legotable'));
+    q.promptManual = false; q.prompt = null; // פרומפט שנערך ידנית לפי התכנון הישן כבר לא מתאים
     q.prefs = Object.assign({}, q.prefs, { seating: 'young', age: (q.prefs && q.prefs.age) || 'young', extras: ex.extras, sizes: ex.sizes, roundTables: null, powerRows: undefined });
     relayout(q);
     q.layoutNotes = ['הסידור עודכן אוטומטית לחוקים של 24.12: 18 מקומות, ריהוט בגובה גן–ב׳, גלריה, פינת לגו עם שטיח ופופים ומראה טרקוטה וירוק רך'].concat(q.layoutNotes || []);
@@ -889,7 +890,7 @@ async function realistic3d(host) {
     const url = await job.done; if (!url || dead) return;
     box.innerHTML = `<img src="${url}" alt="תמונה ריאליסטית של החדר"><div class="realbar"><button class="btn sm" data-a="save">💾 שמירה להדמיות ולדוח</button><a class="btn ghost sm" download="maker-room.jpg" href="${url}">⬇ הורדה</a><button class="btn ghost sm" data-a="cancel">סגירה</button></div>`;
     btn('cancel').onclick = close;
-    btn('save').onclick = () => { P.renders.push({ id: E.uid('r'), photoId: ph && ph.cam ? ph.id : null, url, scene: null, labels, signs: [], model: 'local', status: 'done', created: Date.now(), inReport: true }); save(); close(); toast('נשמר בשלב ההדמיות ובדוח'); };
+    btn('save').onclick = () => { P.renders.push({ id: E.uid('r'), stamp: designStamp(P), photoId: ph && ph.cam ? ph.id : null, url, scene: null, labels, signs: [], model: 'local', status: 'done', created: Date.now(), inReport: true }); save(); close(); toast('נשמר בשלב ההדמיות ובדוח'); };
   } catch (e) { console.warn(e); close(); toast('המחשב הזה לא הצליח לצייר תמונה ריאליסטית. אפשר להשתמש בהדמיה הרגילה. (' + (e.message || e) + ')', 7000); }
 }
 
@@ -1112,18 +1113,25 @@ function viewRender() {
   paintRenders();
   P.renders.filter(r => r.status === 'pending').forEach(poll);
 }
+/* חותמת תכנון (אייל 24.12: "בהדמיות של התמונות המכוילות יש שאריות מהעבר"): כל הדמיה שומרת אילו פריטים ואיזה מראה היו בחדר כשנוצרה.
+   הזזה קטנה לא משנה את החותמת; הוספה, הסרה או החלפת פריט, או שינוי צבעים, כן. הדמיה ישנה נשמרת, אבל מסומנת ולא נכנסת לדוח */
+function designStamp(p) {
+  const c = {}; (p.items || []).forEach(i => { if (C[i.code] && C[i.code].type !== 'chair') c[i.code] = (c[i.code] || 0) + 1; });
+  return JSON.stringify([Object.keys(c).sort().map(k => k + ':' + c[k]).join(','), p.look || null]);
+}
+const staleRender = r => r.model !== 'local' && r.stamp !== designStamp(P);
 function paintRenders() {
   const host = $('renders'); if (!host) return;
-  host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure>${(() => { const ph = r.photoId && P.photos.find(p => p.id === r.photoId); return ph ? `<div class="vsphoto"><img src="${ph.data}" alt=""><span>התמונה שבחרת${ph.cam ? '' : ' (לא מכוילת)'}</span></div>` : ''; })()}${r.url ? `<div class="pair"><a href="${esc(r.url)}" target="_blank">${withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r)}</a>${r.scene ? `<img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה">` : ''}</div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
+  host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure${staleRender(r) && r.status === 'done' ? ' class="stale"' : ''}>${staleRender(r) && r.status === 'done' ? '<div class="stalenote">⚠ ההדמיה הזו נוצרה לפני השינויים האחרונים בתכנון, ולכן היא לא תואמת לחדר כפי שהוא עכשיו. היא נשמרת כאן, אבל לא נכנסת לדוח. כדי לקבל הדמיה עדכנית מאותה זווית, לחצו שוב על יצירת ההדמיות.</div>' : ''}${(() => { const ph = r.photoId && P.photos.find(p => p.id === r.photoId); return ph ? `<div class="vsphoto"><img src="${ph.data}" alt=""><span>התמונה שבחרת${ph.cam ? '' : ' (לא מכוילת)'}</span></div>` : ''; })()}${r.url ? `<div class="pair"><a href="${esc(r.url)}" target="_blank">${withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r)}</a>${r.scene ? `<img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה">` : ''}</div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
     <figcaption><span>${r.status === 'pending' ? '⏳ בעבודה…' : r.status === 'done' ? '✅ ' + new Date(r.created).toLocaleString('he-IL') : '⛔ ' + esc(r.error || 'נכשל')}${r.model === 'local' ? ' · תמונה ריאליסטית מהתלת-ממד' : r.model ? ' · ' + esc((E.RENDER_MODELS.find(m => m.id === r.model) || {}).name || r.model) : ''}</span>
-    <span><label><input type="checkbox" data-pick="${r.id}"${r.inReport ? ' checked' : ''}> בדוח</label> <button data-rdel="${r.id}">🗑</button></span></figcaption></figure>`).join('') : '<p class="hint">עוד אין הדמיות.</p>';
+    <span><label><input type="checkbox" data-pick="${r.id}"${r.inReport && !staleRender(r) ? ' checked' : ''}${staleRender(r) ? ' disabled title="הדמיה ישנה לא נכנסת לדוח"' : ''}> בדוח</label> <button data-rdel="${r.id}">🗑</button></span></figcaption></figure>`).join('') : '<p class="hint">עוד אין הדמיות.</p>';
   paintSignFix(host);
   host.querySelectorAll('[data-pick]').forEach(c => c.onchange = () => { P.renders.find(r => r.id === c.dataset.pick).inReport = c.checked; save(); });
   host.querySelectorAll('[data-rdel]').forEach(b => b.onclick = () => { P.renders = P.renders.filter(r => r.id !== b.dataset.rdel); save(); paintRenders(); });
 }
 // shot = צילום התלת-ממד כפי שהוא (נשמר בהדמיה ומשמש להדבקת השלטים); aiShot = אותו צילום בלי שלטים, נשלח למודל
 async function renderShot(shot, ph, labels, signs, aiShot) {
-  const rec = { id: E.uid('r'), photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };
+  const rec = { id: E.uid('r'), stamp: designStamp(P), photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };
   P.renders.push(rec); P.lastScene = shot; save(); paintRenders();
   try {
     const r = await api('mk_render', { prompt: (P.promptManual && P.prompt ? P.prompt : E.renderPrompt(P.room, P.items, P.style, P.look, { signsHidden: !!(aiShot && aiShot !== shot) })) + (ph && P.usePhoto ? '\nThe real-room photo shows the room as it is today. Treat it as an empty shell: take only bare wall paint, floor, ceiling, windows, doors and daylight from it. Remove everything that is in it today (whiteboard, boards, posters, cabinets, AC units, furniture); none of it appears in the result.' : ''), scene: aiShot || shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, refs: P.styleRef !== false ? styleRefs(P) : [], model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
@@ -1172,7 +1180,7 @@ async function poll(rec) {
 /* ---------- שלב 5: פלט ---------- */
 function viewOut() {
   const issues = E.validate(P.room, P.items), b = E.bom(P.items);
-  const renders = P.renders.filter(r => r.inReport && r.url);
+  const renders = P.renders.filter(r => r.inReport && r.url && !staleRender(r)); // הדמיות מתכנון קודם לא נכנסות לדוח
   const scene = P.lastScene;
   $('main').innerHTML = `<div class="row noprint" style="justify-content:center;margin-bottom:12px"><button class="btn" id="print">🖨 הדפסה / שמירה כ-PDF</button><button class="btn ghost" id="snap">📸 צילום תלת-ממד עדכני</button></div>
   <div class="row noprint" style="justify-content:center;margin:-4px 0 10px"><label class="hint"><input type="checkbox" id="lblOnO"${showLabels() ? ' checked' : ''}> 🏷 תוויות הסבר על ההדמיות</label></div>
