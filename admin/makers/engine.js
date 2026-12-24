@@ -43,7 +43,7 @@
     'K1': { type: 'cabinet', name: 'ארון בירץ׳ סגור עם דלתות וחריטה, גבוה', w: 1.0, d: 0.45, h: 2.0, extra: true },
     'K2': { type: 'cabinet', name: 'ארון בירץ׳ סגור עם דלתות וחריטה, חצי גובה', w: 1.0, d: 0.45, h: 1.0, extra: true },
     // כוורת נגרות עם קופסאות שקופות נשלפות (אייל 13.12): כמו הכוורת שאנחנו בונים, 160×200, בפנים קופסאות שקופות. עלות: כמו כוורת (הנחה שלי, לאישור)
-    'K3': { type: 'bins', name: 'כוורת 1600×2000 עם קופסאות שקופות נשלפות', w: 1.6, d: 0.4, h: 2.0, extra: true, cols: 4, rows: 6, dimGuess: 'עומק 40 ס״מ ו-4×6 קופסאות משוערים. עלות כמו כוורת, לאישור' },
+    'K3': { type: 'bins', name: 'כוורת 1600×2000 עם קופסאות שקופות נשלפות', w: 1.6, d: 0.4, h: 2.0, extra: true, cols: 4, rows: 6, dimGuess: '4×6 קופסאות משוער. עלות לפי הכוורת בהצעת יאשה (160×200×40)' },
     'A1': { type: 'cart', name: 'עגלת כלים Enduro YS-277', w: 0.84, d: 0.46, h: 0.96, optional: true },
     // שכבת נוחות (תקן מעוף), ללא קוד תמחור בבקשה להצעת מחיר
     // העץ של יאשה (yashas-wood.co.il): מידות מדף המוצר באתר
@@ -879,13 +879,19 @@
   }
 
   /* ---------- רשימת כמויות ---------- */
-  /* עלויות נגרות (אייל, 13.12): ש״ח ליחידה ללא מע״מ, לפי חומר. חל על כל המידות של אותו סוג */
+  /* עלויות נגרות: הצעת המחיר של העץ של יאשה (15.12.2026), ש״ח ליחידה ללא מע״מ. נגרות כולה נרכשת מיאשה, והרווח עליה הוא רווח
+     הנגרות (80%, אייל 20.12). ההצעה היא מחיר אחד (רגלי אורן), לכן אותו מחיר לאורן ולבירץ׳ עד שיגיע מחיר שונה לבירץ׳.
+     שולחן נגרים 240×60×60 על גלגלים 1,400; מרובע 120×120 900; עגול Ø110 כולל 6 כיסאות 2,150; כוורת גובה 160, רוחב עד 200,
+     עומק 40 1,950 (גם לספריית החומרים וגם לכוורת הקופסאות); פגבורד מודולרי 240×100 1,800; התקנה 1,000 לסט.
+     עד 15.12: אורן 2,500–2,700 / בירץ׳ 4,000, לוח 2,000 (אייל 13.12). */
   var MATERIALS = { pine: 'אורן מלא (ללא בירץ׳)', birch: 'בירץ׳' };
-  var RFQ_COSTS = { bench: { pine: 2700, birch: 4000 }, round: { pine: 2500, birch: 4000 }, square: { pine: 2500, birch: 4000 }, shelf: { pine: 2500, birch: 4000 }, bins: { pine: 2500, birch: 4000 } };
-  // עלויות קבועות ללא מע״מ (אייל 13.12): לוח בירץ׳ עם חריטה ~2000 (לוח בהתאמה לפי רוחב יחסית ל-2.4 מ׳), עגלת כלים 1500, כיסא = כיסא התלמיד של יאשה
-  var FLAT_COSTS = { panel: 2000, cart: 1500, printer: 1800 }; // ארון מדפסת 1800 (אייל 13.12), המדפסת עצמה לא כלולה
+  var RFQ_COSTS = { bench: { pine: 1400, birch: 1400 }, round: { pine: 2150, birch: 2150 }, square: { pine: 900, birch: 900 }, shelf: { pine: 1950, birch: 1950 }, bins: { pine: 1950, birch: 1950 } };
+  var ROUND_CHAIRS = 6; // השולחן העגול של יאשה כולל 6 כיסאות, לכן הם לא מתומחרים שוב
+  var INSTALL = { name: 'התקנה (העץ של יאשה)', cost: 1000 }; // לסט (חדר), ללא מע״מ
+  // עלויות קבועות ללא מע״מ: פגבורד יאשה 1,800 (לוח בהתאמה לפי רוחב יחסית ל-2.4 מ׳); עגלת כלים 1,500; כיסא = כיסא התלמיד של יאשה
+  var FLAT_COSTS = { panel: 1800, cart: 1500, printer: 1800 }; // ארון מדפסת 1800 (אייל 13.12), המדפסת עצמה לא כלולה
   var SOFT_CORNER = { name: 'פינה רכה (שטיח ופופים)', cost: 2500 }; // אייל 13.12, ללא מע״מ
-  var SUPPLIER_DISCOUNT = { 'העץ של יאשה': 0.2 };
+  var SUPPLIER_DISCOUNT = { 'העץ של יאשה': 0.35 }; // אביזרים מהאתר: 35% הנחה (הצעת יאשה 15.12; עד אז 20%)
   var DELIVERY = { ta: { name: 'הובלה והתקנה (עד תל אביב)', cost: 4000 }, bs: { name: 'הובלה והתקנה (באר שבע)', cost: 6000 } };
   /* מעוף היא עמותה: לא מזדכה על מע״מ ולא מוסיפה מע״מ ללקוח (אייל 13.12). לכן העלות = מה שמשלמים בפועל כולל מע״מ:
      מחיר אתר (כולל מע״מ) פחות הנחה; מחירי ספקים "לפני מע״מ" × 1.18. exempt=false מחזיר את המודל העסקי (עלות ללא מע״מ, מע״מ ללקוח) */
@@ -908,15 +914,14 @@
   // רכש (פריטי ספק, עגלה, כיסאות שנקנים): פער 30% ולא יותר; ייצור עצמי (נגרות): רווח הפרויקט
   var PURCHASE_MARKUP_MAX = 30;
   /* חבילת כלים (אייל 20.12): שורה אחת בהצעה, עם פירוק לכל פריט. price = המחיר כפי שהמקור נתן אותו; vat = האם הוא כולל מע״מ.
-     est = הערכה ולא מחיר מאומת. קבוצה cnc נכללת רק כשבוחרים CNC (toolsCnc). עלות החבילה = סכום הפריטים ללא מע״מ.
+     est = הערכה ולא מחיר מאומת. ה-CNC יצא מהחבילה לתוספת נפרדת (TOOL_ADDONS, 20.12). עלות החבילה = סכום הפריטים ללא מע״מ.
      לפני 20.12 החבילה הייתה סכום אחד של ~5,000 ללא מע״מ (אייל 13.12). */
   var USD_ILS = 3.32; // שער יציג אחרון שפורסם בביזפורטל, 1.12.2026. הערכה, לעדכן ביום ההזמנה
   var TOOLS_KIT = {
     name: 'חבילת כלים לחדר מייקרים',
     items: [
-      { g: 'power', name: 'מברגה/מקדחה 18V עם סוללה ומטען (מקיטה DHP490 או מקביל)', qty: 4, price: 649.9, vat: true, src: 'הום סנטר, מחיר אתר, אוקטובר 2026 (בסניף 699.90). גוף בלבד DDF484 בזאפ מ-476' },
-      { g: 'power', name: 'מקדחת עמוד שולחנית 13 מ״מ 350W (INGCO)', qty: 1, price: 499.9, vat: true, src: 'הום סנטר, מחיר אתר, דצמבר 2026 (בסניף 599.90)' },
-      { g: 'cnc', name: 'מכונת CNC שולחנית סגורה (Makera Carvera Air, 30×20×13 ס״מ)', qty: 1, price: Math.round(2699 * USD_ILS), vat: false, usd: 2699, est: true, src: 'makera.com: 2,699$ מחיר רגיל (2,199$ במבצע), דצמבר 2026, לפי 3.32 ₪ לדולר. בלי משלוח ומכס, לא נבדקו' },
+      { g: 'power', name: 'מברגה/מקדחה 18V עם סוללה ומטען (מקיטה DHP490 או מקביל)', qty: 4, basicQty: 2, price: 649.9, vat: true, src: 'הום סנטר, מחיר אתר, אוקטובר 2026 (בסניף 699.90). גוף בלבד DDF484 בזאפ מ-476' },
+      { g: 'power', name: 'מקדחת עמוד שולחנית 13 מ״מ 350W (INGCO)', qty: 1, tier: 'ext', price: 499.9, vat: true, src: 'הום סנטר, מחיר אתר, דצמבר 2026 (בסניף 599.90)' },
       { g: 'hand', name: 'קליבת נגרים', qty: 10, price: 10, vat: true, src: 'מקסטוק לפי אייל, אוקטובר 2026' },
       { g: 'hand', name: 'פטיש תפסן', qty: 8, price: 25, vat: true, est: true, src: 'הערכה בטווח מקסטוק 10–30 (אייל, אוקטובר 2026)' },
       { g: 'hand', name: 'שופין / פצירה', qty: 6, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
@@ -937,17 +942,35 @@
       { g: 'store', name: 'מילוי ברגים, אומים ומסמרים', qty: 1, price: 150, vat: true, est: true, src: 'הום סנטר: מארז 400 ברגים 59.90, × 2–3' }
     ]
   };
-  var TOOL_GROUPS = { power: 'כלי חשמל ומקדחות', cnc: 'CNC', hand: 'כלי יד', safety: 'בטיחות', store: 'אחסון וחומרי חיבור' };
+  /* רמות חבילת הכלים (אייל 20.12): בסיסית = כלי יד, בטיחות ואחסון + 2 מברגות; מורחבת = 4 מברגות + מקדחת עמוד;
+     מלאה = מורחבת + מדפסת תלת-ממד. המדפסת וה-CNC הן תוספות, כל אחת בשורה נפרדת בהצעה (רכש, עד 30%). ה-CNC כבוי כברירת מחדל. */
+  var TOOL_TIERS = { basic: 'בסיסית', ext: 'מורחבת', full: 'מלאה (מורחבת + מדפסת תלת-ממד)' };
+  /* מדפסת תלת-ממד בשלוש רמות (אייל 20.12), מחירים כולל מע״מ. כל רמה = מדפסת + גלילי פילמנט PLA Basic 1 ק״ג להתחלה.
+     מחירי המדפסות לפי דף המותג של באג (bug.co.il/bambulab) כפי שהופיע בחיפוש, דצמבר 2026; לא נבדק ישירות (האתר חסום מכאן).
+     P2S: בדף המותג 3,299, בדף המוצר 4,290 (מכירה מוקדמת), לקחתי את הגבוה. פילמנט: ספיידר תלת מימד 96 לגליל. */
+  var FILAMENT = { name: 'גליל פילמנט Bambu Lab PLA Basic 1 ק״ג', price: 96, src: 'ספיידר תלת מימד, מחיר אתר, דצמבר 2026 (בחנויות אחרות 89–129)' };
+  var PRINTER_TIERS = {
+    basic: { name: 'בסיסית', model: 'Bambu Lab A1 mini Combo (שולחן 18×18 ס״מ, AMS lite ל-4 צבעים)', price: 1490, rolls: 4, src: 'באג, 1,490 (3DbotX 1,990)' },
+    adv: { name: 'מתקדמת', model: 'Bambu Lab A1 Combo (שולחן 25.6×25.6 ס״מ, AMS lite ל-4 צבעים)', price: 1690, rolls: 6, src: 'באג, 1,690 (3DbotX 1,890)' },
+    pro: { name: 'מקצועית', model: 'Bambu Lab P2S Combo (סגורה עם סינון אוויר, 25.6×25.6 ס״מ, AMS 2 Pro)', price: 4290, rolls: 8, est: true, src: 'באג: 4,290 בדף המוצר (מכירה מוקדמת), 3,299 בדף המותג; קופיטק 3,879, 3DbotX 3,990' }
+  };
+  function printerCost(tier) { var t = PRINTER_TIERS[tier]; return t ? t.price + t.rolls * FILAMENT.price : null; }
+  var TOOL_ADDONS = {
+    CNC: { code: 'CNC', name: 'מכונת CNC שולחנית סגורה (Makera Carvera Air, 30×20×13 ס״מ)', qty: 1, price: Math.round(2699 * USD_ILS), vat: false, usd: 2699, est: true, src: 'makera.com: 2,699$ מחיר רגיל (2,199$ במבצע), דצמבר 2026, לפי 3.32 ₪ לדולר. בלי משלוח ומכס, לא נבדקו' }
+  };
+  var TOOL_GROUPS = { power: 'כלי חשמל ומקדחות', hand: 'כלי יד', safety: 'בטיחות', store: 'אחסון וחומרי חיבור' };
   /* פירוק החבילה: עלות ליחידה וסה״כ, ללא מע״מ (net) ובפועל (gross: כולל מע״מ כשמעוף פטורה) */
+  function addonCost(a, vat, exempt) { var net = a.vat ? a.price / (1 + vat) : a.price; return Math.round((exempt ? net * (1 + vat) : net) * 100) / 100; }
   function toolsKit(opts) {
     opts = opts || {};
-    var vat = opts.vat != null ? opts.vat : VAT, exempt = opts.vatExempt !== false, cnc = opts.toolsCnc !== false;
-    var rows = TOOLS_KIT.items.filter(function (it) { return cnc || it.g !== 'cnc'; }).map(function (it) {
+    var vat = opts.vat != null ? opts.vat : VAT, exempt = opts.vatExempt !== false, tier = TOOL_TIERS[opts.tier] ? opts.tier : 'ext';
+    var rows = TOOLS_KIT.items.filter(function (it) { return tier !== 'basic' || it.tier !== 'ext'; }).map(function (it) {
+      var q = tier === 'basic' && it.basicQty ? it.basicQty : it.qty;
       var net = it.vat ? it.price / (1 + vat) : it.price, unit = Math.round((exempt ? net * (1 + vat) : net) * 100) / 100;
-      return Object.assign({}, it, { group: TOOL_GROUPS[it.g], net: Math.round(net * 100) / 100, unit: unit, total: Math.round(unit * it.qty * 100) / 100 });
+      return Object.assign({}, it, { qty: q, group: TOOL_GROUPS[it.g], net: Math.round(net * 100) / 100, unit: unit, total: Math.round(unit * q * 100) / 100 });
     });
     var total = Math.round(rows.reduce(function (a, r) { return a + r.total; }, 0)), net = Math.round(rows.reduce(function (a, r) { return a + r.net * r.qty; }, 0));
-    return { rows: rows, cost: total, net: net, cnc: cnc, est: rows.filter(function (r) { return r.est; }).length };
+    return { rows: rows, cost: total, net: net, tier: tier, tierName: TOOL_TIERS[tier], est: rows.filter(function (r) { return r.est; }).length };
   }
   function isPurchased(code) { var c = CATALOG[code]; return !!c && (!!c.supplier || c.type === 'cart' || c.type === 'chair'); }
   function hasMaterial(code) { var c = CATALOG[code]; return !!c && !!RFQ_COSTS[c.type]; }
@@ -984,6 +1007,21 @@
       if (CATALOG[r.code].type === 'printer') r = Object.assign({}, r, { name: r.name + ' · המדפסת עצמה לא כלולה' });
       return Object.assign({}, r, { key: key, markup: mk, purchased: isPurchased(r.code), cost: cost, costSrc: manual != null && manual !== '' ? 'manual' : std != null ? 'std' : r.price ? 'site' : '', unit: unit, total: unit != null ? unit * r.qty : null, costTotal: cost != null ? cost * r.qty : null });
     });
+    // הכיסאות סביב שולחן עגול כלולים במחיר השולחן (יאשה): מורידים 6 כיסאות לכל שולחן עגול משורות הכיסאות
+    var nRound = rows.reduce(function (a, r) { return a + (CATALOG[r.code].type === 'round' ? r.qty : 0); }, 0), incl = nRound * ROUND_CHAIRS;
+    if (incl) {
+      rows = rows.map(function (r) {
+        if (CATALOG[r.code].type === 'round') return Object.assign({}, r, { name: r.name + ' · כולל ' + ROUND_CHAIRS + ' כיסאות' });
+        if (CATALOG[r.code].type !== 'chair' || !incl) return r;
+        var take = Math.min(incl, r.qty), q = r.qty - take; incl -= take;
+        return Object.assign({}, r, { qty: q, inRound: take, total: r.unit != null ? r.unit * q : null, costTotal: r.cost != null ? r.cost * q : null });
+      }).filter(function (r) { return r.qty > 0; });
+    }
+    // התקנה של יאשה: שורה אחת לסט, כשיש נגרות בחדר; רווח הנגרות
+    if (opts.install !== false && rows.some(function (r) { return hasMaterial(r.code) || CATALOG[r.code].type === 'panel'; })) {
+      var ic = opts.installCost != null ? Number(opts.installCost) : Math.round(INSTALL.cost * gross), iu = Math.round(ic * (1 + markup / 100));
+      rows.push({ key: 'INS', code: 'INS', name: INSTALL.name, qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: false, markup: markup, cost: ic, costSrc: opts.installCost != null ? 'manual' : 'std', unit: iu, total: iu, costTotal: ic });
+    }
     // פינה רכה: שורה אחת כשיש שטיח בחדר, רכש (פער 30% לכל היותר)
     if (items.some(function (i) { return i.code === 'C1'; }) && opts.softCorner !== false) {
       var sc = opts.softCornerCost != null ? Number(opts.softCornerCost) : Math.round(SOFT_CORNER.cost * gross), sm = Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX), su = Math.round(sc * (1 + sm / 100));
@@ -994,11 +1032,23 @@
       var pc = opts.paintCost != null ? Number(opts.paintCost) : PAINT.cost;
       rows.push({ key: 'PNT', code: 'PNT', name: PAINT.name, qty: 1, w: 0, d: 0, h: 0, kit: true, markup: pc ? Math.round((PAINT.price / pc - 1) * 100) : 0, cost: pc, costSrc: opts.paintCost != null ? 'manual' : 'std', unit: PAINT.price, total: PAINT.price, costTotal: pc, estimate: opts.paintCost == null });
     }
-    // אבזור וכלים: שורה אחת, רכש (פער 30% לכל היותר)
+    // אבזור וכלים: שורה אחת לפי רמה, רכש (פער 30% לכל היותר); מדפסת ו-CNC בשורות נפרדות
+    var pm = Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX);
     if (opts.tools !== false) {
-      var tk = toolsKit({ vat: vat, vatExempt: exempt, toolsCnc: opts.toolsCnc });
-      var tc = opts.toolsCost != null ? Number(opts.toolsCost) : tk.cost, tm = Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX), tu = Math.round(tc * (1 + tm / 100));
-      rows.push({ key: 'TLS', code: 'TLS', name: TOOLS_KIT.name + (tk.cnc ? ' (כולל CNC)' : ''), qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: true, markup: tm, cost: tc, costSrc: opts.toolsCost != null ? 'manual' : 'std', unit: tu, total: tu, costTotal: tc, breakdown: tk.rows });
+      var tk = toolsKit({ vat: vat, vatExempt: exempt, tier: opts.toolsTier });
+      var tc = opts.toolsCost != null ? Number(opts.toolsCost) : tk.cost, tu = Math.round(tc * (1 + pm / 100));
+      rows.push({ key: 'TLS', code: 'TLS', name: TOOLS_KIT.name + ' · ' + TOOL_TIERS[tk.tier === 'full' ? 'ext' : tk.tier], qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: true, markup: pm, cost: tc, costSrc: opts.toolsCost != null ? 'manual' : 'std', unit: tu, total: tu, costTotal: tc, breakdown: tk.rows, tier: tk.tier });
+    }
+    // מדפסת: שורה לפי רמה (מדפסת + פילמנט). חבילה מלאה בלי רמה שנבחרה = מתקדמת
+    var ptier = PRINTER_TIERS[opts.printerTier] ? opts.printerTier : opts.tools !== false && opts.toolsTier === 'full' ? 'adv' : null;
+    if (ptier) {
+      var pt = PRINTER_TIERS[ptier], pman = costs.PRN != null && costs.PRN !== '', pc = pman ? Number(costs.PRN) : addonCost({ price: printerCost(ptier), vat: true }, vat, exempt), pu = Math.round(pc * (1 + pm / 100));
+      rows.push({ key: 'PRN', code: 'PRN', name: 'מדפסת תלת-ממד · ' + pt.name + ': ' + pt.model + ' + ' + pt.rolls + ' גלילי PLA', qty: 1, w: 0, d: 0, h: 0, addon: true, purchased: true, markup: pm, cost: pc, costSrc: pman ? 'manual' : 'std', unit: pu, total: pu, costTotal: pc, est: !!pt.est, src: pt.src, tier: ptier,
+        breakdown: [{ name: pt.model, qty: 1, unit: pt.price, total: pt.price, src: pt.src, est: !!pt.est }, { name: FILAMENT.name, qty: pt.rolls, unit: FILAMENT.price, total: FILAMENT.price * pt.rolls, src: FILAMENT.src }] });
+    }
+    if (opts.toolsCnc === true) {
+      var a = TOOL_ADDONS.CNC, man = costs.CNC != null && costs.CNC !== '', ac = man ? Number(costs.CNC) : addonCost(a, vat, exempt), au = Math.round(ac * (1 + pm / 100));
+      rows.push({ key: 'CNC', code: 'CNC', name: a.name, qty: 1, w: 0, d: 0, h: 0, addon: true, purchased: true, markup: pm, cost: ac, costSrc: man ? 'manual' : 'std', unit: au, total: au, costTotal: ac, est: !!a.est, src: a.src });
     }
     // הובלה והתקנה: לפי אזור, מחיר ללקוח בלי רווח נוסף; אזור אחר = סכום ידני
     var dv = opts.delivery && (DELIVERY[opts.delivery] || (opts.deliveryCost != null ? { name: 'הובלה והתקנה' + (opts.deliveryName ? ' (' + opts.deliveryName + ')' : ''), cost: Number(opts.deliveryCost) } : null));
@@ -1486,7 +1536,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    autoLayout: autoLayout, AGE_GROUPS: AGE_GROUPS, applyAge: applyAge, YOUNG_SET: YOUNG_SET, PAINT: PAINT, validate: validate, bom: bom, pricing: pricing, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, LOOK_OLD_DEFAULT: LOOK_OLD_DEFAULT, accentWallOf: accentWallOf, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
+    autoLayout: autoLayout, AGE_GROUPS: AGE_GROUPS, applyAge: applyAge, YOUNG_SET: YOUNG_SET, PAINT: PAINT, validate: validate, bom: bom, pricing: pricing, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, LOOK_OLD_DEFAULT: LOOK_OLD_DEFAULT, accentWallOf: accentWallOf, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_TIERS: TOOL_TIERS, TOOL_ADDONS: TOOL_ADDONS, PRINTER_TIERS: PRINTER_TIERS, FILAMENT: FILAMENT, printerCost: printerCost, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace, attachedGroup: attachedGroup, wallOfFloorItem: wallOfFloorItem, wallCaps: wallCaps, emptyCanvas: emptyCanvas, labelPoints: labelPoints, LABELS: LABELS
   };
