@@ -1303,31 +1303,33 @@
   var TOOLS_KIT = {
     name: 'חבילת כלים לחדר מייקרים',
     items: [
-      { g: 'power', name: 'מברגה/מקדחה 18V עם סוללה ומטען (מקיטה DHP490 או מקביל)', qty: 4, basicQty: 2, price: 649.9, vat: true, src: 'הום סנטר, מחיר אתר, אוקטובר 2026 (בסניף 699.90). גוף בלבד DDF484 בזאפ מ-476' },
-      { g: 'power', name: 'מקדחת עמוד שולחנית 13 מ״מ 350W (INGCO)', qty: 1, tier: 'ext', price: 499.9, vat: true, src: 'הום סנטר, מחיר אתר, דצמבר 2026 (בסניף 599.90)' },
-      { g: 'hand', name: 'קליבת נגרים', qty: 10, price: 10, vat: true, src: 'מקסטוק לפי אייל, אוקטובר 2026' },
-      { g: 'hand', name: 'פטיש תפסן', qty: 8, price: 25, vat: true, est: true, src: 'הערכה בטווח מקסטוק 10–30 (אייל, אוקטובר 2026)' },
-      { g: 'hand', name: 'שופין / פצירה', qty: 6, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { g: 'hand', name: 'מסור יד 500 מ״מ', qty: 3, price: 30, vat: true, est: true, src: 'מקסטוק כ-30; הום סנטר 44.90–49.90' },
-      { g: 'hand', name: 'מסור ברזל יונקי', qty: 3, price: 15, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { g: 'hand', name: 'מטר מתקפל 3 מ׳', qty: 3, price: 15, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { g: 'hand', name: 'זוויתן משולב', qty: 4, price: 25, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { g: 'hand', name: 'פס מגנטי 60 ס״מ לתליית כלים', qty: 4, price: 30, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { g: 'hand', name: 'מגרדת / שפכטל', qty: 2, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { g: 'hand', name: 'פלאייר, שפיץ, קאטר, חותך כבלים', qty: 12, price: 20, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { g: 'hand', name: 'מספריים', qty: 6, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { g: 'hand', name: 'מברג', qty: 12, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { g: 'hand', name: 'סרגל פלדה 1 מ׳', qty: 2, price: 15, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { g: 'safety', name: 'אוזניות מגן', qty: 2, price: 30, vat: true, est: true, src: 'מקסטוק כ-30; הום סנטר SIGNET 59.90' },
-      { g: 'safety', name: 'משקפי מגן', qty: 10, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { g: 'safety', name: 'כפפות עבודה (זוג)', qty: 20, price: 5, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { g: 'store', name: 'ארונית תאים לברגים', qty: 4, price: 40, vat: true, src: 'הום סנטר K-30/K-40: 29.90–59.90' },
-      { g: 'store', name: 'מילוי ברגים, אומים ומסמרים', qty: 1, price: 150, vat: true, est: true, src: 'הום סנטר: מארז 400 ברגים 59.90, × 2–3' }
+      { id: 'drill', age: [1, 4], g: 'power', name: 'מברגה/מקדחה 18V עם סוללה ומטען (מקיטה DHP490 או מקביל)', qty: 4, basicQty: 2, price: 649.9, vat: true, src: 'הום סנטר, מחיר אתר, אוקטובר 2026 (בסניף 699.90). גוף בלבד DDF484 בזאפ מ-476' },
+      { id: 'press', age: [0, 1], g: 'power', name: 'מקדחת עמוד שולחנית 13 מ״מ 350W (INGCO)', qty: 1, tier: 'ext', price: 499.9, vat: true, src: 'הום סנטר, מחיר אתר, דצמבר 2026 (בסניף 599.90)' },
+      { id: 'clamp', age: [10, 10], g: 'hand', name: 'קליבת נגרים', qty: 10, price: 10, vat: true, src: 'מקסטוק לפי אייל, אוקטובר 2026' },
+      { id: 'hammer', age: [6, 8], g: 'hand', name: 'פטיש תפסן', qty: 8, price: 25, vat: true, est: true, src: 'הערכה בטווח מקסטוק 10–30 (אייל, אוקטובר 2026)' },
+      { id: 'file', age: [6, 6], g: 'hand', name: 'שופין / פצירה', qty: 6, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
+      { id: 'saw', age: [0, 3], g: 'hand', name: 'מסור יד 500 מ״מ', qty: 3, price: 30, vat: true, est: true, src: 'מקסטוק כ-30; הום סנטר 44.90–49.90' },
+      { id: 'minisaw', age: [3, 3], g: 'hand', name: 'מסור ברזל יונקי', qty: 3, price: 15, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
+      { id: 'tape', age: [3, 3], g: 'hand', name: 'מטר מתקפל 3 מ׳', qty: 3, price: 15, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
+      { id: 'square', age: [2, 4], g: 'hand', name: 'זוויתן משולב', qty: 4, price: 25, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
+      { id: 'magnet', age: [4, 4], g: 'hand', name: 'פס מגנטי 60 ס״מ לתליית כלים', qty: 4, price: 30, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
+      { id: 'scraper', age: [0, 2], g: 'hand', name: 'מגרדת / שפכטל', qty: 2, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
+      { id: 'pliers', age: [0, 12], g: 'hand', name: 'פלאייר, שפיץ, קאטר, חותך כבלים', qty: 12, price: 20, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
+      { id: 'scissors', age: [12, 6], g: 'hand', name: 'מספריים', qty: 6, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
+      { id: 'driver', age: [8, 12], g: 'hand', name: 'מברג', qty: 12, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
+      { id: 'ruler', age: [1, 2], g: 'hand', name: 'סרגל פלדה 1 מ׳', qty: 2, price: 15, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
+      { id: 'ears', age: [2, 2], g: 'safety', name: 'אוזניות מגן', qty: 2, price: 30, vat: true, est: true, src: 'מקסטוק כ-30; הום סנטר SIGNET 59.90' },
+      { id: 'goggles', age: [18, 18], g: 'safety', name: 'משקפי מגן', qty: 10, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
+      { id: 'gloves', age: [18, 20], g: 'safety', name: 'כפפות עבודה (זוג)', qty: 20, price: 5, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
+      { id: 'bins', age: [4, 4], g: 'store', name: 'ארונית תאים לברגים', qty: 4, price: 40, vat: true, src: 'הום סנטר K-30/K-40: 29.90–59.90' },
+      { id: 'screws', age: [1, 1], g: 'store', name: 'מילוי ברגים, אומים ומסמרים', qty: 1, price: 150, vat: true, est: true, src: 'הום סנטר: מארז 400 ברגים 59.90, × 2–3' }
     ]
   };
   /* רמות חבילת הכלים (אייל 20.12): בסיסית = כלי יד, בטיחות ואחסון + 2 מברגות; מורחבת = 4 מברגות + מקדחת עמוד;
      מלאה = מורחבת + מדפסת תלת-ממד. המדפסת וה-CNC הן תוספות, כל אחת בשורה נפרדת בהצעה (רכש, עד 30%). ה-CNC כבוי כברירת מחדל. */
-  var TOOL_TIERS = { basic: 'בסיסית', ext: 'מורחבת', full: 'מלאה (מורחבת + מדפסת תלת-ממד)' };
+  /* מותאמת לגיל (אייל 24.12: "לעדכן כדי שיתאים לגיל"): age = [גן עד ב׳, ג׳ עד ו׳]. הכמויות הן הצעה שלנו ל-18 ילדים, לא תקן, וניתנות לעריכה בכל חדר:
+     לקטנים בלי מקדחת עמוד, מסור גדול, שפכטל וכלי חיתוך, ומברגה אחת לצוות. משקפי מגן לכל ילד בשתי הקבוצות */
+  var TOOL_TIERS = { age: 'מותאמת לגיל', basic: 'בסיסית', ext: 'מורחבת', full: 'מלאה (מורחבת + מדפסת תלת-ממד)' };
   /* מדפסת תלת-ממד בשלוש רמות (אייל 20.12), מחירים כולל מע״מ. כל רמה = מדפסת + גלילי פילמנט PLA Basic 1 ק״ג להתחלה.
      מחירי המדפסות לפי דף המותג של באג (bug.co.il/bambulab) כפי שהופיע בחיפוש, דצמבר 2026; לא נבדק ישירות (האתר חסום מכאן).
      P2S: בדף המותג 3,299, בדף המוצר 4,290 (מכירה מוקדמת), לקחתי את הגבוה. פילמנט: ספיידר תלת מימד 96 לגליל. */
@@ -1346,14 +1348,19 @@
   function addonCost(a, vat, exempt) { var net = a.vat ? a.price / (1 + vat) : a.price; return Math.round((exempt ? net * (1 + vat) : net) * 100) / 100; }
   function toolsKit(opts) {
     opts = opts || {};
-    var vat = opts.vat != null ? opts.vat : VAT, exempt = opts.vatExempt !== false, tier = TOOL_TIERS[opts.tier] ? opts.tier : 'ext';
-    var rows = TOOLS_KIT.items.filter(function (it) { return tier !== 'basic' || it.tier !== 'ext'; }).map(function (it) {
-      var q = tier === 'basic' && it.basicQty ? it.basicQty : it.qty;
+    var vat = opts.vat != null ? opts.vat : VAT, exempt = opts.vatExempt !== false, tier = TOOL_TIERS[opts.tier] ? opts.tier : 'ext', edits = opts.edits || {}, edited = false;
+    // edits = { מזהה כלי: { qty, cost } }: שינויים של החדר הזה מעל ערכת ההתחלה. cost = עלות ליחידה בפועל
+    var all = TOOLS_KIT.items.map(function (it) {
+      var base = tier === 'age' ? it.age[opts.age === 'older' ? 1 : 0] : tier === 'basic' ? (it.tier === 'ext' ? 0 : it.basicQty || it.qty) : it.qty;
+      var e = edits[it.id] || {}, q = e.qty != null ? Math.max(0, Math.round(+e.qty) || 0) : base;
+      if (q !== base) edited = true;
       var net = it.vat ? it.price / (1 + vat) : it.price, unit = Math.round((exempt ? net * (1 + vat) : net) * 100) / 100;
-      return Object.assign({}, it, { qty: q, group: TOOL_GROUPS[it.g], net: Math.round(net * 100) / 100, unit: unit, total: Math.round(unit * q * 100) / 100 });
+      if (e.cost != null) { unit = Math.max(0, +e.cost || 0); net = exempt ? unit / (1 + vat) : unit; }
+      return Object.assign({}, it, e.cost != null ? { est: false, src: 'עלות שהוזנה ידנית' } : {}, { qty: q, baseQty: base, group: TOOL_GROUPS[it.g], net: Math.round(net * 100) / 100, unit: unit, total: Math.round(unit * q * 100) / 100 });
     });
+    var rows = all.filter(function (r) { return r.qty > 0; });
     var total = Math.round(rows.reduce(function (a, r) { return a + r.total; }, 0)), net = Math.round(rows.reduce(function (a, r) { return a + r.net * r.qty; }, 0));
-    return { rows: rows, cost: total, net: net, tier: tier, tierName: TOOL_TIERS[tier], est: rows.filter(function (r) { return r.est; }).length };
+    return { rows: rows, off: all.filter(function (r) { return !r.qty; }), edited: edited, cost: total, net: net, tier: tier, tierName: TOOL_TIERS[tier], est: rows.filter(function (r) { return r.est; }).length };
   }
   function isPurchased(code) { var c = CATALOG[code]; return !!c && (!!c.supplier || c.type === 'cart' || c.type === 'chair'); }
   function hasMaterial(code) { var c = CATALOG[code]; return !!c && !!RFQ_COSTS[c.type]; }
@@ -1418,9 +1425,9 @@
     // אבזור וכלים: שורה אחת לפי רמה, רכש (פער 30% לכל היותר); מדפסת ו-CNC בשורות נפרדות
     var pm = Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX);
     if (opts.tools !== false) {
-      var tk = toolsKit({ vat: vat, vatExempt: exempt, tier: opts.toolsTier });
+      var tk = toolsKit({ vat: vat, vatExempt: exempt, tier: opts.toolsTier, age: opts.age, edits: opts.toolsEdits });
       var tc = opts.toolsCost != null ? Number(opts.toolsCost) : tk.cost, tu = Math.round(tc * (1 + pm / 100));
-      rows.push({ key: 'TLS', code: 'TLS', name: TOOLS_KIT.name + ' · ' + TOOL_TIERS[tk.tier === 'full' ? 'ext' : tk.tier], qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: true, markup: pm, cost: tc, costSrc: opts.toolsCost != null ? 'manual' : 'std', unit: tu, total: tu, costTotal: tc, breakdown: tk.rows, tier: tk.tier });
+      if (tk.rows.length) rows.push({ key: 'TLS', code: 'TLS', kitName: tk.edited ? 'חבילת כלים' : tk.tier === 'age' ? 'חבילת כלים ל' + AGE_GROUPS[opts.age === 'older' ? 'older' : 'young'].name.replace(/'/g, '׳') : 'חבילת כלים ' + TOOL_TIERS[tk.tier === 'full' ? 'ext' : tk.tier], name: TOOLS_KIT.name + ' · ' + TOOL_TIERS[tk.tier === 'full' ? 'ext' : tk.tier], qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: true, markup: pm, cost: tc, costSrc: opts.toolsCost != null ? 'manual' : 'std', unit: tu, total: tu, costTotal: tc, breakdown: tk.rows, tier: tk.tier });
     }
     // מדפסת: שורה לפי רמה (מדפסת + פילמנט). חבילה מלאה בלי רמה שנבחרה = מתקדמת
     var ptier = PRINTER_TIERS[opts.printerTier] ? opts.printerTier : opts.tools !== false && opts.toolsTier === 'full' ? 'adv' : null;
@@ -1437,8 +1444,23 @@
     var dv = opts.delivery && (DELIVERY[opts.delivery] || (opts.deliveryCost != null ? { name: 'הובלה והתקנה' + (opts.deliveryName ? ' (' + opts.deliveryName + ')' : ''), cost: Number(opts.deliveryCost) } : null));
     if (dv && DELIVERY[opts.delivery]) dv = { name: dv.name, cost: Math.round(dv.cost * gross) };
     if (dv) rows.push({ key: 'DLV', code: 'DLV', name: dv.name, qty: 1, w: 0, d: 0, h: 0, delivery: true, markup: 0, cost: dv.cost, costSrc: 'std', unit: dv.cost, total: dv.cost, costTotal: dv.cost });
+    // שינויים בהצעה עצמה (שלב 6): פריט שנוסף ידנית, וכמות שונה מהתוכנית לפי מפתח השורה (0 = הוסר). התוכנית לא משתנה
+    (opts.custom || []).forEach(function (x) {
+      var q = Math.max(0, Math.round(+x.qty) || 0), c = x.cost != null && x.cost !== '' ? Number(x.cost) : null, u = c != null ? Math.round(c * (1 + pm / 100)) : null;
+      rows.push({ key: x.id, code: '+', name: x.name, pkg: x.pkg, custom: true, qty: q, w: 0, d: 0, h: 0, purchased: true, markup: pm, cost: c, costSrc: 'manual', unit: u, total: u != null ? u * q : null, costTotal: c != null ? c * q : null });
+    });
+    var ov = opts.qty || {}, removed = [];
+    rows = rows.filter(function (r) {
+      if (r.custom && !r.qty) { removed.push(r); return false; }
+      if (r.custom || r.code === 'TLS' || ov[r.key] == null) return true;
+      var q = Math.max(0, Math.round(+ov[r.key]) || 0);
+      if (!q) { removed.push(r); return false; }
+      if (r.kit || r.addon || r.delivery) return true; // שירותים ותוספות: רק להסיר או להחזיר
+      r.planQty = r.qty; r.qty = q; r.total = r.unit != null ? r.unit * q : null; r.costTotal = r.cost != null ? r.cost * q : null;
+      return true;
+    });
     var sub = rows.reduce(function (a, r) { return a + (r.total || 0); }, 0), costSum = rows.reduce(function (a, r) { return a + (r.costTotal || 0); }, 0);
-    return { rows: rows, markup: markup, vat: vat, vatExempt: exempt, subtotal: sub, vatAmount: exempt ? 0 : Math.round(sub * vat), total: exempt ? sub : Math.round(sub * (1 + vat)), cost: Math.round(costSum), profit: Math.round(sub - costSum), missing: rows.filter(function (r) { return r.cost == null; }).length };
+    return { rows: rows, removed: removed, markup: markup, vat: vat, vatExempt: exempt, subtotal: sub, vatAmount: exempt ? 0 : Math.round(sub * vat), total: exempt ? sub : Math.round(sub * (1 + vat)), cost: Math.round(costSum), profit: Math.round(sub - costSum), missing: rows.filter(function (r) { return r.cost == null; }).length };
   }
 
   /* ---------- הצעת מחיר ללקוח: חבילות (אייל 24.12) ----------
@@ -1459,6 +1481,7 @@
   var PACKAGES = { carpentry: 'חבילת נגרות וריהוט', paint: 'צביעה והכנה', signs: 'שילוט וקישוטי קיר', soft: 'פינה רכה', tools: 'חבילת כלים', tech: 'טכנולוגיה', install: 'הובלה והתקנה' };
   function packageOf(r) {
     var c = CATALOG[r.code];
+    if (r.custom) return PACKAGES[r.pkg] ? r.pkg : 'carpentry';
     if (r.code === 'PNT') return 'paint';
     if (r.code === 'SFT') return 'soft';
     if (r.code === 'TLS' || (c && c.type === 'cart')) return 'tools';
@@ -1469,24 +1492,33 @@
   }
   /* pr = תוצאת pricing; q = { prices: {חבילה: מחיר שנקבע ידנית}, base: {חבילה: המחיר המחושב כשנקבע}, extras: [{id,name,desc,cost,price}] } */
   function quotePackages(pr, items, q) {
-    q = q || {}; var by = {}, prices = q.prices || {}, base = q.base || {};
+    q = q || {}; var by = {}, off = [], text = q.text || {}, prices = q.prices || {}, base = q.base || {};
     var has = function (code) { return pr.rows.some(function (r) { return r.code === code; }); };
+    // כל שורה יודעת איך עורכים אותה: kit = כלי מהערכה, row = שורת מחיר, custom = נוסף ידנית, text = פירוט בלבד (המחיר הוא של כל החבילה)
+    var textLine = function (p, id, l) {
+      var n = text[id]; l.id = id; l.mode = 'text';
+      if (n != null) { l.planQty = l.qty; l.qty = Math.max(0, Math.round(+n) || 0); }
+      if (l.qty) p.lines.push(l); else off.push({ pkg: p.key, id: id, mode: 'text', name: l.name });
+    };
     pr.rows.forEach(function (r) {
-      var k = packageOf(r), p = by[k] = by[k] || { key: k, name: PACKAGES[k], lines: [], calc: 0, cost: 0, missing: [] };
+      var k = packageOf(r), p = by[k] = by[k] || { key: k, name: PACKAGES[k], rows: [], lines: [], calc: 0, cost: 0, missing: [] };
+      p.rows.push({ key: r.key, code: r.code, custom: !!r.custom });
       p.calc += r.total || 0; p.cost += r.costTotal || 0;
-      if (r.total == null) p.missing.push(clientName(r));
-      if (r.code === 'PNT') {
-        p.lines.push({ name: 'הכנת הקירות וצביעה', qty: 1, unit: 'חדר' }, { name: 'איורי קיר', qty: 1, unit: 'חדר' });
-        bom(items).filter(function (b) { return CATALOG[b.code].inPaint; }).forEach(function (b) { p.lines.push({ name: clientName(b), size: clientSize(b), qty: b.qty }); });
+      if (r.total == null) p.missing.push(r.custom ? r.name : clientName(r));
+      if (r.custom) p.lines.push({ name: r.name, qty: r.qty, id: r.key, mode: 'custom', cost: r.cost });
+      else if (r.code === 'PNT') {
+        textLine(p, 'paint:walls', { name: 'הכנת הקירות וצביעה', qty: 1, unit: 'חדר' }); textLine(p, 'paint:art', { name: 'איורי קיר', qty: 1, unit: 'חדר' });
+        bom(items).filter(function (b) { return CATALOG[b.code].inPaint; }).forEach(function (b) { textLine(p, b.key, { name: clientName(b), size: clientSize(b), qty: b.qty }); });
       } else if (r.code === 'SFT') {
-        bom(items).filter(function (b) { return b.comfort; }).forEach(function (b) { p.lines.push({ name: clientName(b), size: clientSize(b), qty: b.qty }); });
+        bom(items).filter(function (b) { return b.comfort; }).forEach(function (b) { textLine(p, b.key, { name: clientName(b), size: clientSize(b), qty: b.qty }); });
       } else if (r.breakdown) {
-        if (r.code === 'TLS') p.name = 'חבילת כלים ' + TOOL_TIERS[r.tier === 'full' ? 'ext' : r.tier];
-        r.breakdown.forEach(function (b, i) { p.lines.push({ name: (r.code === 'PRN' && !i ? 'מדפסת תלת-ממד ' : '') + cleanName(b.name), qty: b.qty }); });
-      } else if (r.code === 'INS') p.lines.push({ name: 'הרכבה והתקנה בחדר', qty: 1 });
-      else if (r.code === 'DLV') p.lines.push({ name: has('INS') ? r.name.replace('הובלה והתקנה', 'הובלה') : r.name, qty: 1 });
-      else p.lines.push({ name: clientName(r) + (CATALOG[r.code] && CATALOG[r.code].type === 'printer' && !has('PRN') ? ' (המדפסת עצמה לא כלולה)' : ''), size: clientSize(r), qty: r.qty });
+        if (r.code === 'TLS') p.name = r.kitName;
+        r.breakdown.forEach(function (b, i) { p.lines.push({ name: (r.code === 'PRN' && !i ? 'מדפסת תלת-ממד ' : '') + cleanName(b.name), qty: b.qty, id: r.code === 'TLS' ? b.id : i ? '' : r.key, mode: r.code === 'TLS' ? 'kit' : i ? '' : 'row', fixed: r.code !== 'TLS', cost: r.code === 'TLS' ? b.unit : undefined, planQty: b.baseQty }); });
+      } else if (r.code === 'INS') p.lines.push({ name: 'הרכבה והתקנה בחדר', qty: 1, id: r.key, mode: 'row', fixed: true });
+      else if (r.code === 'DLV') p.lines.push({ name: has('INS') ? r.name.replace('הובלה והתקנה', 'הובלה') : r.name, qty: 1, id: r.key, mode: 'row', fixed: true });
+      else p.lines.push({ name: clientName(r) + (CATALOG[r.code] && CATALOG[r.code].type === 'printer' && !has('PRN') ? ' (המדפסת עצמה לא כלולה)' : ''), size: clientSize(r), qty: r.qty, id: r.key, mode: 'row', fixed: !!r.addon, planQty: r.planQty });
     });
+    (pr.removed || []).forEach(function (r) { off.push({ pkg: packageOf(r), id: r.key, mode: r.custom ? 'custom' : 'row', name: r.custom ? r.name : r.code === 'INS' ? 'הרכבה והתקנה בחדר' : r.code === 'PNT' ? PACKAGES.paint : r.code === 'SFT' ? PACKAGES.soft : r.code === 'DLV' ? 'הובלה' : r.code === 'PRN' ? 'מדפסת תלת-ממד' : clientName(r) }); });
     if (by.install && !has('DLV')) by.install.name = 'התקנה';
     var list = Object.keys(PACKAGES).filter(function (k) { return by[k]; }).map(function (k) {
       var p = by[k], man = prices[k] != null && prices[k] !== '';
@@ -1503,7 +1535,7 @@
     // פריטים שבחדר אבל בלי שום חבילה (למשל פופים בלי שטיח): ההצעה לא מבטיחה אותם
     var orphans = has('SFT') ? [] : bom(items).filter(function (b) { return b.comfort; });
     if (!has('PNT')) orphans = orphans.concat(bom(items).filter(function (b) { return CATALOG[b.code].inPaint && !has(b.code); }));
-    return { packages: list, total: sum('price'), cost: costSum, profit: sum('price') - costSum, missing: list.reduce(function (a, p) { return a.concat(p.missing); }, []), orphans: orphans.map(clientName) };
+    return { packages: list, off: off, total: sum('price'), cost: costSum, profit: sum('price') - costSum, missing: list.reduce(function (a, p) { return a.concat(p.missing); }, []), orphans: orphans.map(clientName) };
   }
   // מה שיוצא במסמך ללקוח: רק שם, מחיר ופירוט. בלי עלות, רווח או מחיר מחושב
   function clientQuote(qp) {
@@ -2006,7 +2038,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    cleanName: cleanName, labelText: labelText, THEMES: THEMES, themeOf: themeOf, zoneLayout: zoneLayout, tightSpots: tightSpots, autoLayout: autoLayout, AGE_GROUPS: AGE_GROUPS, applyAge: applyAge, YOUNG_SET: YOUNG_SET, PAINT: PAINT, validate: validate, bom: bom, pricing: pricing, quotePackages: quotePackages, clientQuote: clientQuote, clientName: clientName, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, LOOK_OLD_DEFAULT: LOOK_OLD_DEFAULT, accentWallOf: accentWallOf, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_TIERS: TOOL_TIERS, TOOL_ADDONS: TOOL_ADDONS, PRINTER_TIERS: PRINTER_TIERS, FILAMENT: FILAMENT, printerCost: printerCost, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
+    PACKAGES: PACKAGES, cleanName: cleanName, labelText: labelText, THEMES: THEMES, themeOf: themeOf, zoneLayout: zoneLayout, tightSpots: tightSpots, autoLayout: autoLayout, AGE_GROUPS: AGE_GROUPS, applyAge: applyAge, YOUNG_SET: YOUNG_SET, PAINT: PAINT, validate: validate, bom: bom, pricing: pricing, quotePackages: quotePackages, clientQuote: clientQuote, clientName: clientName, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, LOOK_OLD_DEFAULT: LOOK_OLD_DEFAULT, accentWallOf: accentWallOf, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_TIERS: TOOL_TIERS, TOOL_ADDONS: TOOL_ADDONS, PRINTER_TIERS: PRINTER_TIERS, FILAMENT: FILAMENT, printerCost: printerCost, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace, attachedGroup: attachedGroup, wallOfFloorItem: wallOfFloorItem, wallCaps: wallCaps, emptyCanvas: emptyCanvas, labelPoints: labelPoints, LABELS: LABELS
   };
