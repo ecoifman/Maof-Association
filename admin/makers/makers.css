@@ -126,3 +126,6 @@ textarea.prompt{min-height:180px;font-size:12px;direction:ltr;text-align:left}
 
 .seltools{position:absolute;top:10px;inset-inline-start:10px;z-index:5;display:flex;gap:6px;align-items:center;background:#fff;border:1px solid #e3e6ea;border-radius:10px;padding:6px 8px;box-shadow:var(--shadow);font-size:13px}
 .seltools[hidden]{display:none}
+.stale > :not(.stalenote){opacity:.55}
+.stale:hover > *{opacity:1}
+.stalenote{background:#fff4e0;border:1px solid #e8c27a;color:#7a4b00;border-radius:8px;padding:6px 8px;font-size:12.5px;margin-bottom:6px}
