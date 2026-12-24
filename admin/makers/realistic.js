@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
-const LIGHT0 = { sun: 5, outside: 1.1, ceiling: 0.28, exposure: 0.92 };
+const LIGHT0 = { sun: 5, outside: 1.1, ceiling: 0.28, exposure: 0.72 };
 
 const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
 
@@ -51,7 +51,7 @@ function lightScene(src, Gradient, LIGHT) {
   });
   src.traverse(o => {
     if (!o.isDirectionalLight) return;
-    const l = new THREE.DirectionalLight(o.color, LIGHT.sun); o.getWorldPosition(l.position); o.target.getWorldPosition(l.target.position); S.add(l, l.target);
+    const l = new THREE.DirectionalLight(o.color.clone().lerp(new THREE.Color(0xffffff), 0.5), LIGHT.sun); o.getWorldPosition(l.position); o.target.getWorldPosition(l.target.position); S.add(l, l.target);
   });
   const sky = keep(new Gradient()); sky.topColor.set(0xffffff); sky.bottomColor.set(0xd9d2c6); sky.update();
   S.environment = sky; S.background = sky; S.updateMatrixWorld(true);
