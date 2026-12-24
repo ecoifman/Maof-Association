@@ -198,3 +198,14 @@ svg.plan{max-height:calc(100vh - 190px);min-height:420px}
 .qetier{align-items:center;margin-top:8px}.qetier select{width:auto}.qextra{display:grid;gap:6px}
 .qetot{margin-top:12px;align-items:center;gap:14px}
 @media (max-width:600px){.qepkg table.t input{width:58px}.qepkg table.t th:nth-child(n+2),.qepkg table.t td:nth-child(n+2){width:66px}#qdoc.quote{padding:16px;overflow:hidden}}
+
+/* עיצובים שמורים (24.12) */
+.dsm .box{width:min(520px,94vw);max-height:90vh;overflow:auto;padding:16px}.dsm .box:has([data-body]){width:min(980px,94vw)}
+.dsm .hd{gap:12px}.dsm .hd b{font-size:16px}
+.dsnew{display:flex;gap:8px;align-items:flex-end;margin:14px 0}.dsnew .f{flex:1;margin:0}
+.dsgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.ds{border:2px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px}.ds.on{border-color:var(--brand)}
+.ds small{color:var(--muted);font-size:12.5px}.ds .sp{flex:1}
+.ds input{font-weight:700;font-size:15px;border-color:transparent;padding:4px 6px}.ds input:hover{border-color:var(--line)}.ds input:focus{border-color:var(--brand2)}
+.dspic{display:block;width:100%;aspect-ratio:3/2;border-radius:8px;overflow:hidden;background:#f1f5f9}.dspic:focus-visible{outline:3px solid var(--brand2);outline-offset:2px}
+.dspic img{width:100%;height:100%;object-fit:cover;display:block}.dspic svg{width:100%;height:100%}

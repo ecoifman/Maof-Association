@@ -7,7 +7,7 @@ let createScene = null, thumbnail = null;
 const load3d = import('./scene.js' + VQ).then(m => { createScene = m.createScene; thumbnail = m.thumbnail; });
 load3d.catch(e => console.warn('3D', e));
 const need3d = () => load3d.catch(() => { throw new Error('התלת-ממד לא נטען. בדקו את החיבור לאינטרנט ורעננו את הדף'); });
-const [{ drawPlan, planSvg }, { quoteDoc, quoteDefaults, fmtDate, addDays }] = await Promise.all([import('./plan.js' + VQ), import('./quote.js' + VQ)]); // quote.js: מסמך הצעת המחיר ללקוח
+const [{ drawPlan, planSvg }, { quoteDoc, quoteDefaults, fmtDate, addDays }, { designData, openDesign, designKey, freeName }] = await Promise.all([import('./plan.js' + VQ), import('./quote.js' + VQ), import('./designs.js' + VQ)]); // quote.js: מסמך הצעת המחיר ללקוח
 
 const E = window.MakerEngine, C = E.CATALOG;
 const LS = window.MakerLayout; // ציון אדריכלי ואופטימיזציה (layout-score.js)
@@ -216,6 +216,7 @@ function relayoutToRoom(p) {
   relayout(p);
 }
 function relayout(p) {
+  delete p.roomMoved;
   p.layoutRoom = roomKey(p.room);
   const res = layoutFor(p.room, p.prefs);
   p.layoutVer = LAYOUT_VER;
@@ -370,7 +371,10 @@ function toast(msg, ms) { const d = document.createElement('div'); d.className =
 function renderHeader() {
   const ix = store.index();
   $('projSel').innerHTML = ix.list.map(r => `<option value="${r.id}"${r.id === P.id ? ' selected' : ''}>${esc(r.name)}</option>`).join('');
-  $('pname').textContent = P.name + ' · ' + r2(P.room.L) + '×' + r2(P.room.W) + ' מ׳';
+  const d = curDesign(), dirty = designDirty(), n = (P.designs || []).length;
+  $('pname').textContent = P.name + ' · ' + r2(P.room.L) + '×' + r2(P.room.W) + ' מ׳' + (d ? ' · ' + d.name + (dirty ? ' (יש שינויים שלא נשמרו)' : '') : '');
+  $('dsSave').textContent = d && !dirty ? 'העיצוב שמור ✓' : 'שמירת עיצוב'; $('dsSave').classList.toggle('ghost', !!d && !dirty);
+  $('dsList').textContent = 'העיצובים שלי' + (n ? ' (' + n + ')' : '');
   document.querySelectorAll('#steps button').forEach(b => b.classList.toggle('on', b.dataset.step === step));
 }
 $('projSel').onchange = async e => { const p = await store.load(e.target.value); if (p) { P = p; const ix = store.index(); ix.cur = p.id; store.saveIndex(ix); go('room'); } };
@@ -380,14 +384,107 @@ $('projMore').onclick = async () => {
   if (a === '1') { const b = new Blob([JSON.stringify(P)], { type: 'application/json' }); const u = URL.createObjectURL(b); const l = document.createElement('a'); l.href = u; l.download = 'maker-room-' + P.name + '.json'; l.click(); }
   else if (a === '2') $('jsonIn').click();
   else if (a === '3') { P = JSON.parse(JSON.stringify(P)); P.id = 'p' + Date.now().toString(36); P.name += ' (עותק)'; save(); go(step); }
-  else if (a === '4' && confirm('למחוק את "' + P.name + '"?')) { store.remove(P.id); const ix = store.index(); P = (ix.cur && await store.load(ix.cur)) || newProject(true); save(); go('room'); }
+  else if (a === '4' && confirm('למחוק את "' + P.name + '"' + ((P.designs || []).length ? ' עם ' + P.designs.length + ' העיצובים השמורים שלו' : '') + '?')) { store.remove(P.id); const ix = store.index(); P = (ix.cur && await store.load(ix.cur)) || newProject(true); save(); go('room'); }
   else if (a === '5') { P = newProject(true); save(); go('room'); }
 };
 $('jsonIn').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const p = JSON.parse(await f.text()); p.id = 'p' + Date.now().toString(36); P = p; save(); go('room'); } catch (x) { toast('הקובץ לא תקין'); } e.target.value = ''; };
 document.querySelectorAll('#steps button').forEach(b => b.onclick = () => go(b.dataset.step));
 
+/* ---------- עיצובים שמורים (אייל 24.12) ----------
+   העבודה השוטפת נשמרת לבד כמו תמיד. עיצוב שמור משתנה רק בלחיצה על "עדכון", ולכן אפשר לנסות בלי לחשוש */
+const curDesign = () => (P.designs || []).find(d => d.id === P.designId) || null;
+const savedKeys = new WeakMap(); // מפתח ההשוואה של עותק שמור מחושב פעם אחת
+const savedKey = d => { let k = savedKeys.get(d.data); if (k == null) savedKeys.set(d.data, k = designKey(d.data)); return k; };
+const designDirty = () => { const d = curDesign(); return !d || designKey(designData(P)) !== savedKey(d); };
+// הקיר המרכזי שנבחר הוא העדפה, לא מידה, ולכן שינוי שלו לא אומר שהסידור לא מתאים
+const roomFit = k => { try { const a = JSON.parse(k); a.splice(3, 1); return JSON.stringify(a); } catch (e) { return null; } };
+function syncRoom() { // המידות תוקנו בשלב 1: מסדרים לפני שממשיכים או שומרים
+  if (!P.items.length || P.layoutRoom === roomKey(P.room)) return;
+  relayoutToRoom(P); P.prompt = P.promptManual ? P.prompt : null; save(); toast('הרהיטים סודרו מחדש לפי המידות שתיקנת');
+}
+function saveDesign(name) { // name = עיצוב חדש, בלי name = עדכון הפתוח
+  if (step === 'room') syncRoom();
+  P.designs = P.designs || [];
+  let d = name ? null : curDesign();
+  const fits = P.renders.filter(r => r.stamp === designStamp(P) && !otherDesign(r));
+  if (!d) { d = { id: E.uid('d') + Date.now().toString(36), name, created: Date.now() }; P.designs.push(d); }
+  d.data = designData(P); d.data.layoutRoom = P.layoutRoom || roomKey(P.room); d.saved = Date.now(); d.shot = null; P.designId = d.id;
+  fits.forEach(r => { r.designs = [...new Set((r.designs || []).concat(d.id))]; });
+  save(); toast('נשמר: ' + d.name);
+  shootDesign(P, d);
+  return d;
+}
+/* תמונת הכרטיס מצוירת ברקע אחרי השמירה. אם היא נכשלת או שעברו לחדר אחר, הכרטיס מציג את תוכנית הקומה */
+async function shootDesign(p, d) {
+  const data = d.data;
+  try {
+    const [u] = await shots3d([{ room: p.room, items: data.items, centralWall: data.centralWall, look: data.look }], 480);
+    if (d.data !== data || P.id !== p.id || !(P.designs || []).includes(d)) return;
+    d.shot = u; save(); const el = document.querySelector(`[data-dspic="${d.id}"]`); if (el) el.innerHTML = `<img src="${u}" alt="">`;
+  } catch (e) { console.warn('design shot', e); }
+}
+function loadDesign(d) {
+  const moved = d.data.roomMoved || roomFit(d.data.layoutRoom) !== roomFit(roomKey(P.room));
+  P = migrate(openDesign(P, d)); P.layoutRoom = roomKey(P.room);
+  if (moved) P.roomMoved = true;
+  themeShots = {}; designerRun = null;
+  save(); go(step === 'room' ? 'plan' : step);
+  toast('פתוח לעריכה: ' + d.name + (moved ? '. מידות החדר תוקנו מאז שנשמר, בדקו את הסידור בשלב 2' : ''), moved ? 7000 : 3500);
+}
+function dialog(title, body) {
+  const m = document.createElement('div'), back = document.activeElement; m.className = 'modal3d dsm';
+  m.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="hd"><b>${esc(title)}</b><button class="btn ghost sm" data-x>✕ סגירה</button></div>${body}</div>`;
+  const close = () => { document.removeEventListener('keydown', esc1, true); m.remove(); if (back && back.isConnected) back.focus(); };
+  const esc1 = e => { if (e.key === 'Escape' && [...document.querySelectorAll('.dsm')].pop() === m) { e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', esc1, true);
+  m.querySelector('[data-x]').onclick = close; m.onclick = e => { if (e.target === m) close(); };
+  document.body.appendChild(m); return { m, close };
+}
+/* next = עיצוב שעומדים לפתוח: אז יש גם אפשרות לפתוח בלי לשמור */
+function askSave(next) {
+  const d = curDesign();
+  const { m, close } = dialog(next ? 'לשמור לפני שפותחים את "' + next.name + '"?' : 'שמירת עיצוב', `
+    ${next ? `<p>${d ? 'ב"' + esc(d.name) + '" יש שינויים שלא נשמרו.' : 'מה שפתוח עכשיו עוד לא נשמר כעיצוב.'}</p>` : ''}
+    ${d ? `<div class="row"><button class="btn" data-up>עדכון "${esc(d.name)}"</button><span class="hint">מחליף את הגרסה השמורה</span></div>` : ''}
+    <form class="dsnew"><div class="f"><label for="dsName">${d ? 'או שמירה כעיצוב חדש, בשם' : 'שם העיצוב'}</label><input id="dsName" maxlength="60" value="${esc(freeName(P.designs))}"></div><button class="btn${d ? ' ghost' : ''}">${d ? 'שמירה כעיצוב חדש' : 'שמירה'}</button></form>
+    ${next ? '<button class="btn danger sm" data-skip>פתיחה בלי לשמור</button>' : '<p class="hint">נשמרים הסידור, הצבעים, התוספות והמחירים. מידות החדר, התמונות ופרטי הלקוח משותפים לכל העיצובים של החדר.</p>'}`);
+  const done = name => { close(); saveDesign(name); if (next) loadDesign(next); };
+  if (d) m.querySelector('[data-up]').onclick = () => done();
+  m.querySelector('form').onsubmit = e => { e.preventDefault(); done(freeName(P.designs, $('dsName').value.trim())); };
+  if (next) m.querySelector('[data-skip]').onclick = () => { close(); loadDesign(next); };
+  if (d) m.querySelector('[data-up]').focus(); else $('dsName').select();
+}
+function listDesigns() {
+  const { m, close } = dialog('העיצובים של ' + P.name, '<div data-body></div>');
+  const paintList = () => {
+    const list = (P.designs || []).slice().sort((a, b) => b.saved - a.saved), dirty = designDirty();
+    m.querySelector('[data-body]').innerHTML = list.length ? `<div class="dsgrid">${list.map(d => {
+      const on = d.id === P.designId, n = P.renders.filter(r => r.status === 'done' && (r.designs || []).includes(d.id)).length;
+      return `<div class="ds${on ? ' on' : ''}"><button class="dspic" data-open="${d.id}" data-dspic="${d.id}" aria-label="פתיחת ${esc(d.name)}">${d.shot ? `<img src="${d.shot}" alt="">` : planSvg(P.room, d.data.items, d.data.centralWall)}</button>
+        <input data-name="${d.id}" value="${esc(d.name)}" maxlength="60" aria-label="שם העיצוב" title="לחיצה כדי לשנות את השם">
+        <small>${E.chairCount(d.data.items)} כיסאות${n ? ' · ' + (n === 1 ? 'הדמיה אחת' : n + ' הדמיות') : ''} · ${new Date(d.saved).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })}</small>
+        <div class="row">${on && !dirty ? '<span class="pill">פתוח עכשיו</span>' : `<button class="btn sm" data-open="${d.id}">${on ? 'חזרה לגרסה השמורה' : 'פתיחה לעריכה'}</button>`}<span class="sp"></span><button class="btn danger sm" data-del-ds="${d.id}" aria-label="מחיקת ${esc(d.name)}">מחיקה</button></div></div>`;
+    }).join('')}</div>` : '<p>עוד אין עיצובים שמורים לחדר הזה. "שמירת עיצוב" שומרת את מה שפתוח עכשיו, ואפשר להמשיך לנסות בלי לאבד אותו.</p>';
+    const by = id => P.designs.find(d => d.id === id);
+    m.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
+      const d = by(b.dataset.open), on = d.id === P.designId;
+      if (on && !dirty) return close();
+      if (on) { if (confirm('לחזור לגרסה השמורה של "' + d.name + '"? השינויים שלא נשמרו יימחקו.')) { close(); loadDesign(d); } return; }
+      close(); if (dirty) askSave(d); else loadDesign(d);
+    });
+    m.querySelectorAll('[data-name]').forEach(i => i.onchange = () => { const d = by(i.dataset.name), v = i.value.trim(); if (v && v !== d.name) { d.name = freeName(P.designs, v); save(); } i.value = d.name; });
+    m.querySelectorAll('[data-del-ds]').forEach(b => b.onclick = () => {
+      const d = by(b.dataset.delDs); if (!confirm('למחוק את העיצוב "' + d.name + '"? ' + (d.id === P.designId ? 'מה שפתוח עכשיו על המסך יישאר.' : 'אי אפשר לשחזר אותו.'))) return;
+      P.designs = P.designs.filter(x => x !== d); if (P.designId === d.id) P.designId = null; save(); paintList();
+    });
+  };
+  paintList();
+}
+$('dsSave').onclick = () => { if (curDesign() && !designDirty()) listDesigns(); else askSave(); };
+$('dsList').onclick = listDesigns;
+
 function go(s) {
-  if (step === 'room' && s !== 'room' && P.items.length && P.layoutRoom !== roomKey(P.room)) { relayoutToRoom(P); P.prompt = P.promptManual ? P.prompt : null; save(); toast('הרהיטים סודרו מחדש לפי המידות שתיקנת'); }
+  if (step === 'room' && s !== 'room') syncRoom();
   if (realJob) { realJob.cancel(); realJob = null; } if (scene3) { scene3.dispose(); scene3 = null; } step = s; renderHeader();
   if (s === '3d' && !createScene) { $('main').innerHTML = '<p class="hint" style="text-align:center;padding:60px">טוען את התלת-ממד…</p>'; need3d().then(() => { if (step === '3d') go('3d'); }).catch(e => { if (step === '3d') $('main').firstChild.textContent = e.message; }); return; }
   ({ room: viewRoom, plan: viewPlan, '3d': view3d, render: viewRender, out: viewOut, quote: viewQuote })[s](); window.scrollTo(0, 0); }
@@ -572,6 +669,7 @@ function viewPlan() {
         <div id="dOut">${P.lastDesign ? designOutHtml(P.lastDesign) : ''}</div>
         <div class="row">${(P.history || []).length ? '<button class="btn ghost sm" id="dUndo">↶ ביטול השינוי האחרון</button>' : ''}</div>
         ${P.prevLayout ? '<div class="fitbox"><b>החדר סודר מחדש לפי האזורים החדשים.</b> מה שהוספת בעצמך נשאר. <div class="row"><button class="btn ghost sm" id="prevLay">החזרת הסידור הקודם</button> <button class="btn ghost sm" id="keepLay">להשאיר</button></div></div>' : ''}
+        ${P.roomMoved ? '<div class="fitbox"><b>מידות החדר תוקנו אחרי שהעיצוב הזה נשמר.</b> הסידור נשאר כמו ששמרת, וייתכן שפריטים כבר לא יושבים נכון. <div class="row"><button class="btn ghost sm" id="fitRoom">סידור מחדש למידות החדשות</button> <button class="btn ghost sm" id="keepRoom">להשאיר</button></div></div>' : ''}
         ${P.items.length && !P.prevLayout && P.layoutVer !== LAYOUT_VER ? '<div class="fitbox"><b>הסידור הזה נשמר לפני שחוקי הסידור עודכנו.</b><div class="row"><button class="btn ghost sm" id="toZones">סידור לפי האזורים החדשים</button></div></div>' : ''}
       </div>
       ${(P.layoutNotes || []).length ? `<div class="card"><h3>מה סודר</h3><ul class="notes">${P.layoutNotes.filter(n => !/^ציון אדריכלי \d/.test(n)).map(n => '<li>' + esc(n) + '</li>').join('')}</ul></div>` : ''}
@@ -612,6 +710,8 @@ function viewPlan() {
   $('see3d').onclick = () => open3d(P.name + ' · הסידור הנוכחי', P.room, P.items, P.centralWall, P.look, offerList(P.items));
   $('to3d').onclick = () => go('3d');
   $('auto').onclick = () => { pushHistory(); P.prefs = Object.assign(prefs(), { extras: [], sizes: {}, removed: {}, cart: false, roundTables: null, powerRows: undefined }); P.lastDesign = null; relayout(P); P.prompt = null; save(); viewPlan(); };
+  if ($('fitRoom')) $('fitRoom').onclick = () => { pushHistory(); relayoutToRoom(P); P.prompt = null; save(); viewPlan(); };
+  if ($('keepRoom')) $('keepRoom').onclick = () => { delete P.roomMoved; save(); viewPlan(); };
   if ($('prevLay')) $('prevLay').onclick = () => { const q = P.prevLayout; Object.assign(P, { items: q.items, centralWall: q.centralWall, prefs: q.prefs, layoutNotes: q.layoutNotes, layoutVer: LAYOUT_VER }); delete P.prevLayout; P.prompt = null; save(); viewPlan(); toast('הסידור הקודם הוחזר'); };
   if ($('keepLay')) $('keepLay').onclick = () => { delete P.prevLayout; save(); viewPlan(); };
   if ($('toZones')) $('toZones').onclick = () => { pushHistory(); toZones(P); save(); viewPlan(); };
@@ -1197,7 +1297,7 @@ async function realistic3d(host) {
     const url = await job.done; if (!url || dead) return;
     box.innerHTML = `<img src="${url}" alt="תמונה ריאליסטית של החדר"><div class="realbar"><button class="btn sm" data-a="save">💾 שמירה להדמיות ולדוח</button><a class="btn ghost sm" download="maker-room.jpg" href="${url}">⬇ הורדה</a><button class="btn ghost sm" data-a="cancel">סגירה</button></div>`;
     btn('cancel').onclick = close;
-    btn('save').onclick = () => { P.renders.push({ id: E.uid('r'), stamp: designStamp(P), photoId: ph && ph.cam ? ph.id : null, url, scene: null, labels, signs: [], model: 'local', status: 'done', created: Date.now(), inReport: true }); save(); close(); toast('נשמר בשלב ההדמיות ובדוח'); };
+    btn('save').onclick = () => { P.renders.push({ id: E.uid('r'), stamp: designStamp(P), designs: P.designId ? [P.designId] : [], photoId: ph && ph.cam ? ph.id : null, url, scene: null, labels, signs: [], model: 'local', status: 'done', created: Date.now(), inReport: true }); save(); close(); toast('נשמר בשלב ההדמיות ובדוח'); };
   } catch (e) { console.warn(e); close(); toast('המחשב הזה לא הצליח לצייר תמונה ריאליסטית. אפשר להשתמש בהדמיה הרגילה. (' + (e.message || e) + ')', 7000); }
 }
 
@@ -1445,19 +1545,21 @@ function designStamp(p) {
   const c = {}; (p.items || []).forEach(i => { if (C[i.code] && C[i.code].type !== 'chair') c[i.code] = (c[i.code] || 0) + 1; });
   return JSON.stringify([Object.keys(c).sort().map(k => k + ':' + c[k]).join(','), p.look || null]);
 }
-const staleRender = r => r.model !== 'local' && r.stamp !== designStamp(P);
+// הדמיה של עיצוב שמור אחר באותו חדר: שני עיצובים יכולים להיות עם אותם פריטים בסידור שונה, ולכן החותמת לבדה לא מספיקה
+const otherDesign = r => { if (!P.designId) return null; const ds = (P.designs || []).filter(d => (r.designs || []).includes(d.id)); return ds.length && !ds.some(d => d.id === P.designId) ? ds[0] : null; };
+const staleRender = r => !!otherDesign(r) || (r.model !== 'local' && r.stamp !== designStamp(P));
 function paintRenders() {
   const host = $('renders'); if (!host) return;
-  host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure${staleRender(r) && r.status === 'done' ? ' class="stale"' : ''}>${staleRender(r) && r.status === 'done' ? '<div class="stalenote">⚠ ההדמיה הזו נוצרה לפני השינויים האחרונים בתכנון, ולכן היא לא תואמת לחדר כפי שהוא עכשיו. היא נשמרת כאן, אבל לא נכנסת לדוח. כדי לקבל הדמיה עדכנית מאותה זווית, לחצו שוב על יצירת ההדמיות.</div>' : ''}${(() => { const ph = r.photoId && P.photos.find(p => p.id === r.photoId); return ph ? `<div class="vsphoto"><img src="${ph.data}" alt=""><span>התמונה שבחרת${ph.cam ? '' : ' (לא מכוילת)'}</span></div>` : ''; })()}${r.url ? `<div class="pair"><a href="${esc(r.url)}" target="_blank">${withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r)}</a>${r.scene ? `<img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה">` : ''}</div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
+  host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure${staleRender(r) && r.status === 'done' ? ' class="stale"' : ''}>${staleRender(r) && r.status === 'done' ? '<div class="stalenote">' + (otherDesign(r) ? 'ההדמיה שייכת לעיצוב "' + esc(otherDesign(r).name) + '", ולכן היא לא נכנסת לדוח של העיצוב הפתוח.</div>' : '⚠ ההדמיה הזו נוצרה לפני השינויים האחרונים בתכנון, ולכן היא לא תואמת לחדר כפי שהוא עכשיו. היא נשמרת כאן, אבל לא נכנסת לדוח. כדי לקבל הדמיה עדכנית מאותה זווית, לחצו שוב על יצירת ההדמיות.</div>') : ''}${(() => { const ph = r.photoId && P.photos.find(p => p.id === r.photoId); return ph ? `<div class="vsphoto"><img src="${ph.data}" alt=""><span>התמונה שבחרת${ph.cam ? '' : ' (לא מכוילת)'}</span></div>` : ''; })()}${r.url ? `<div class="pair"><a href="${esc(r.url)}" target="_blank">${withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r)}</a>${r.scene ? `<img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה">` : ''}</div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
     <figcaption><span>${r.status === 'pending' ? '⏳ בעבודה…' : r.status === 'done' ? '✅ ' + new Date(r.created).toLocaleString('he-IL') : '⛔ ' + esc(r.error || 'נכשל')}${r.model === 'local' ? ' · תמונה ריאליסטית מהתלת-ממד' : r.model ? ' · ' + esc((E.RENDER_MODELS.find(m => m.id === r.model) || {}).name || r.model) : ''}</span>
-    <span><label><input type="checkbox" data-pick="${r.id}"${r.inReport && !staleRender(r) ? ' checked' : ''}${staleRender(r) ? ' disabled title="הדמיה ישנה לא נכנסת לדוח"' : ''}> בדוח</label> <button data-rdel="${r.id}">🗑</button></span></figcaption></figure>`).join('') : '<p class="hint">עוד אין הדמיות.</p>';
+    <span><label><input type="checkbox" data-pick="${r.id}"${r.inReport && !staleRender(r) ? ' checked' : ''}${staleRender(r) ? ' disabled title="ההדמיה לא תואמת לעיצוב הפתוח"' : ''}> בדוח</label> <button data-rdel="${r.id}">🗑</button></span></figcaption></figure>`).join('') : '<p class="hint">עוד אין הדמיות.</p>';
   paintSignFix(host); tidyLabels(host);
   host.querySelectorAll('[data-pick]').forEach(c => c.onchange = () => { P.renders.find(r => r.id === c.dataset.pick).inReport = c.checked; save(); });
   host.querySelectorAll('[data-rdel]').forEach(b => b.onclick = () => { P.renders = P.renders.filter(r => r.id !== b.dataset.rdel); save(); paintRenders(); });
 }
 // shot = צילום התלת-ממד כפי שהוא (נשמר בהדמיה ומשמש להדבקת השלטים); aiShot = אותו צילום בלי שלטים, נשלח למודל
 async function renderShot(shot, ph, labels, signs, aiShot) {
-  const rec = { id: E.uid('r'), stamp: designStamp(P), photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };
+  const rec = { id: E.uid('r'), stamp: designStamp(P), designs: P.designId ? [P.designId] : [], photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };
   P.renders.push(rec); P.lastScene = shot; save(); paintRenders();
   try {
     const r = await api('mk_render', { prompt: (P.promptManual && P.prompt ? P.prompt : E.renderPrompt(P.room, P.items, P.style, P.look, { signsHidden: !!(aiShot && aiShot !== shot) })) + (ph && P.usePhoto ? '\nThe real-room photo shows the room as it is today. Treat it as an empty shell: take only bare wall paint, floor, ceiling, windows, doors and daylight from it. Remove everything that is in it today (whiteboard, boards, posters, cabinets, AC units, furniture); none of it appears in the result.' : ''), scene: aiShot || shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, refs: P.styleRef !== false ? styleRefs(P) : [], model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
@@ -1475,7 +1577,9 @@ async function startRenders() {
   if (!$('three')) return;
   const sc = createScene($('three'));
   sc.update(P.room, P.items, P.centralWall, P.look);
+  const p0 = P;
   for (const ph of targets) {
+    if (P !== p0) { toast('ההדמיות שעוד לא התחילו נעצרו, כי נפתח עיצוב אחר', 6000); break; }
     sc.setCamera((ph && ph.cam) || defaultCam());
     await new Promise(r => setTimeout(r, 400));
     const signs = signsFor(sc, P.items);
@@ -1573,7 +1677,7 @@ function viewQuote() {
   // ההקדמה לא מבטיחה ריהוט שהוסר מההצעה
   const defaults = () => { const gone = new Set(packs().off.map(o => String(o.id).split(':')[0])); return quoteDefaults(Object.assign({}, P, { items: P.items.filter(i => !gone.has(i.code) && !(gone.has('SFT') && (i.code === 'C1' || i.code === 'C2'))) }), E, r2); };
   let def = defaults();
-  const done = P.renders.filter(r => r.url && r.status === 'done'), renders = done.filter(r => !staleRender(r)), old = done.length - renders.length;
+  const done = P.renders.filter(r => r.url && r.status === 'done'), renders = done.filter(r => !staleRender(r)), old = done.filter(r => staleRender(r) && !otherDesign(r)).length;
   const key = JSON.stringify([P.id, P.room, P.items, P.look]);
   if (!quoteShots || quoteShots.key !== key) quoteShots = null;
   // תמונות החדר היום: המכוילות, ואם אין אז ארבע הראשונות
