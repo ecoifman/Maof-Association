@@ -33,7 +33,11 @@
     'S1': { type: 'dshelf', name: 'מדף תצוגה לפי מידה לעבודות תלמידים', w: 1.2, d: 0.22, h: 0.32, z: 1.15, extra: true, wallMount: true, customW: true, unpriced: true }, // אייל 23.12: אורך לפי מידה; מחיר עדיין לא נקבע
     'LG1': { type: 'legotable', name: 'שולחן לגו עם תעלת לבנים (לפי תמונת הייחוס; מחיר לפי שולחן הלגו של יאשה, הערכה)', w: 1.2, d: 0.75, h: 0.55, extra: true, table: true, supplier: 'העץ של יאשה', price: 1396, dimGuess: 'מידות משוערות (120×75, גובה 55); המחיר הוא הערכה לפי Y5 של יאשה, אין עדיין הצעה לשולחן הזה' }, // אייל 24.12: ככה שולחן לגו צריך להיראות; "קח את המחיר שיש אצל יאשה"
     'G1': { type: 'gallery', name: 'גלריית מדפים ליצירות הילדים, גובה 180, עומק 30', w: 2.2, d: 0.3, h: 1.8, extra: true, wallItem: true, widths: [2.0, 2.2, 2.4], clientPrice: 4000, costVatIncl: 2500 }, // אייל 24.12: 4,000 ללקוח, עלות כ-2,000-2,500 כולל מע״מ // אייל 24.12: רוחב 200/220/240
-    'I1': { type: 'inventors', name: 'פינת השראה: ממציאים עם תמונות ושמות', w: 1.8, d: 0.03, h: 0.9, z: 1.05, extra: true, wallMount: true, inPaint: true, people: ['תומאס אדיסון', 'מארי קירי', 'לאונרדו דה וינצ׳י', 'האחים רייט'] },
+    'I1': { type: 'inventors', name: 'פינת השראה: ממציאים עם תמונות ושמות', w: 1.8, d: 0.03, h: 0.9, z: 1.05, extra: true, wallMount: true, inPaint: true, people: ['לאונרדו דה וינצ׳י', 'תומאס אדיסון', 'מארי קירי', 'האחים רייט'], art: ['screw', 'bulb', 'flask', 'flyer'], mirror: 'הממציאים הבאים: אתם!' },
+    // פריטי השראה (24.12). costNet = עלות משוערת ללא מע״מ, עד שתהיה הצעת מחיר
+    'GW1': { type: 'gearwall', name: 'קיר גלגלי שיניים שהילדים מסובבים, לוח בירץ׳ (מחיר משוער)', w: 1.6, d: 0.07, h: 0.9, z: 0.5, extra: true, wallMount: true, scales: { S: 0.7, M: 1 }, costs: { S: 650, M: 900 } },
+    'BP1': { type: 'blueprints', name: 'לוחות שרטוט של המצאות, 3 תמונות ממוסגרות (מחיר משוער)', w: 1.5, d: 0.02, h: 0.6, z: 1.3, extra: true, wallMount: true, costNet: 240, plans: [['screw', 'הבורג האווירי', 'לאונרדו דה וינצ׳י'], ['bulb', 'נורת הלהט', 'תומאס אדיסון'], ['flyer', 'המטוס הראשון', 'האחים רייט']] },
+    'CL1': { type: 'cliprail', name: 'קיר רעיונות: מסילת בירץ׳ עם קליפסים לשרטוטי הילדים (מחיר משוער)', w: 1.6, d: 0.03, h: 0.5, z: 0.85, extra: true, wallMount: true, costNet: 120 },
     'Q1': { type: 'quote', name: 'משפט השראה על הקיר', w: 1.8, d: 0.02, h: 0.3, z: 1.75, extra: true, wallMount: true, inPaint: true, text: 'הדמיון חשוב יותר מהידע', by: 'אלברט איינשטיין' },
     'X6': { type: 'panel', name: 'לוח תלייה בהתאמה (רוחב לפי הזמנה) 1200×', w: 1.0, d: 0.05, h: 1.2, extra: true },
     // פריטים נוספים (לא בבקשה להצעת המחיר הנוכחית). מידות משוערות, לעדכון
@@ -564,7 +568,7 @@
     ensureTitleSign(room, items).forEach(function (o) { o.auto = true; });
     // תולה פריט במקום הפנוי הקרוב ביותר ל-(t, z) הרצויים, לפי סדר הקירות
     function hang(code, walls, aim, opts) {
-      var c0 = CATALOG[code], o = opts || {}, size = (p.sizes || {})[code] || 'M', k = c0.scales ? c0.scales[size] || 1 : 1, w = round2((o.w || c0.w) * k), h = round2(c0.h * k), best = null, m = o.margin != null ? o.margin : 0.08;
+      var c0 = CATALOG[code], o = opts || {}, size = o.size || (p.sizes || {})[code] || 'M', k = c0.scales ? c0.scales[size] || 1 : 1, w = round2((o.w || c0.w) * k), h = round2(c0.h * k), best = null, m = o.margin != null ? o.margin : 0.08;
       walls.forEach(function (wl, wi) {
         if (best && !o.any) return;
         var len = wallLen(room, wl), goal = aim(wl);
@@ -587,17 +591,26 @@
     if (lib) { var z2 = hang('Z02', [lib.wall], by(find('shelf'), CATALOG[lib.code].h + 0.2), { z0: CATALOG[lib.code].h + 0.05 }) || hang('Z02', [lib.wall], by(find('shelf'), 1.8), { z0: 1.2 }); if (z2) auto(z2); }
     var insp = 0, iWalls = [opp].concat(adjacent(cw).filter(function (w) { return !lib || w !== lib.wall; }), adjacent(cw).filter(function (w) { return lib && w === lib.wall; }));
     [1.8, 1.4, 1.0].some(function (w) { var iv = hang('I1', [opp], function (wl) { return [mid(wl), 1.45]; }, { w: w, z0: 0.95, z1: 2.0 }); if (iv) { iv.id = 'inventors'; auto(iv); } return !!iv; });
+    // פריטי השראה: גלגלי שיניים בגובה הילדים, לוחות שרטוט וקיר רעיונות. נתלים רק במקום פנוי, אחרי 3 המשפטים הראשונים
+    var decor = function (code, walls, z, o) { var d = hang(code, walls, function (wl) { return [mid(wl), z]; }, Object.assign({ id: 'insp-' + code }, o)); if (d) auto(d); return d; };
+    var extraInsp = [], gearsIn = false;
+    var placeGears = function () { if (gearsIn) return; gearsIn = true; if (['M', 'S'].some(function (s) { return decor('GW1', iWalls, 0.95, { size: s, z0: 0.45, z1: 1.5 }); })) extraInsp.push('קיר גלגלי שיניים שהילדים מסובבים'); };
     QUOTES.forEach(function (code) {
+      if (insp >= 3) placeGears();
       var qi = hang(code, iWalls, function (wl) { return [mid(wl), 1.9]; }, { z0: 1.15, id: 'quote-' + code, margin: 0.12 }); if (!qi) return;
       if (insp >= 3 && qi.wall !== opp) return; // מעבר ל-3 משפטים רק אם יש מקום בקיר ההשראה עצמו
       auto(qi); insp++;
     });
+    placeGears();
     notes.push('קיר השראה ב' + WALL_NAMES[opp].split(' (')[0] + ', מול קיר הכוח: ' + insp + ' משפטים באותיות עץ' + (find('inventors') ? ', תמונות של ממציאים' : '') + ((find('gallery') || {}).wall === opp ? ' וגלריית עבודות הילדים' : ''));
     if (p.zoneSigns !== false) {
       var z1 = hang('Z01', [cw].concat(adjacent(cw)), function (wl) { return wl === cw ? [wallLen(room, wl) - 0.4, RULES.panelBottom + pw.ph + 0.25] : [wallLen(room, wl) / 2, 1.6]; }, { z0: 1.3 }); if (z1) auto(z1);
       var tb = find('rt0') || find('rb0') || find('st0'); if (tb) { var z3 = hang('Z03', adjacent(cw).concat([opp]), by(tb, 1.75), { z0: 1.3 }); if (z3) auto(z3); }
       if (rugI) { var z5 = hang('Z05', [opp].concat(adjacent(cw)), by(rugI, 1.5), { z0: 1.0 }); if (z5) auto(z5); }
     }
+    if (decor('BP1', iWalls, 1.6, { z0: 1.1, z1: 2.1 })) extraInsp.push('לוחות שרטוט של המצאות');
+    if (decor('CL1', iWalls, 1.1, { z0: 0.7, z1: 1.6 })) extraInsp.push('קיר רעיונות עם קליפסים לשרטוטי הילדים');
+    if (extraInsp.length) notes.push('נוספו לקירות: ' + extraInsp.join(', '));
     // 6. קישוטים ושלטים שביקשת, ועגלה
     ex.filter(function (c) { return CATALOG[c].wallMount && c !== 'T01'; }).forEach(function (code, k) {
       var c0 = CATALOG[code], zc = c0.zc != null ? c0.zc : (c0.z != null ? c0.z : 1.4) + c0.h / 2;
@@ -1260,6 +1273,7 @@
     var c = CATALOG[r.code];
     if (r.material) return RFQ_COSTS[c.type][r.material];
     if (c.costs) return c.costs[r.size || 'M'];
+    if (c.costNet != null) return c.costNet;
     if (c.type === 'panel') return Math.round(FLAT_COSTS.panel * (r.code === 'X6' ? r.w / 2.4 : 1));
     if (c.type === 'cart') return FLAT_COSTS.cart;
     if (c.type === 'printer') return FLAT_COSTS.printer;
@@ -1672,7 +1686,10 @@
       has('dshelf') ? 'birch wall display shelves with students\' maker projects on them (cardboard models, small robots, clay figures, colourful 3D prints), exactly where drawn' : '',
       has('openshelf') ? 'a tall narrow open birch shelf unit (slim square posts, five open shelves, no back) with materials boxes, books and small projects on it' : '',
 has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm deep shelves) full of the children\'s own creations: cardboard models, small robots, clay figures, wooden toys and colourful 3D prints, like a small exhibition' : '',
-      has('inventors') ? 'an inventors inspiration corner on the wall: a row of framed vintage portraits of famous inventors, each with a small birch name plate, exactly where drawn' : '',
+      has('inventors') ? 'an inventors inspiration corner on the wall: a row of framed pictures, each a hand-drawn ink sketch of a famous invention exactly as drawn, with a small birch name plate, and at the end of the row a real round mirror in a birch frame' : '',
+      has('gearwall') ? 'an interactive gear wall: a birch plywood board with large meshing wooden gears in the colours drawn, thick gears that children can turn by hand' : '',
+      has('blueprints') ? 'three framed blueprint posters: white technical line drawings of inventions on deep blue paper, exactly as drawn' : '',
+      has('cliprail') ? 'a slim birch rail with small clips holding children\'s pencil sketches on paper' : '',
       has('quote') ? 'an inspiration quote in cut birch letters on the wall, exactly as drawn' : '',
             has('boomerang') ? 'the birch boomerang-shaped wall shelf unit (a tall slanted diamond-shaped plywood back with five short shelves) holding books, small maker projects and a plant, exactly where drawn' : '',
       has('legotable') ? 'a low-pile ' + th.lego + ' rug under the LEGO table' : '',
@@ -1933,7 +1950,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
      תווית לכל אזור: שולחן נגרים, לוח כלי עבודה, שולחן עבודה, שולחן לגו, פינת ישיבה, ספריית חומרים (וגם מדפסת תלת-ממד).
      נקודת העיגון בראש הפריט (מטרים), כדי שהתווית תשב מעליו מכל זווית. */
   var LABELS = { bench: 'שולחן נגרים', panel: 'לוח כלי עבודה', round: 'שולחן עבודה', square: 'שולחן עבודה', table: 'שולחן עבודה',
-    legotable: 'שולחן לגו', lighttable: 'שולחן אור', rug: 'פינת ישיבה', shelf: 'ספריית חומרים', bins: 'ספריית מגירות', printer: 'מדפסת תלת-ממד', gallery: 'גלריית יצירות' };
+    legotable: 'שולחן לגו', lighttable: 'שולחן אור', rug: 'פינת ישיבה', shelf: 'ספריית חומרים', bins: 'ספריית מגירות', printer: 'מדפסת תלת-ממד', gallery: 'גלריית יצירות', gearwall: 'קיר גלגלי שיניים' };
   function labelText(it) { var c = CATALOG[it.code]; return c ? LABELS[LABELS[c.type] ? c.type : c.table ? 'table' : c.type] || '' : ''; }
   function labelPoints(items) {
     var out = [];
@@ -1941,7 +1958,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
       var c = CATALOG[it.code]; if (!c) return;
       var key = LABELS[c.type] ? c.type : c.table ? 'table' : c.type, text = labelText(it); if (!text) return;
       if (key === 'panel' && it.id !== 'panel') return; // לוח אחד מקבל תווית, לא כל לוח משלים
-      var s = itemSize(it), z = key === 'panel' ? (it.z != null ? it.z : RULES.panelBottom) + s.h * 0.55 : key === 'rug' ? 0.55 : s.h + 0.12;
+      var s = itemSize(it), z = key === 'panel' ? (it.z != null ? it.z : RULES.panelBottom) + s.h * 0.55 : key === 'rug' ? 0.55 : key === 'gearwall' ? (it.z != null ? it.z : c.z) + s.h + 0.08 : s.h + 0.12;
       out.push({ id: it.id, key: key, text: text, x: it.x, y: it.y, z: round2(z) });
     });
     return out;

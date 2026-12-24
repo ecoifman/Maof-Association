@@ -116,11 +116,68 @@ function splitLines(t, ratio) { // משפט ארוך נשבר לשתי שורו�
   const ws = t.trim().split(/\s+/); if (ws.length < 3 || t.length < ratio * 2.2) return [t];
   let best = null; for (let i = 1; i < ws.length; i++) { const a = ws.slice(0, i).join(' '), b = ws.slice(i).join(' '), d = Math.abs(a.length - b.length); if (!best || d < best.d) best = { d, l: [a, b] }; } return best.l;
 }
-function portraitTex(i) { // דיוקן מופשט (צללית) בגווני ספיה, כדי שההדמיה תצייר תמונות אמיתיות של ממציאים
-  const c = document.createElement('canvas'); c.width = 120; c.height = 156; const x = c.getContext('2d');
-  const bg = ['#d9c3a0', '#c9b08a', '#d4bd98', '#cdb490'][i % 4]; x.fillStyle = bg; x.fillRect(0, 0, 120, 156);
-  x.fillStyle = '#5b4632'; x.beginPath(); x.arc(60, 62, 26, 0, Math.PI * 2); x.fill(); x.beginPath(); x.ellipse(60, 150, 48, 52, 0, Math.PI, 0); x.fill();
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+/* איורי המצאות (24.12): ציורי קו שציירנו בעצמנו, בלי תמונות של אחרים. (cx, cy) = מרכז, s = גודל בפיקסלים */
+function drawInvention(x, kind, cx, cy, s, col) {
+  const L = (...p) => { x.beginPath(); p.forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](q[0] * s, q[1] * s)); x.stroke(); };
+  const E2 = (a, b, r1, r2, t0 = 0, t1 = Math.PI * 2) => { x.beginPath(); x.ellipse(a * s, b * s, r1 * s, r2 * s, 0, t0, t1); x.stroke(); };
+  x.save(); x.translate(cx, cy); x.strokeStyle = col; x.fillStyle = col; x.lineWidth = Math.max(1.5, s * 0.014); x.lineCap = x.lineJoin = 'round';
+  if (kind === 'bulb') {
+    x.beginPath(); x.moveTo(-0.11 * s, 0.2 * s); x.bezierCurveTo(-0.13 * s, 0.05 * s, -0.31 * s, 0, -0.3 * s, -0.19 * s); x.arc(0, -0.19 * s, 0.3 * s, Math.PI, 0); x.bezierCurveTo(0.31 * s, 0, 0.13 * s, 0.05 * s, 0.11 * s, 0.2 * s); x.stroke();
+    for (let i = 0; i < 4; i++) L([-0.12, 0.21 + i * 0.05], [0.12, 0.235 + i * 0.05]); L([-0.12, 0.2], [-0.12, 0.38], [-0.05, 0.44], [0.05, 0.44], [0.12, 0.38], [0.12, 0.2]);
+    L([-0.05, 0.2], [-0.05, 0.02], [-0.13, -0.16]); L([0.05, 0.2], [0.05, 0.02], [0.13, -0.16]);
+    x.beginPath(); for (let i = 0; i <= 40; i++) { const t = i / 40; x[i ? 'lineTo' : 'moveTo']((-0.13 + 0.26 * t) * s, (-0.16 - 0.12 * Math.sin(t * Math.PI) - 0.03 * Math.sin(t * Math.PI * 9)) * s); } x.stroke();
+  } else if (kind === 'flask') {
+    L([-0.08, -0.42], [-0.08, -0.12], [-0.33, 0.33], [-0.28, 0.42], [0.28, 0.42], [0.33, 0.33], [0.08, -0.12], [0.08, -0.42]); E2(0, -0.42, 0.11, 0.03);
+    x.save(); x.globalAlpha = 0.28; x.beginPath(); x.moveTo(-0.22 * s, 0.13 * s); x.lineTo(0.22 * s, 0.13 * s); x.lineTo(0.33 * s, 0.33 * s); x.lineTo(0.28 * s, 0.42 * s); x.lineTo(-0.28 * s, 0.42 * s); x.lineTo(-0.33 * s, 0.33 * s); x.fill(); x.restore();
+    L([-0.22, 0.13], [0.22, 0.13]); [[-0.1, 0.26, 0.04], [0.08, 0.31, 0.055], [0.02, 0.19, 0.025], [-0.02, 0.02, 0.03], [0.03, -0.1, 0.02]].forEach(b => E2(b[0], b[1], b[2], b[2]));
+    [-0.6, -0.2, 0.2, 0.6].forEach(a => L([0.36 * Math.sin(a) + 0, -0.5 - 0.02 * Math.cos(a)], [0.46 * Math.sin(a), -0.5 - 0.1 * Math.cos(a)]));
+  } else if (kind === 'screw') {
+    L([0, -0.46], [0, 0.36]); E2(0, 0.38, 0.34, 0.07); L([-0.34, 0.38], [0, 0.12], [0.34, 0.38]); L([-0.1, 0.44], [0, 0.12], [0.1, 0.44]);
+    const R = t => 0.44 - 0.2 * t, pt = t => { const a = t * Math.PI * 3.4; return [Math.cos(a) * R(t), 0.02 - 0.42 * t + Math.sin(a) * R(t) * 0.24]; };
+    x.beginPath(); for (let i = 0; i <= 90; i++) { const p = pt(i / 90); x[i ? 'lineTo' : 'moveTo'](p[0] * s, p[1] * s); } x.stroke();
+    x.save(); x.lineWidth *= 0.6; for (let i = 0; i <= 26; i++) { const t = i / 26, p = pt(t); L([0, 0.02 - 0.42 * t], p); } x.restore();
+  } else if (kind === 'flyer') {
+    [-0.2, 0.1].forEach(y => { L([-0.48, y + 0.02], [-0.3, y - 0.01], [0.3, y - 0.01], [0.48, y + 0.02], [0.48, y + 0.045], [0.3, y + 0.015], [-0.3, y + 0.015], [-0.48, y + 0.045], [-0.48, y + 0.02]); });
+    [-0.42, -0.27, -0.11, 0.11, 0.27, 0.42].forEach(a => L([a, -0.19], [a, 0.1])); x.save(); x.lineWidth *= 0.5; [[-0.42, -0.27], [-0.27, -0.11], [0.11, 0.27], [0.27, 0.42]].forEach(q => { L([q[0], -0.19], [q[1], 0.1]); L([q[1], -0.19], [q[0], 0.1]); }); x.restore();
+    [-0.2, 0.2].forEach(a => { x.save(); x.translate(a * s, -0.04 * s); x.rotate(0.6); E2(0, -0.085, 0.022, 0.085); E2(0, 0.085, 0.022, 0.085); x.restore(); E2(a, -0.04, 0.012, 0.012); });
+    L([-0.09, 0.11], [-0.13, 0.3], [0.13, 0.3], [0.09, 0.11]); L([-0.2, 0.3], [0.2, 0.3]); L([-0.16, -0.36], [0.16, -0.36], [0.16, -0.32], [-0.16, -0.32], [-0.16, -0.36]); L([-0.07, -0.32], [-0.05, -0.2]); L([0.07, -0.32], [0.05, -0.2]);
+  }
+  x.restore();
+}
+const inspTex = {};
+function inspCanvas(key, w, h, paint) { // ציור פעם אחת לכל תמונה
+  if (inspTex[key]) return inspTex[key];
+  const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return (inspTex[key] = t);
+}
+const fitText = (x, t, cx, cy, px, maxW, col) => { x.fillStyle = col; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl'; x.font = `700 ${px}px Heebo, Arial`; const m = x.measureText(t).width; if (m > maxW) x.font = `700 ${px * maxW / m}px Heebo, Arial`; x.fillText(t, cx, cy); };
+const inventorTex = kind => inspCanvas('inv:' + kind, 360, 468, (x, W, H) => { x.fillStyle = { screw: '#f0ddb8', bulb: '#edc77a', flask: '#c9d6b8', flyer: '#e9c0a6' }[kind] || '#f0ddb8'; x.fillRect(0, 0, W, H); drawInvention(x, kind, W / 2, H / 2, W * 0.86, '#3f2d1d'); });
+const mirrorTex = () => inspCanvas('mirror', 256, 256, (x, W, H) => { const g = x.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#dfe8ea'); g.addColorStop(0.45, '#b9c8cc'); g.addColorStop(0.5, '#f7fbfc'); g.addColorStop(0.62, '#c3d1d4'); g.addColorStop(1, '#a9babf'); x.fillStyle = g; x.fillRect(0, 0, W, H); });
+const blueprintTex = p => inspCanvas('bp:' + p[0], 480, 640, (x, W, H) => {
+  x.fillStyle = '#1f4e79'; x.fillRect(0, 0, W, H); x.strokeStyle = 'rgba(255,255,255,.13)'; x.lineWidth = 1; for (let i = 0; i <= W; i += 24) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, H); x.stroke(); } for (let i = 0; i <= H; i += 24) { x.beginPath(); x.moveTo(0, i); x.lineTo(W, i); x.stroke(); }
+  x.strokeStyle = '#e8f1f8'; x.lineWidth = 3; x.strokeRect(18, 18, W - 36, H - 36); drawInvention(x, p[0], W / 2, 255, 400, '#f2f7fb');
+  x.lineWidth = 2; x.beginPath(); x.moveTo(60, 478); x.lineTo(W - 60, 478); x.moveTo(60, 468); x.lineTo(60, 488); x.moveTo(W - 60, 468); x.lineTo(W - 60, 488); x.stroke();
+  fitText(x, p[1], W / 2, 535, 46, W - 80, '#ffffff'); fitText(x, p[2], W / 2, 588, 30, W - 80, '#cfe0ee');
+});
+const SKETCHES = ['robot', 'house', 'rocket', 'car', 'boat', 'bulb'];
+const sketchTex = i => inspCanvas('sk:' + i, 210, 297, (x, W, H) => {
+  x.fillStyle = '#fdfcf7'; x.fillRect(0, 0, W, H); const col = ['#c46a55', '#4d6c9c', '#5e9e9c', '#c56b8e', '#b98a2f', '#5b4632'][i % 6], k = SKETCHES[i % 6]; x.strokeStyle = col; x.lineWidth = 5; x.lineJoin = x.lineCap = 'round';
+  const R = (a, b, c, d) => x.strokeRect(a, b, c, d), C2 = (a, b, r) => { x.beginPath(); x.arc(a, b, r, 0, 7); x.stroke(); }, P = (...q) => { x.beginPath(); q.forEach((v, j) => x[j ? 'lineTo' : 'moveTo'](v[0], v[1])); x.stroke(); };
+  if (k === 'robot') { R(65, 60, 80, 60); C2(88, 88, 8); C2(122, 88, 8); R(55, 130, 100, 80); P([105, 60], [105, 38]); C2(105, 32, 6); P([55, 150], [28, 185]); P([155, 150], [182, 185]); P([80, 210], [80, 250]); P([130, 210], [130, 250]); }
+  else if (k === 'house') { R(50, 130, 110, 100); P([40, 134], [105, 65], [170, 134]); R(90, 175, 32, 55); C2(105, 118, 11); }
+  else if (k === 'rocket') { P([105, 40], [140, 100], [140, 200], [70, 200], [70, 100], [105, 40]); C2(105, 120, 16); P([70, 160], [42, 215], [70, 200]); P([140, 160], [168, 215], [140, 200]); P([90, 205], [105, 250], [120, 205]); }
+  else if (k === 'car') { P([25, 175], [25, 140], [65, 135], [85, 100], [140, 100], [160, 135], [187, 140], [187, 175], [25, 175]); C2(65, 180, 19); C2(148, 180, 19); }
+  else if (k === 'boat') { P([30, 170], [180, 170], [155, 215], [55, 215], [30, 170]); P([105, 170], [105, 60], [165, 150], [105, 150]); }
+  else drawInvention(x, 'bulb', W / 2, H / 2 - 10, 190, col);
+  x.strokeStyle = 'rgba(90,80,70,.5)'; x.lineWidth = 3; P([35, 268], [150, 268]); P([35, 282], [110, 282]);
+});
+/* גלגל שיניים: N שיניים, מודול m, עובי t, עם חור מרכזי וידית */
+function gearGeo(N, m, t) {
+  const r = N * m / 2, ro = r + m * 0.9, ri = r - m * 1.1, s = new THREE.Shape(), a = Math.PI * 2 / N;
+  for (let i = 0; i < N; i++) [[ri, -0.36], [r, -0.25], [ro, -0.12], [ro, 0.12], [r, 0.25], [ri, 0.36]].forEach((q, j) => { const f = (i + q[1]) * a, X = Math.cos(f) * q[0], Y = Math.sin(f) * q[0]; if (i || j) s.lineTo(X, Y); else s.moveTo(X, Y); });
+  s.closePath();
+  if (N >= 18) { const n = N > 26 ? 6 : 5, rh = r * 0.17; for (let i = 0; i < n; i++) { const f = i / n * Math.PI * 2, p = new THREE.Path(); p.absarc(Math.cos(f) * r * 0.56, Math.sin(f) * r * 0.56, rh, 0, Math.PI * 2, true); s.holes.push(p); } }
+  return new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false, curveSegments: 10 });
 }
 function woodGrain(x, W, H, px) { // סיבי עץ מצולמים על לוח שמצויר בקנבס (px פיקסלים למטר)
   if (!photoTex.wood) return; const im = photoTex.wood.image; x.save(); x.globalCompositeOperation = 'multiply';
@@ -396,14 +453,43 @@ function buildItem(it, room) {
         else { g.add(box(0.12, 0.06, 0.12, col, x - 0.04, yy, 0)); g.add(box(0.08, 0.06, 0.08, cols[(i + 1) % 6], x - 0.04, yy + 0.06, 0)); g.add(box(0.04, 0.12, 0.04, cols[(i + 4) % 6], x + 0.12, yy, 0)); }
       }
     });
-  } else if (c.type === 'inventors') { // פינת השראה: ממציאים בתמונות ממוסגרות עם לוחית שם
-    const z0 = it.z != null ? it.z : c.z, ppl = c.people || [], n = ppl.length || 4, fw = Math.min(0.36, w / n - 0.08), fh = fw * 1.3;
+  } else if (c.type === 'inventors') { // פינת השראה: המצאות מאוירות ממוסגרות עם שם הממציא, ובסוף מראה: הממציאים הבאים
+    const z0 = it.z != null ? it.z : c.z, n = Math.max(2, Math.min(c.people.length + 1, Math.floor(w / 0.33))), fw = Math.min(0.34, w / n - 0.06), fh = fw * 1.3;
     for (let i = 0; i < n; i++) {
-      const x = -w / 2 + (w / n) * (i + 0.5);
-      g.add(box(fw + 0.04, fh + 0.04, 0.02, 0x6b4f2a, x, z0 + 0.18, -d / 2 + 0.01));
-      const pm = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), new THREE.MeshStandardMaterial({ map: portraitTex(i), roughness: 0.8 })); pm.position.set(x, z0 + 0.2 + fh / 2, -d / 2 + 0.021); g.add(pm);
-      const nm = new THREE.Mesh(new THREE.PlaneGeometry(fw + 0.04, 0.09), new THREE.MeshBasicMaterial({ map: textTex(ppl[i] || '', 400, 90, '#3a2a18', '#e9d3b0') })); nm.position.set(x, z0 + 0.06, -d / 2 + 0.012); g.add(nm);
+      const x = w / 2 - (w / n) * (i + 0.5), mir = i === n - 1; // מימין לשמאל
+      if (mir) {
+        const fr = new THREE.Mesh(new THREE.CylinderGeometry(fw / 2 + 0.03, fw / 2 + 0.03, 0.022, 40), mat(BIRCH)); fr.rotation.x = Math.PI / 2; fr.position.set(x, z0 + 0.2 + fh / 2, -d / 2 + 0.011); fr.castShadow = true; g.add(fr);
+        const mm = new THREE.Mesh(new THREE.CircleGeometry(fw / 2, 40), new THREE.MeshStandardMaterial({ map: mirrorTex(), roughness: 0.15, metalness: 0.2 })); mm.position.set(x, z0 + 0.2 + fh / 2, -d / 2 + 0.024); g.add(mm);
+      } else {
+        g.add(box(fw + 0.04, fh + 0.04, 0.02, BIRCH, x, z0 + 0.18, -d / 2 + 0.01));
+        const pm = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), new THREE.MeshStandardMaterial({ map: inventorTex(c.art[i]), roughness: 0.8 })); pm.position.set(x, z0 + 0.2 + fh / 2, -d / 2 + 0.022); g.add(pm);
+      }
+      const label = mir ? c.mirror : c.people[i];
+      const nm = new THREE.Mesh(new THREE.PlaneGeometry(fw + 0.04, 0.08), new THREE.MeshBasicMaterial({ map: inspCanvas('nm:' + label, 480, Math.round(480 * 0.08 / (fw + 0.04)), (q, W, H) => { q.fillStyle = '#e9d3b0'; q.fillRect(0, 0, W, H); fitText(q, label, W / 2, H / 2, H * 0.62, W * 0.92, '#3a2a18'); }) })); nm.position.set(x, z0 + 0.07, -d / 2 + 0.012); g.add(nm);
     }
+  } else if (c.type === 'gearwall') { // קיר גלגלי שיניים: לוח בירץ׳ וגלגלים משתלבים שאפשר לסובב
+    const z0 = it.z != null ? it.z : c.z, k = w / c.w, m = 0.0125 * k, cols = [0xc46a55, 0xd8b062, 0x5e9e9c, 0xc56b8e, 0x4d6c9c, 0x808a5f, 0xd8b062];
+    g.add(box(w, h, 0.018, BIRCH, 0, z0, -d / 2 + 0.009));
+    // [שיניים, משתלב עם, זווית]
+    const chain = [[32, -1, 0], [20, 0, 35], [36, 1, -30], [16, 2, 50], [28, 3, -40], [14, 4, -110], [18, 0, -50]], pos = [];
+    chain.forEach((q, i) => {
+      const N = q[0]; let X = -0.5 * k, Y = 0, ph = 0;
+      if (q[1] >= 0) { const p = pos[q[1]], th = q[2] * Math.PI / 180, D = (p.N + N) * m / 2, u = (th - p.ph) * p.N / (2 * Math.PI); X = p.X + Math.cos(th) * D; Y = p.Y + Math.sin(th) * D; ph = th + Math.PI - (0.5 - u) * 2 * Math.PI / N; }
+      pos.push({ N, X, Y, ph });
+      const gr = new THREE.Mesh(gearGeo(N, m, 0.018), mat(cols[i], { roughness: 0.75 })); gr.rotation.z = ph; gr.position.set(X, z0 + h / 2 + Y, -d / 2 + 0.024); gr.castShadow = gr.receiveShadow = true; g.add(gr);
+      const hub = (r, len, col, px, py) => { const b = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 20), mat(col)); b.rotation.x = Math.PI / 2; b.position.set(px, z0 + h / 2 + py, -d / 2 + 0.024 + len / 2); b.castShadow = true; g.add(b); };
+      hub(0.02 * k, 0.026, BIRCH, X, Y); if (N >= 18) { const f = ph + Math.PI / (N > 26 ? 6 : 5), rr = N * m / 2 * 0.62; hub(0.013 * k, 0.045, PINE, X + Math.cos(f) * rr, Y + Math.sin(f) * rr); } // ידית
+    });
+  } else if (c.type === 'blueprints') { // שרטוטי המצאות על רקע כחול, ממוסגרים
+    const z0 = it.z != null ? it.z : c.z, n = c.plans.length, fw = Math.min(h * 0.75, w / n) - 0.05, fh = fw / 0.75;
+    c.plans.forEach((p, i) => { const x = w / 2 - (w / n) * (i + 0.5); g.add(box(fw + 0.03, fh + 0.03, 0.018, BIRCH, x, z0 + (h - fh - 0.03) / 2, -d / 2 + 0.009));
+      const pm = new THREE.Mesh(new THREE.PlaneGeometry(fw, fh), new THREE.MeshStandardMaterial({ map: blueprintTex(p), roughness: 0.85 })); pm.position.set(x, z0 + h / 2, -d / 2 + 0.02); g.add(pm); });
+  } else if (c.type === 'cliprail') { // מסילת קליפסים עם שרטוטים של הילדים
+    const z0 = it.z != null ? it.z : c.z, n = Math.max(3, Math.round(w / 0.27)), sw = 0.2, sh = 0.283, top = z0 + h - 0.05;
+    g.add(box(w, 0.05, 0.018, BIRCH, 0, top, -d / 2 + 0.009));
+    for (let i = 0; i < n; i++) { const x = w / 2 - (w / n) * (i + 0.5), tilt = ((i * 37) % 5 - 2) * 0.012;
+      const pm = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), new THREE.MeshStandardMaterial({ map: sketchTex(i), roughness: 0.95, side: THREE.DoubleSide })); pm.position.set(x, top + 0.01 - sh / 2, -d / 2 + 0.022); pm.rotation.z = tilt; pm.castShadow = true; g.add(pm);
+      g.add(box(0.03, 0.05, 0.012, [0xc46a55, 0x5e9e9c, 0xd8b062][i % 3], x, top - 0.01, -d / 2 + 0.028)); }
   } else if (c.type === 'quote') { // משפט השראה באותיות עץ
     const z0 = it.z != null ? it.z : c.z;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h * 0.7), new THREE.MeshBasicMaterial({ map: textTex(c.text || '', 1400, 160, '#7a4a28'), transparent: true })); m.position.set(0, z0 + h * 0.6, -d / 2 + 0.006); g.add(m);

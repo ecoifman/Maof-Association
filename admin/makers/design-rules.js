@@ -9,7 +9,7 @@
   else root.MakerDesignRules = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  var VERSION = '2026-12-24.4';
+  var VERSION = '2026-12-24.5';
   var RULEBOOK = [
     '# Maof maker-room design rulebook (v' + VERSION + ')',
     'Goal: a highly designed, usable and impressive maker room for young children (grades 1-6) that a principal photographs on day one. Calm base, a few confident accents, everything in its place.',
@@ -17,7 +17,7 @@
     '## Fixed by the Maof standard (never remove or move away)',
     '- Central wall: birch pegboard 2400x1200 (6.x) above the carpentry workbench 2400x600 (1.x), vises free at both bench ends, 4 chairs in front of the bench.',
     '- POWER WALL, ALWAYS (every room, every concept): the central wall is the longest clear wall, wall to wall: 2 carpentry workbenches with vises, a birch pegboard over each, birch panels edge to edge, storage if it fits, title T01 in cut-out letters with gears and hammer and a small Maof logo. The engine builds it by itself; never ask for a smaller central wall and never remove its benches or panels.',
-    '- DEFAULT ROOM (pref seating=zones), built by the engine in every room: (1) POWER WALL, the hero of the room: birch tool panels wall to wall, 2 adjacent carpentry benches with 6 chairs, or one bench with a drawer library (K3) beside it, title sign above; (2) MATERIALS LIBRARY with a sign above it on the adjoining wall, close to the power wall; (3) INSPIRATION WALL facing the power wall: at least 3 quotes in cut-out wooden letters in different sizes and fonts (QW1-QW5), inventors (I1), gallery for the children\'s works (G1), rug and poufs in front of it; (4) MIDDLE: 2 round tables or 2 carpentry tables, chosen by the room (pref middle auto|round|bench).',
+    '- DEFAULT ROOM (pref seating=zones), built by the engine in every room: (1) POWER WALL, the hero of the room: birch tool panels wall to wall, 2 adjacent carpentry benches with 6 chairs, or one bench with a drawer library (K3) beside it, title sign above; (2) MATERIALS LIBRARY with a sign above it on the adjoining wall, close to the power wall; (3) INSPIRATION WALL facing the power wall: at least 3 quotes in cut-out wooden letters in different sizes and fonts (QW1-QW5), inventors (I1), gallery for the children\'s works (G1), rug and poufs in front of it; The engine also hangs, where there is free wall, a gear wall children can turn (GW1, low, at their height), framed invention blueprints (BP1) and an idea rail for the children\'s sketches (CL1); (4) MIDDLE: 2 round tables or 2 carpentry tables, chosen by the room (pref middle auto|round|bench).',
     '- TIGHT ROOMS: gaps shrink before anything is dropped. Never remove or swap a table because a passage is tight; a tight passage only lowers the score. Say so in idea when it matters.',
     '- FURNITURE HEIGHT (pref age): young = kindergarten to grade 2 (tables 55, bench 60, seat 30, EN 1729 size 3); older = grades 3-6 (tables 64, bench 70, seat 38, EN 1729 size 5).',
     '- LEGO TABLE: the engine adds LG1 by itself when there is room after everything else, without chairs, beside the rug and poufs. Use Y5 (Yasha mobile Lego table) only when the brief names Yasha or wheels.',

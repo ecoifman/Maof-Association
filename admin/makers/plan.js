@@ -2,7 +2,7 @@
 const E = window.MakerEngine;
 const C = E.CATALOG;
 const M = 0.7; // שוליים למידות
-const COLORS = { bench: '#d9b98a', square: '#e8d2ad', round: '#e8d2ad', chair: '#c9a46c', shelf: '#b98d57', panel: '#0f766e', cart: '#b91c1c', cabinet: '#c8a06a', bins: '#5eada3', printer: '#94a3b8', rug: '#fde68a', pouf: '#f9a8d4', shadow: '#f1e4cc', cubby: '#e3c99c', locker: '#d4b384', lighttable: '#fef9c3', legotable: '#86efac', magnet: '#d9a89a', sign: '#a16207' };
+const COLORS = { bench: '#d9b98a', square: '#e8d2ad', round: '#e8d2ad', chair: '#c9a46c', shelf: '#b98d57', panel: '#0f766e', cart: '#b91c1c', cabinet: '#c8a06a', bins: '#5eada3', printer: '#94a3b8', rug: '#fde68a', pouf: '#f9a8d4', shadow: '#f1e4cc', cubby: '#e3c99c', locker: '#d4b384', lighttable: '#fef9c3', legotable: '#86efac', magnet: '#d9a89a', sign: '#a16207', gearwall: '#5e9e9c', blueprints: '#1f4e79', cliprail: '#d9b98a', inventors: '#c9a46c' };
 const fmt = v => (Math.round(v * 100) / 100).toFixed(2);
 
 function sy(room, y) { return room.W - y; }
