@@ -31,7 +31,10 @@
     '6.4': { type: 'panel', name: 'לוח תלייה 1000×2000', w: 2.0, d: 0.05, h: 1.0 },
     // לוח תלייה בהתאמה אישית (רוחב לפי הזמנה), להשלמת קיר מקיר לקיר
     'S1': { type: 'dshelf', name: 'מדף תצוגה לפי מידה לעבודות תלמידים', w: 1.2, d: 0.22, h: 0.32, z: 1.15, extra: true, wallMount: true, customW: true, unpriced: true }, // אייל 23.12: אורך לפי מידה; מחיר עדיין לא נקבע
-    'LG1': { type: 'legotable', name: 'שולחן לגו עם תעלת לבנים (נגרות, לפי תמונת הייחוס)', w: 1.2, d: 0.75, h: 0.55, extra: true, table: true, unpriced: true, dimGuess: 'מידות משוערות (120×75, גובה 55), עדיין אין שרטוט ומחיר מנגר' }, // אייל 24.12: ככה שולחן לגו צריך להיראות
+    'LG1': { type: 'legotable', name: 'שולחן לגו עם תעלת לבנים (לפי תמונת הייחוס; מחיר לפי שולחן הלגו של יאשה, הערכה)', w: 1.2, d: 0.75, h: 0.55, extra: true, table: true, supplier: 'העץ של יאשה', price: 1396, dimGuess: 'מידות משוערות (120×75, גובה 55); המחיר הוא הערכה לפי Y5 של יאשה, אין עדיין הצעה לשולחן הזה' }, // אייל 24.12: ככה שולחן לגו צריך להיראות; "קח את המחיר שיש אצל יאשה"
+    'G1': { type: 'gallery', name: 'גלריית מדפים ליצירות הילדים, גובה 180, עומק 30', w: 2.2, d: 0.3, h: 1.8, extra: true, wallItem: true, widths: [2.0, 2.2, 2.4], clientPrice: 4000, costVatIncl: 2500 }, // אייל 24.12: 4,000 ללקוח, עלות כ-2,000-2,500 כולל מע״מ // אייל 24.12: רוחב 200/220/240
+    'I1': { type: 'inventors', name: 'פינת השראה: ממציאים עם תמונות ושמות', w: 1.8, d: 0.03, h: 0.9, z: 1.05, extra: true, wallMount: true, inPaint: true, people: ['תומאס אדיסון', 'מארי קירי', 'לאונרדו דה וינצ׳י', 'האחים רייט'] },
+    'Q1': { type: 'quote', name: 'משפט השראה על הקיר', w: 1.8, d: 0.02, h: 0.3, z: 1.75, extra: true, wallMount: true, inPaint: true, text: 'הדמיון חשוב יותר מהידע', by: 'אלברט איינשטיין' },
     'X6': { type: 'panel', name: 'לוח תלייה בהתאמה (רוחב לפי הזמנה) 1200×', w: 1.0, d: 0.05, h: 1.2, extra: true },
     // פריטים נוספים (לא בבקשה להצעת המחיר הנוכחית). מידות משוערות, לעדכון
     // ארון בסיס למדפסת Bambu Lab P2S Combo: מדפסת 392×406×478 + AMS 2 Pro מעליה (368×283×224) ≈ 702 מ"מ.
@@ -40,7 +43,7 @@
     'K1': { type: 'cabinet', name: 'ארון בירץ׳ סגור עם דלתות וחריטה, גבוה', w: 1.0, d: 0.45, h: 2.0, extra: true },
     'K2': { type: 'cabinet', name: 'ארון בירץ׳ סגור עם דלתות וחריטה, חצי גובה', w: 1.0, d: 0.45, h: 1.0, extra: true },
     // כוורת נגרות עם קופסאות שקופות נשלפות (אייל 13.12): כמו הכוורת שאנחנו בונים, 160×200, בפנים קופסאות שקופות. עלות: כמו כוורת (הנחה שלי, לאישור)
-    'K3': { type: 'bins', name: 'כוורת 1600×2000 עם קופסאות שקופות נשלפות', w: 1.6, d: 0.4, h: 2.0, extra: true, cols: 4, rows: 6, dimGuess: 'עומק 40 ס״מ ו-4×6 קופסאות משוערים. עלות כמו כוורת, לאישור' },
+    'K3': { type: 'bins', name: 'כוורת 1600×2000 עם קופסאות שקופות נשלפות', w: 1.6, d: 0.4, h: 2.0, extra: true, cols: 4, rows: 6, dimGuess: '4×6 קופסאות משוער. עלות לפי הכוורת בהצעת יאשה (160×200×40)' },
     'A1': { type: 'cart', name: 'עגלת כלים Enduro YS-277', w: 0.84, d: 0.46, h: 0.96, optional: true },
     // שכבת נוחות (תקן מעוף), ללא קוד תמחור בבקשה להצעת מחיר
     // העץ של יאשה (yashas-wood.co.il): מידות מדף המוצר באתר
@@ -237,8 +240,53 @@
   function adjacent(w) { return w === 'S' || w === 'N' ? ['W', 'E'] : ['S', 'N']; }
 
   /* ---------- סידור אוטומטי לפי תקן מעוף ---------- */
+  var PAINT = { name: 'צביעה, איורי קיר וקיר השראה (ממציאים ומשפט השראה); מחיר ללקוח. העלות כ-4,000 היא לצביעה ולאיורים בלבד, להדפסת תמונות הממציאים עוד אין עלות', price: 10000, cost: 4000 };
+  var YOUNG_SET = ['LG1', 'G1', 'I1', 'Q1'];
+  // פינת הלגו בגנים: מנסים פינה לפני השולחנות, אחרי השולחנות, ובלי לגו; בוחרים לפי מספר השולחנות ואז פינה ולגו.
+  // אייל 24.12: "אם החדר קטן מדי, אנחנו מוותרים על הלגו" — 18 המקומות והגלריה קודמים.
+  // שתי קבוצות גובה (אייל 24.12). המספרים הם הצעה לפי התקן האירופי לריהוט כיתה EN 1729-1:
+  // גן עד ב' (גובה ילד בערך 1.05-1.30 מ׳): מידה 3, מושב 30 וש. עבודה 55; ג' עד ו' (1.30-1.55 מ׳): מידה 5, מושב 38 ושולחן 64.
+  // שולחן הנגרים גבוה ב-5 ס״מ משולחן העבודה כי עובדים עליו גם בעמידה ובמלחציים.
+  var AGE_GROUPS = {
+    young: { name: "גנים וכיתות א'-ב'", table: 0.55, bench: 0.6, seat: 0.3, chairH: 0.6, en: 'EN 1729 מידה 3' },
+    older: { name: "כיתות ג'-ו'", table: 0.64, bench: 0.7, seat: 0.38, chairH: 0.72, en: 'EN 1729 מידה 5' }
+  };
+  function applyAge(items, age) {
+    var g = AGE_GROUPS[age]; if (!g || age === 'young') return items;
+    items.forEach(function (o) {
+      var c = CATALOG[o.code]; if (!c) return;
+      if (c.type === 'bench') o.h = g.bench;
+      else if ((c.type === 'round' || c.type === 'square') && o.code !== 'LG1') o.h = g.table;
+      else if (c.type === 'chair') { o.seat = g.seat; o.h = g.chairH; }
+    });
+    return items;
+  }
   function autoLayout(room, prefs) {
+    var r0 = autoLayout0(room, prefs);
+    applyAge(r0.items, (prefs && prefs.age) || 'young');
+    return r0;
+  }
+  function autoLayout0(room, prefs) {
+    var young = prefs && (prefs.seating === 'young' || prefs.young);
+    if (!young || prefs._legoLast || prefs._noLego || prefs._one) return autoLayout1(room, prefs);
+    var nT = function (r) { return r.items.filter(function (o) { return /^(rt|st)\d+$/.test(o.id); }).length; };
+    var soft = function (r) { return (r.items.some(function (o) { return o.id === 'rug'; }) ? 1 : 0) + (r.items.some(function (o) { return o.code === 'LG1'; }) ? 2 : 0); }; // שולחן הלגו קודם לשטיח העגול
+    var vs = [autoLayout1(room, Object.assign({}, prefs, { _one: true })), autoLayout1(room, Object.assign({}, prefs, { _legoLast: true })), autoLayout1(room, Object.assign({}, prefs, { _noLego: true }))];
+    var best = vs.reduce(function (a, r) { return nT(r) > nT(a) || (nT(r) === nT(a) && soft(r) > soft(a)) ? r : a; });
+    return best;
+  }
+  function autoLayout1(room, prefs) {
     prefs = Object.assign({ benchChairs: 4, chairCode: '4.1', roundCode: '3.1', roundTables: null, chairsPerRound: 6, softCorner: true, cart: false, panelFull: true, extras: [], seating: 'auto', benchRows: 2, benchesPerRow: 1, rowBenchCode: '1.1', chairsPerSide: 4 }, prefs || {});
+    // אייל 24.12: ברירת מחדל לגנים ולכיתות א'-ב': שולחן נגרים לקיר הכלים עם 6 כיסאות, 2 שולחנות עגולים של 6,
+    // פינת לגו נעימה (שולחן לגו בלי כיסאות, שטיח ופופים), גלריית מדפים ליצירות, פינת השראה של ממציאים ומשפט השראה. 18 ילדים בבת אחת
+    if (prefs.seating === 'young') {
+      prefs = Object.assign({}, prefs, { seating: 'round', young: true, softCorner: prefs.softCorner !== false });
+      if (prefs.benchChairs == null || prefs.benchChairs === 4) prefs.benchChairs = 6;
+      if (prefs.roundTables == null) prefs.roundTables = 2;
+      var rmv = prefs.removed || {};
+      prefs.extras = (prefs.extras || []).slice();
+      YOUNG_SET.forEach(function (c) { if (prefs.extras.indexOf(c) < 0 && !rmv[c]) prefs.extras.push(c); });
+    }
     var items = [], notes = [];
     var cw = pickCentralWall(room);
     notes.push('קיר מרכזי: ' + WALL_NAMES[cw]);
@@ -253,7 +301,7 @@
     if (!benchCode) { benchCode = ['1.1', '1.2', '1.3'].filter(function (c) { return bspan >= CATALOG[c].w; })[0] || null; tightVise = !!benchCode; }
     var mid = (seg[0] + seg[1]) / 2;
     // 1א. קיר כוח (אייל 23.12): קיר מרכזי ארוך ופנוי מקבל 2 שולחנות נגרים עם מלחציים, לוח בירץ׳ מעל כל אחד ואחסון באותו קיר
-    var power = prefs.powerWall !== false ? powerWall() : null; // תמיד, בכל סידור ישיבה (אייל 23.12: "בכל מקרה תמיד קיר אחד ... קיר כוח")
+    var power = prefs.powerWall !== false && !prefs.young ? powerWall() : null; // בגנים וא'-ב' (אייל 24.12): שולחן נגרים אחד עם 6 כיסאות בקיר הכלים // תמיד, בכל סידור ישיבה (אייל 23.12: "בכל מקרה תמיד קיר אחד ... קיר כוח")
     function powerWall() {
       var a = bseg[0], b = bseg[1], v = RULES.viseClear, chD = (CATALOG[prefs.chairCode] || CATALOG['4.1']).d;
       var dzs = (room.openings || []).filter(function (o) { return o.type === 'door'; }).map(function (o) { return doorZone(room, o); });
@@ -285,7 +333,7 @@
             if (zsegs.some(function (q) { return q[0] <= t - CATALOG[pc].w / 2 + 0.01 && q[1] >= t + CATALOG[pc].w / 2 - 0.01; })) {
               var pp = onWall(room, cw, t, CATALOG[pc].d); out.push({ id: k ? 'panelB' : 'panel', code: pc, x: pp.x, y: pp.y, rot: pp.rot, wall: cw, z: RULES.panelBottom });
             }
-            var n = Math.min(prefs.benchChairs, Math.floor(bw / 0.55));
+            var n = Math.min(prefs.benchChairs, Math.floor(bw / 0.4 + 1e-9));
             for (var c = 0; c < n; c++) {
               var tt = t - bw / 2 + bw * (c + 0.5) / n, cp = onWall(room, cw, tt, 0), off = CATALOG[bc].d + 0.3;
               out.push({ id: (k ? 'bd' : 'bc') + c, code: prefs.chairCode, x: cp.x + nx[0] * off, y: cp.y + nx[1] * off, rot: (cp.rot + 180) % 360, group: 'bench' });
@@ -362,7 +410,7 @@
       var bp = onWall(room, cw, mid, CATALOG[benchCode].d);
       items.push({ id: 'bench', code: benchCode, x: bp.x, y: bp.y, rot: bp.rot, wall: cw });
       // כיסאות מול שולחן הנגרים
-      var bw = CATALOG[benchCode].w, n = Math.min(prefs.benchChairs, Math.floor(bw / 0.55));
+      var bw = CATALOG[benchCode].w, n = Math.min(prefs.benchChairs, Math.floor(bw / 0.4 + 1e-9));
       for (var i = 0; i < n; i++) {
         var t = mid - bw / 2 + bw * (i + 0.5) / n, off = CATALOG[benchCode].d + 0.3;
         var cp = onWall(room, cw, t, 0);
@@ -469,7 +517,7 @@
     }
     var extras = (prefs.extras || []).slice(), tableExtras = [];
     // גבוהים קודם (פחות מקומות מתאימים), אחר כך נמוכים
-    extras.filter(function (c) { return CATALOG[c] && isTable(c) && CATALOG[c].type !== 'round'; }).forEach(function (c) { tableExtras.push(c); });
+    extras.filter(function (c) { return CATALOG[c] && isTable(c) && CATALOG[c].type !== 'round' && !(prefs.young && c === 'LG1'); }).forEach(function (c) { tableExtras.push(c); });
     extras.filter(function (c) { return isWallItem(c); })
       .sort(function (a, b) { return CATALOG[b].h - CATALOG[a].h; })
       .forEach(function (c, i) { placeOnWall(c, 'x' + i + '-' + c.replace('.', '')); });
@@ -508,10 +556,20 @@
       var all4 = [[0, 0], [room.L, 0], [0, room.W], [room.L, room.W]];
       // קודם הפינות הרחוקות מהקיר המרכזי; אם תפוסות (ספרייה, עגלה), גם הפינות האחרות
       var corners = all4.filter(far).concat(all4.filter(function (p) { return !far(p); }));
-      corners.some(function (p) {
-        [0, 90].some(function (rot) {
-          var sw = rot ? rugC.d : rugC.w, sd = rot ? rugC.w : rugC.d, m = 0.1;
-          var x = p[0] === 0 ? m + sw / 2 : room.L - m - sw / 2, y = p[1] === 0 ? m + sd / 2 : room.W - m - sd / 2;
+      var cand = [];
+      corners.forEach(function (p) { [0, 90].forEach(function (rot) {
+        var sw = rot ? rugC.d : rugC.w, sd = rot ? rugC.w : rugC.d, m = 0.1;
+        cand.push([p[0] === 0 ? m + sw / 2 : room.L - m - sw / 2, p[1] === 0 ? m + sd / 2 : room.W - m - sd / 2, rot]);
+      }); });
+      // גנים: אם אין פינה פנויה, השטיח צמוד לקיר במקום פנוי כלשהו (פינת הלגו צריכה שטיח ופופים)
+      if (prefs.young) [0, 90].forEach(function (rot) {
+        var sw = rot ? rugC.d : rugC.w, sd = rot ? rugC.w : rugC.d, m = 0.1;
+        for (var t = 0.1 + sw / 2; t <= room.L - 0.1 - sw / 2 + 1e-9; t += 0.1) { cand.push([t, m + sd / 2, rot]); cand.push([t, room.W - m - sd / 2, rot]); }
+        for (var u = 0.1 + sd / 2; u <= room.W - 0.1 - sd / 2 + 1e-9; u += 0.1) { cand.push([m + sw / 2, u, rot]); cand.push([room.L - m - sw / 2, u, rot]); }
+      });
+      cand.some(function (cd) {
+        [cd[2]].some(function (rot) {
+          var x = cd[0], y = cd[1];
           var r = { id: 'rug', code: 'C1', x: round2(x), y: round2(y), rot: rot };
           var fp = footprint(r), all = items.map(footprint);
           if (all.some(function (f) { return fpGap(f, fp) < 0.6; })) return false;
@@ -528,7 +586,41 @@
       if (!done) notes.push('אין מקום לפינה רכה בלי לחסום מעבר');
     }
     }
-    if (!rowsMode) placeSoftCorner();
+    // פינת לגו (גנים וא'-ב'): שולחן הלגו צמוד לשטיח, בלי כיסאות, הפופים הם המושבים
+    function placeLego() {
+    if (prefs.young && (prefs.extras || []).indexOf('LG1') >= 0) {
+      var rugI = items.filter(function (o) { return o.id === 'rug'; })[0], lg = CATALOG.LG1, okL = false;
+      var cx = room.L / 2, cy = room.W / 2, base = rugI ? [rugI.x, rugI.y] : [cx, cy];
+      var cands = [];
+      for (var ddx = -2.6; ddx <= 2.6 + 1e-9; ddx += 0.1) for (var ddy = -2.6; ddy <= 2.6 + 1e-9; ddy += 0.1) [0, 90].forEach(function (rot) { cands.push({ x: round2(base[0] + ddx), y: round2(base[1] + ddy), rot: rot }); });
+      cands.sort(function (a, b) { return Math.hypot(a.x - base[0], a.y - base[1]) - Math.hypot(b.x - base[0], b.y - base[1]); });
+      cands.some(function (c) {
+        var it = { id: 'lego', code: 'LG1', x: c.x, y: c.y, rot: c.rot, group: 'rug' }, fp = footprint(it), b = bbox(fp);
+        if (b.x0 < 0.25 || b.y0 < 0.25 || b.x1 > room.L - 0.25 || b.y1 > room.W - 0.25) return false;
+        if (items.some(function (o) { return o.id !== 'rug' && o.group !== 'rug' && fpGap(footprint(o), fp) < 0.7; })) return false;
+        if (items.some(function (o) { return (o.id === 'rug' || o.group === 'rug') && fpGap(footprint(o), fp) < 0.05; })) return false;
+        if (fixedBlocks.some(function (bb) { return overlapArea(inflate(fp, 0.3), bb) > 0; })) return false;
+        items.push(it); blockers.push(inflate(b, 0.5)); okL = true;
+        if (!rugI) { // אין מקום לשטיח העגול: הפופים סביב שולחן הלגו (על השטיח הטורקיז שמתחתיו)
+          var lw = c.rot ? lg.d : lg.w, ld = c.rot ? lg.w : lg.d, k = 0;
+          [[-lw / 4, -(ld / 2 + 0.35)], [lw / 4, -(ld / 2 + 0.35)], [-lw / 4, ld / 2 + 0.35], [lw / 4, ld / 2 + 0.35], [-(lw / 2 + 0.35), 0], [lw / 2 + 0.35, 0]].forEach(function (o) {
+            if (k >= 3) return;
+            var pf = { id: 'pf' + k, code: 'C2', x: round2(c.x + o[0]), y: round2(c.y + o[1]), rot: 0, group: 'rug' }, pfp = footprint(pf), pb = bbox(pfp);
+            if (pb.x0 < 0.1 || pb.y0 < 0.1 || pb.x1 > room.L - 0.1 || pb.y1 > room.W - 0.1) return;
+            if (items.some(function (q) { return q !== it && q.group !== 'rug' && fpGap(footprint(q), pfp) < 0.45; })) return;
+            if (items.some(function (q) { return q.group === 'rug' && q !== it && fpGap(footprint(q), pfp) < 0.05; })) return;
+            if (fixedBlocks.some(function (bb) { return overlapArea(pfp, bb) > 0; })) return;
+            items.push(pf); k++;
+          });
+        }
+        return true;
+      });
+      if (!okL) notes.push('שולחן הלגו לא נכנס ליד הפינה הרכה');
+    }
+    }
+    // אייל 24.12: פינה רכה (שטיח ופופים) היא חלק מהמראה החם, ולכן בקיר כוח היא נכנסת לפני שורות השולחנות
+    if ((!rowsMode || power) && !prefs.young) placeSoftCorner();
+    if (prefs.young && !prefs._noLego && !prefs._legoLast) placeSoftCorner(); // פינת הלגו קודם, כדי שלא תישאר בלי מקום; אם השולחנות לא נכנסים מוותרים עליה (למטה) // בגנים: קודם עמדות העבודה (שולחנות), אחר כך פינת הלגו
     // 3א. סידור "שורות שולחנות נגרים": שורות מקבילות לקיר המרכזי, בכל שולחן כיסאות משני הצדדים הארוכים
     if (rowsMode) {
       // בקיר כוח: שורה אחת של שולחנות נגרים מקבילה לקיר, עם כיסאות משני הצדדים (עד 2 שולחנות בשורה)
@@ -537,7 +629,7 @@
       rowsRes.notes.forEach(function (n) { notes.push(n); });
       rowsRes.blocks.forEach(function (b) { blockers.push(b); });
     }
-    if (rowsMode) placeSoftCorner();
+    if (rowsMode && !power) placeSoftCorner();
     var candCache = {};
     function candsFor(r) {
       if (candCache[r]) return candCache[r];
@@ -587,6 +679,9 @@
       var code = tables[ti], tc = CATALOG[code], gid = (tc.type === 'round' ? 'rt' : 'st') + ti;
       tableGroup(code, c[0], c[1], prefs, gid).forEach(function (o) { items.push(o); });
     });
+    if (prefs.young && !prefs._noLego && prefs._legoLast) placeSoftCorner();
+    if (prefs.young && !prefs._noLego) placeLego();
+    if (prefs._noLego && (prefs.extras || []).indexOf('LG1') >= 0) notes.push('החדר קטן מדי לכל עמדות הישיבה ופינת הלגו, ולכן ויתרנו על פינת הלגו (שולחן, שטיח ופופים)');
 
     // 2ב'. שלט אזור מעץ בחריטת לייזר לכל אזור שיש בחדר (אייל 23.12: "לכל מרחב כותרת מעץ")
     if (prefs.zoneSigns !== false) {
@@ -655,7 +750,7 @@
     ensureTitleSign(room, items);
     var missing = tables.slice(placed.length);
     // קיר כוח: אם שורה של 2 שולחנות דוחקת שולחן שהמשתמש הוסיף (למשל שולחן לגו), שורה של שולחן אחד
-    if (power && !prefs.powerPerRow && missing.some(function (c) { return tableExtras.indexOf(c) >= 0; })) return autoLayout(room, Object.assign({}, prefs, { powerPerRow: 1 }));
+    if (power && !prefs.powerPerRow && missing.some(function (c) { return tableExtras.indexOf(c) >= 0; })) return autoLayout1(room, Object.assign({}, prefs, { powerPerRow: 1 }));
     return { centralWall: cw, items: items, notes: notes, seating: { wanted: tables.length, placed: placed.length, missing: missing } };
   }
 
@@ -784,13 +879,19 @@
   }
 
   /* ---------- רשימת כמויות ---------- */
-  /* עלויות נגרות (אייל, 13.12): ש״ח ליחידה ללא מע״מ, לפי חומר. חל על כל המידות של אותו סוג */
+  /* עלויות נגרות: הצעת המחיר של העץ של יאשה (15.12.2026), ש״ח ליחידה ללא מע״מ. נגרות כולה נרכשת מיאשה, והרווח עליה הוא רווח
+     הנגרות (80%, אייל 20.12). ההצעה היא מחיר אחד (רגלי אורן), לכן אותו מחיר לאורן ולבירץ׳ עד שיגיע מחיר שונה לבירץ׳.
+     שולחן נגרים 240×60×60 על גלגלים 1,400; מרובע 120×120 900; עגול Ø110 כולל 6 כיסאות 2,150; כוורת גובה 160, רוחב עד 200,
+     עומק 40 1,950 (גם לספריית החומרים וגם לכוורת הקופסאות); פגבורד מודולרי 240×100 1,800; התקנה 1,000 לסט.
+     עד 15.12: אורן 2,500–2,700 / בירץ׳ 4,000, לוח 2,000 (אייל 13.12). */
   var MATERIALS = { pine: 'אורן מלא (ללא בירץ׳)', birch: 'בירץ׳' };
-  var RFQ_COSTS = { bench: { pine: 2700, birch: 4000 }, round: { pine: 2500, birch: 4000 }, square: { pine: 2500, birch: 4000 }, shelf: { pine: 2500, birch: 4000 }, bins: { pine: 2500, birch: 4000 } };
-  // עלויות קבועות ללא מע״מ (אייל 13.12): לוח בירץ׳ עם חריטה ~2000 (לוח בהתאמה לפי רוחב יחסית ל-2.4 מ׳), עגלת כלים 1500, כיסא = כיסא התלמיד של יאשה
-  var FLAT_COSTS = { panel: 2000, cart: 1500, printer: 1800 }; // ארון מדפסת 1800 (אייל 13.12), המדפסת עצמה לא כלולה
+  var RFQ_COSTS = { bench: { pine: 1400, birch: 1400 }, round: { pine: 2150, birch: 2150 }, square: { pine: 900, birch: 900 }, shelf: { pine: 1950, birch: 1950 }, bins: { pine: 1950, birch: 1950 } };
+  var ROUND_CHAIRS = 6; // השולחן העגול של יאשה כולל 6 כיסאות, לכן הם לא מתומחרים שוב
+  var INSTALL = { name: 'התקנה (העץ של יאשה)', cost: 1000 }; // לסט (חדר), ללא מע״מ
+  // עלויות קבועות ללא מע״מ: פגבורד יאשה 1,800 (לוח בהתאמה לפי רוחב יחסית ל-2.4 מ׳); עגלת כלים 1,500; כיסא = כיסא התלמיד של יאשה
+  var FLAT_COSTS = { panel: 1800, cart: 1500, printer: 1800 }; // ארון מדפסת 1800 (אייל 13.12), המדפסת עצמה לא כלולה
   var SOFT_CORNER = { name: 'פינה רכה (שטיח ופופים)', cost: 2500 }; // אייל 13.12, ללא מע״מ
-  var SUPPLIER_DISCOUNT = { 'העץ של יאשה': 0.2 };
+  var SUPPLIER_DISCOUNT = { 'העץ של יאשה': 0.35 }; // אביזרים מהאתר: 35% הנחה (הצעת יאשה 15.12; עד אז 20%)
   var DELIVERY = { ta: { name: 'הובלה והתקנה (עד תל אביב)', cost: 4000 }, bs: { name: 'הובלה והתקנה (באר שבע)', cost: 6000 } };
   /* מעוף היא עמותה: לא מזדכה על מע״מ ולא מוסיפה מע״מ ללקוח (אייל 13.12). לכן העלות = מה שמשלמים בפועל כולל מע״מ:
      מחיר אתר (כולל מע״מ) פחות הנחה; מחירי ספקים "לפני מע״מ" × 1.18. exempt=false מחזיר את המודל העסקי (עלות ללא מע״מ, מע״מ ללקוח) */
@@ -813,15 +914,14 @@
   // רכש (פריטי ספק, עגלה, כיסאות שנקנים): פער 30% ולא יותר; ייצור עצמי (נגרות): רווח הפרויקט
   var PURCHASE_MARKUP_MAX = 30;
   /* חבילת כלים (אייל 20.12): שורה אחת בהצעה, עם פירוק לכל פריט. price = המחיר כפי שהמקור נתן אותו; vat = האם הוא כולל מע״מ.
-     est = הערכה ולא מחיר מאומת. קבוצה cnc נכללת רק כשבוחרים CNC (toolsCnc). עלות החבילה = סכום הפריטים ללא מע״מ.
+     est = הערכה ולא מחיר מאומת. ה-CNC יצא מהחבילה לתוספת נפרדת (TOOL_ADDONS, 20.12). עלות החבילה = סכום הפריטים ללא מע״מ.
      לפני 20.12 החבילה הייתה סכום אחד של ~5,000 ללא מע״מ (אייל 13.12). */
   var USD_ILS = 3.32; // שער יציג אחרון שפורסם בביזפורטל, 1.12.2026. הערכה, לעדכן ביום ההזמנה
   var TOOLS_KIT = {
     name: 'חבילת כלים לחדר מייקרים',
     items: [
-      { g: 'power', name: 'מברגה/מקדחה 18V עם סוללה ומטען (מקיטה DHP490 או מקביל)', qty: 4, price: 649.9, vat: true, src: 'הום סנטר, מחיר אתר, אוקטובר 2026 (בסניף 699.90). גוף בלבד DDF484 בזאפ מ-476' },
-      { g: 'power', name: 'מקדחת עמוד שולחנית 13 מ״מ 350W (INGCO)', qty: 1, price: 499.9, vat: true, src: 'הום סנטר, מחיר אתר, דצמבר 2026 (בסניף 599.90)' },
-      { g: 'cnc', name: 'מכונת CNC שולחנית סגורה (Makera Carvera Air, 30×20×13 ס״מ)', qty: 1, price: Math.round(2699 * USD_ILS), vat: false, usd: 2699, est: true, src: 'makera.com: 2,699$ מחיר רגיל (2,199$ במבצע), דצמבר 2026, לפי 3.32 ₪ לדולר. בלי משלוח ומכס, לא נבדקו' },
+      { g: 'power', name: 'מברגה/מקדחה 18V עם סוללה ומטען (מקיטה DHP490 או מקביל)', qty: 4, basicQty: 2, price: 649.9, vat: true, src: 'הום סנטר, מחיר אתר, אוקטובר 2026 (בסניף 699.90). גוף בלבד DDF484 בזאפ מ-476' },
+      { g: 'power', name: 'מקדחת עמוד שולחנית 13 מ״מ 350W (INGCO)', qty: 1, tier: 'ext', price: 499.9, vat: true, src: 'הום סנטר, מחיר אתר, דצמבר 2026 (בסניף 599.90)' },
       { g: 'hand', name: 'קליבת נגרים', qty: 10, price: 10, vat: true, src: 'מקסטוק לפי אייל, אוקטובר 2026' },
       { g: 'hand', name: 'פטיש תפסן', qty: 8, price: 25, vat: true, est: true, src: 'הערכה בטווח מקסטוק 10–30 (אייל, אוקטובר 2026)' },
       { g: 'hand', name: 'שופין / פצירה', qty: 6, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
@@ -842,17 +942,35 @@
       { g: 'store', name: 'מילוי ברגים, אומים ומסמרים', qty: 1, price: 150, vat: true, est: true, src: 'הום סנטר: מארז 400 ברגים 59.90, × 2–3' }
     ]
   };
-  var TOOL_GROUPS = { power: 'כלי חשמל ומקדחות', cnc: 'CNC', hand: 'כלי יד', safety: 'בטיחות', store: 'אחסון וחומרי חיבור' };
+  /* רמות חבילת הכלים (אייל 20.12): בסיסית = כלי יד, בטיחות ואחסון + 2 מברגות; מורחבת = 4 מברגות + מקדחת עמוד;
+     מלאה = מורחבת + מדפסת תלת-ממד. המדפסת וה-CNC הן תוספות, כל אחת בשורה נפרדת בהצעה (רכש, עד 30%). ה-CNC כבוי כברירת מחדל. */
+  var TOOL_TIERS = { basic: 'בסיסית', ext: 'מורחבת', full: 'מלאה (מורחבת + מדפסת תלת-ממד)' };
+  /* מדפסת תלת-ממד בשלוש רמות (אייל 20.12), מחירים כולל מע״מ. כל רמה = מדפסת + גלילי פילמנט PLA Basic 1 ק״ג להתחלה.
+     מחירי המדפסות לפי דף המותג של באג (bug.co.il/bambulab) כפי שהופיע בחיפוש, דצמבר 2026; לא נבדק ישירות (האתר חסום מכאן).
+     P2S: בדף המותג 3,299, בדף המוצר 4,290 (מכירה מוקדמת), לקחתי את הגבוה. פילמנט: ספיידר תלת מימד 96 לגליל. */
+  var FILAMENT = { name: 'גליל פילמנט Bambu Lab PLA Basic 1 ק״ג', price: 96, src: 'ספיידר תלת מימד, מחיר אתר, דצמבר 2026 (בחנויות אחרות 89–129)' };
+  var PRINTER_TIERS = {
+    basic: { name: 'בסיסית', model: 'Bambu Lab A1 mini Combo (שולחן 18×18 ס״מ, AMS lite ל-4 צבעים)', price: 1490, rolls: 4, src: 'באג, 1,490 (3DbotX 1,990)' },
+    adv: { name: 'מתקדמת', model: 'Bambu Lab A1 Combo (שולחן 25.6×25.6 ס״מ, AMS lite ל-4 צבעים)', price: 1690, rolls: 6, src: 'באג, 1,690 (3DbotX 1,890)' },
+    pro: { name: 'מקצועית', model: 'Bambu Lab P2S Combo (סגורה עם סינון אוויר, 25.6×25.6 ס״מ, AMS 2 Pro)', price: 4290, rolls: 8, est: true, src: 'באג: 4,290 בדף המוצר (מכירה מוקדמת), 3,299 בדף המותג; קופיטק 3,879, 3DbotX 3,990' }
+  };
+  function printerCost(tier) { var t = PRINTER_TIERS[tier]; return t ? t.price + t.rolls * FILAMENT.price : null; }
+  var TOOL_ADDONS = {
+    CNC: { code: 'CNC', name: 'מכונת CNC שולחנית סגורה (Makera Carvera Air, 30×20×13 ס״מ)', qty: 1, price: Math.round(2699 * USD_ILS), vat: false, usd: 2699, est: true, src: 'makera.com: 2,699$ מחיר רגיל (2,199$ במבצע), דצמבר 2026, לפי 3.32 ₪ לדולר. בלי משלוח ומכס, לא נבדקו' }
+  };
+  var TOOL_GROUPS = { power: 'כלי חשמל ומקדחות', hand: 'כלי יד', safety: 'בטיחות', store: 'אחסון וחומרי חיבור' };
   /* פירוק החבילה: עלות ליחידה וסה״כ, ללא מע״מ (net) ובפועל (gross: כולל מע״מ כשמעוף פטורה) */
+  function addonCost(a, vat, exempt) { var net = a.vat ? a.price / (1 + vat) : a.price; return Math.round((exempt ? net * (1 + vat) : net) * 100) / 100; }
   function toolsKit(opts) {
     opts = opts || {};
-    var vat = opts.vat != null ? opts.vat : VAT, exempt = opts.vatExempt !== false, cnc = opts.toolsCnc !== false;
-    var rows = TOOLS_KIT.items.filter(function (it) { return cnc || it.g !== 'cnc'; }).map(function (it) {
+    var vat = opts.vat != null ? opts.vat : VAT, exempt = opts.vatExempt !== false, tier = TOOL_TIERS[opts.tier] ? opts.tier : 'ext';
+    var rows = TOOLS_KIT.items.filter(function (it) { return tier !== 'basic' || it.tier !== 'ext'; }).map(function (it) {
+      var q = tier === 'basic' && it.basicQty ? it.basicQty : it.qty;
       var net = it.vat ? it.price / (1 + vat) : it.price, unit = Math.round((exempt ? net * (1 + vat) : net) * 100) / 100;
-      return Object.assign({}, it, { group: TOOL_GROUPS[it.g], net: Math.round(net * 100) / 100, unit: unit, total: Math.round(unit * it.qty * 100) / 100 });
+      return Object.assign({}, it, { qty: q, group: TOOL_GROUPS[it.g], net: Math.round(net * 100) / 100, unit: unit, total: Math.round(unit * q * 100) / 100 });
     });
     var total = Math.round(rows.reduce(function (a, r) { return a + r.total; }, 0)), net = Math.round(rows.reduce(function (a, r) { return a + r.net * r.qty; }, 0));
-    return { rows: rows, cost: total, net: net, cnc: cnc, est: rows.filter(function (r) { return r.est; }).length };
+    return { rows: rows, cost: total, net: net, tier: tier, tierName: TOOL_TIERS[tier], est: rows.filter(function (r) { return r.est; }).length };
   }
   function isPurchased(code) { var c = CATALOG[code]; return !!c && (!!c.supplier || c.type === 'cart' || c.type === 'chair'); }
   function hasMaterial(code) { var c = CATALOG[code]; return !!c && !!RFQ_COSTS[c.type]; }
@@ -876,24 +994,61 @@
   function pricing(items, opts) {
     opts = opts || {};
     var markup = opts.markup != null ? opts.markup : 80, costs = opts.costs || {}, vat = opts.vat != null ? opts.vat : VAT, exempt = opts.vatExempt !== false, gross = exempt ? 1 + vat : 1;
-    var rows = bom(items, opts.material).filter(function (r) { return !r.comfort || costs[r.code] != null; }).map(function (r) {
+    var rows = bom(items, opts.material).filter(function (r) { return (!r.comfort || costs[r.code] != null) && !(CATALOG[r.code].inPaint && opts.paint !== false); }).map(function (r) {
       var key = r.key, manual = costs[key] != null ? costs[key] : costs[r.code], std = stdCost(r, vat, exempt);
       var cost = manual != null && manual !== '' ? Number(manual) : std != null ? std : r.price ? siteCost(r.price, r.supplier, vat, exempt) : null;
       var mk = isPurchased(r.code) ? Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX) : markup;
       var unit = cost != null ? Math.round(cost * (1 + mk / 100)) : null;
+      var cp = CATALOG[r.code].clientPrice;
+      if (cp) { // מחיר ללקוח קבוע מאייל (לא עלות + רווח); העלות כוללת מע״מ
+        if (manual == null || manual === '') cost = exempt ? CATALOG[r.code].costVatIncl : Math.round(CATALOG[r.code].costVatIncl / (1 + vat) * 100) / 100;
+        unit = cp; mk = cost ? Math.round((cp / cost - 1) * 100) : 0; std = std != null ? std : cost;
+      }
       if (CATALOG[r.code].type === 'printer') r = Object.assign({}, r, { name: r.name + ' · המדפסת עצמה לא כלולה' });
       return Object.assign({}, r, { key: key, markup: mk, purchased: isPurchased(r.code), cost: cost, costSrc: manual != null && manual !== '' ? 'manual' : std != null ? 'std' : r.price ? 'site' : '', unit: unit, total: unit != null ? unit * r.qty : null, costTotal: cost != null ? cost * r.qty : null });
     });
+    // הכיסאות סביב שולחן עגול כלולים במחיר השולחן (יאשה): מורידים 6 כיסאות לכל שולחן עגול משורות הכיסאות
+    var nRound = rows.reduce(function (a, r) { return a + (CATALOG[r.code].type === 'round' ? r.qty : 0); }, 0), incl = nRound * ROUND_CHAIRS;
+    if (incl) {
+      rows = rows.map(function (r) {
+        if (CATALOG[r.code].type === 'round') return Object.assign({}, r, { name: r.name + ' · כולל ' + ROUND_CHAIRS + ' כיסאות' });
+        if (CATALOG[r.code].type !== 'chair' || !incl) return r;
+        var take = Math.min(incl, r.qty), q = r.qty - take; incl -= take;
+        return Object.assign({}, r, { qty: q, inRound: take, total: r.unit != null ? r.unit * q : null, costTotal: r.cost != null ? r.cost * q : null });
+      }).filter(function (r) { return r.qty > 0; });
+    }
+    // התקנה של יאשה: שורה אחת לסט, כשיש נגרות בחדר; רווח הנגרות
+    if (opts.install !== false && rows.some(function (r) { return hasMaterial(r.code) || CATALOG[r.code].type === 'panel'; })) {
+      var ic = opts.installCost != null ? Number(opts.installCost) : Math.round(INSTALL.cost * gross), iu = Math.round(ic * (1 + markup / 100));
+      rows.push({ key: 'INS', code: 'INS', name: INSTALL.name, qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: false, markup: markup, cost: ic, costSrc: opts.installCost != null ? 'manual' : 'std', unit: iu, total: iu, costTotal: ic });
+    }
     // פינה רכה: שורה אחת כשיש שטיח בחדר, רכש (פער 30% לכל היותר)
     if (items.some(function (i) { return i.code === 'C1'; }) && opts.softCorner !== false) {
       var sc = opts.softCornerCost != null ? Number(opts.softCornerCost) : Math.round(SOFT_CORNER.cost * gross), sm = Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX), su = Math.round(sc * (1 + sm / 100));
       rows.push({ key: 'SFT', code: 'SFT', name: SOFT_CORNER.name, qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: true, markup: sm, cost: sc, costSrc: opts.softCornerCost != null ? 'manual' : 'std', unit: su, total: su, costTotal: sc });
     }
-    // אבזור וכלים: שורה אחת, רכש (פער 30% לכל היותר)
+    // צביעה, ציורי קיר וקיר תמונות (אייל 24.12): 10,000 ללקוח, עלות צבע ועבודה כ-4,000 (הערכה)
+    if (opts.paint !== false && items.length) {
+      var pc = opts.paintCost != null ? Number(opts.paintCost) : PAINT.cost;
+      rows.push({ key: 'PNT', code: 'PNT', name: PAINT.name, qty: 1, w: 0, d: 0, h: 0, kit: true, markup: pc ? Math.round((PAINT.price / pc - 1) * 100) : 0, cost: pc, costSrc: opts.paintCost != null ? 'manual' : 'std', unit: PAINT.price, total: PAINT.price, costTotal: pc, estimate: opts.paintCost == null });
+    }
+    // אבזור וכלים: שורה אחת לפי רמה, רכש (פער 30% לכל היותר); מדפסת ו-CNC בשורות נפרדות
+    var pm = Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX);
     if (opts.tools !== false) {
-      var tk = toolsKit({ vat: vat, vatExempt: exempt, toolsCnc: opts.toolsCnc });
-      var tc = opts.toolsCost != null ? Number(opts.toolsCost) : tk.cost, tm = Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX), tu = Math.round(tc * (1 + tm / 100));
-      rows.push({ key: 'TLS', code: 'TLS', name: TOOLS_KIT.name + (tk.cnc ? ' (כולל CNC)' : ''), qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: true, markup: tm, cost: tc, costSrc: opts.toolsCost != null ? 'manual' : 'std', unit: tu, total: tu, costTotal: tc, breakdown: tk.rows });
+      var tk = toolsKit({ vat: vat, vatExempt: exempt, tier: opts.toolsTier });
+      var tc = opts.toolsCost != null ? Number(opts.toolsCost) : tk.cost, tu = Math.round(tc * (1 + pm / 100));
+      rows.push({ key: 'TLS', code: 'TLS', name: TOOLS_KIT.name + ' · ' + TOOL_TIERS[tk.tier === 'full' ? 'ext' : tk.tier], qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: true, markup: pm, cost: tc, costSrc: opts.toolsCost != null ? 'manual' : 'std', unit: tu, total: tu, costTotal: tc, breakdown: tk.rows, tier: tk.tier });
+    }
+    // מדפסת: שורה לפי רמה (מדפסת + פילמנט). חבילה מלאה בלי רמה שנבחרה = מתקדמת
+    var ptier = PRINTER_TIERS[opts.printerTier] ? opts.printerTier : opts.tools !== false && opts.toolsTier === 'full' ? 'adv' : null;
+    if (ptier) {
+      var pt = PRINTER_TIERS[ptier], pman = costs.PRN != null && costs.PRN !== '', pc = pman ? Number(costs.PRN) : addonCost({ price: printerCost(ptier), vat: true }, vat, exempt), pu = Math.round(pc * (1 + pm / 100));
+      rows.push({ key: 'PRN', code: 'PRN', name: 'מדפסת תלת-ממד · ' + pt.name + ': ' + pt.model + ' + ' + pt.rolls + ' גלילי PLA', qty: 1, w: 0, d: 0, h: 0, addon: true, purchased: true, markup: pm, cost: pc, costSrc: pman ? 'manual' : 'std', unit: pu, total: pu, costTotal: pc, est: !!pt.est, src: pt.src, tier: ptier,
+        breakdown: [{ name: pt.model, qty: 1, unit: pt.price, total: pt.price, src: pt.src, est: !!pt.est }, { name: FILAMENT.name, qty: pt.rolls, unit: FILAMENT.price, total: FILAMENT.price * pt.rolls, src: FILAMENT.src }] });
+    }
+    if (opts.toolsCnc === true) {
+      var a = TOOL_ADDONS.CNC, man = costs.CNC != null && costs.CNC !== '', ac = man ? Number(costs.CNC) : addonCost(a, vat, exempt), au = Math.round(ac * (1 + pm / 100));
+      rows.push({ key: 'CNC', code: 'CNC', name: a.name, qty: 1, w: 0, d: 0, h: 0, addon: true, purchased: true, markup: pm, cost: ac, costSrc: man ? 'manual' : 'std', unit: au, total: au, costTotal: ac, est: !!a.est, src: a.src });
     }
     // הובלה והתקנה: לפי אזור, מחיר ללקוח בלי רווח נוסף; אזור אחר = סכום ידני
     var dv = opts.delivery && (DELIVERY[opts.delivery] || (opts.deliveryCost != null ? { name: 'הובלה והתקנה' + (opts.deliveryName ? ' (' + opts.deliveryName + ')' : ''), cost: Number(opts.deliveryCost) } : null));
@@ -933,11 +1088,26 @@
 
   /* ---------- עיצוב בטקסט: פעולות מובנות שה-AI מחזיר, מוגבלות לקטלוג, לחוקים ולבנק החומרים ---------- */
   // בנק הצבעים: צבעי הלוגו המעומעמים + ניטרליים (מספריית ה-CNC והאפיון)
-  var PALETTE = { white: ['#f6f1e9', 'לבן חם'], cream: ['#efe6d6', 'קרם'], grey: ['#d9d6cf', 'אפור בהיר'], teal: ['#8fbfb8', 'טורקיז מעומעם'], tealDeep: ['#5e9e9c', 'טורקיז עמוק'],
-    red: ['#c46a55', 'אדום מעומעם'], pink: ['#c56b8e', 'ורוד מעומעם'], yellow: ['#d8b062', 'צהוב מעומעם'], blue: ['#4d6c9c', 'כחול מעומעם'], sand: ['#e4d3b4', 'חול'], birch: ['#e9d3b0', 'בירץ׳'] };
+  var PALETTE = { white: ['#f6f1e9', 'לבן חם'], cream: ['#f3e6d2', 'קרם'], grey: ['#d9d6cf', 'אפור בהיר'], teal: ['#8fbfb8', 'טורקיז מעומעם'], tealDeep: ['#5e9e9c', 'טורקיז עמוק'],
+    red: ['#c46a55', 'אדום מעומעם'], pink: ['#c56b8e', 'ורוד מעומעם'], yellow: ['#d8b062', 'צהוב מעומעם'], blue: ['#4d6c9c', 'כחול מעומעם'], sand: ['#e4d3b4', 'חול'], birch: ['#e9d3b0', 'בירץ׳'],
+    terracotta: ['#d08a62', 'טרקוטה'], sage: ['#b7c39c', 'ירוק מרווה רך'], peach: ['#edb083', 'אפרסק'] };
   var FLOORS = { tile: ['#d9d6cf', 'אריחים אפורים (קיים)'], wood: ['#c9a87c', 'פרקט עץ בהיר'], vinyl: ['#b8c4c2', 'PVC אפור-ירוק'], rubber: ['#7a8b99', 'גומי כחול-אפור'] };
-  var LOOK_DEFAULT = { wall: 'white', central: 'teal', accentWall: null, accent: 'yellow', floor: 'tile' };
-  var PREF_KEYS = { seating: ['auto', 'power', 'round', 'benchRows'], benchRows: 'int', benchesPerRow: 'int', chairsPerSide: 'int', roundTables: 'int', chairsPerRound: 'int', benchChairs: 'int', roundCode: ['3.1', '3.2'], chairCode: ['4.1', '4.2', 'Y8'], softCorner: 'bool', cart: 'bool', panelFull: 'bool' };
+  // אייל 24.12: "תעבור לטרקוטה וירוק רך": קיר הכוח טרקוטה, קיר הפינה הרכה ירוק מרווה, שאר הקירות קרם, פרקט עץ בהיר
+  var LOOK_DEFAULT = { wall: 'cream', central: 'terracotta', accentWall: 'auto', accent: 'sage', floor: 'wood' };
+  var LOOK_OLD_DEFAULT = { wall: 'white', central: 'teal', accentWall: null, accent: 'yellow', floor: 'tile' };
+  /* קיר ההדגשה 'auto': הקיר הקרוב לפינה הרכה (שטיח), ואם אין, קיר צמוד לקיר הכוח */
+  function accentWallOf(room, items, centralWall, look) {
+    var l = lookOf(look); if (l.accentWall !== 'auto') return l.accentWall;
+    var rug = (items || []).filter(function (o) { return o.id === 'rug' || (CATALOG[o.code] && CATALOG[o.code].type === 'rug'); })[0]
+      || (items || []).filter(function (o) { return o.code === 'LG1'; })[0]; // בלי שטיח עגול: הקיר הקרוב לפינת הלגו
+    if (rug && room) {
+      var d = { S: rug.y, N: room.W - rug.y, W: rug.x, E: room.L - rug.x };
+      var w = Object.keys(d).filter(function (k) { return k !== centralWall; }).sort(function (a, b) { return d[a] - d[b]; })[0];
+      if (w) return w;
+    }
+    return ({ N: 'W', S: 'E', E: 'N', W: 'S' })[centralWall] || 'W';
+  }
+  var PREF_KEYS = { seating: ['auto', 'power', 'round', 'benchRows', 'young'], benchRows: 'int', benchesPerRow: 'int', chairsPerSide: 'int', roundTables: 'int', chairsPerRound: 'int', benchChairs: 'int', roundCode: ['3.1', '3.2'], chairCode: ['4.1', '4.2', 'Y8'], age: ['young', 'older'], softCorner: 'bool', cart: 'bool', panelFull: 'bool' };
   function lookOf(look) { return Object.assign({}, LOOK_DEFAULT, look || {}); }
   function applyDesignOps(state, ops) {
     // state: { items, prefs, look, material, notes }. מחזיר state חדש + מה בוצע/נדחה. סידור מחדש נעשה אחר כך בצד הלקוח
@@ -968,7 +1138,7 @@
           st.prefs[o.key] = v; applied.push('הגדרה: ' + o.key + ' = ' + v); relayout = true;
         } else if (o.op === 'look') {
           if (o.key === 'floor') { if (!FLOORS[o.value]) throw 'רצפה לא בבנק החומרים: ' + o.value; st.look.floor = o.value; applied.push('רצפה: ' + FLOORS[o.value][1]); }
-          else if (o.key === 'accentWall') { if (o.value && WALLS.indexOf(o.value) < 0) throw 'קיר לא מוכר: ' + o.value; st.look.accentWall = o.value || null; applied.push(o.value ? 'קיר הדגשה: ' + WALL_NAMES[o.value] : 'בלי קיר הדגשה'); }
+          else if (o.key === 'accentWall') { if (o.value && o.value !== 'auto' && WALLS.indexOf(o.value) < 0) throw 'קיר לא מוכר: ' + o.value; st.look.accentWall = o.value || null; applied.push(o.value ? 'קיר הדגשה: ' + WALL_NAMES[o.value] : 'בלי קיר הדגשה'); }
           else if (['wall', 'central', 'accent'].indexOf(o.key) >= 0) { if (!PALETTE[o.value]) throw 'צבע לא בבנק החומרים: ' + o.value; st.look[o.key] = o.value; applied.push({ wall: 'צבע קירות', central: 'צבע הקיר המרכזי', accent: 'צבע קיר ההדגשה' }[o.key] + ': ' + PALETTE[o.value][1]); }
           else throw 'מאפיין עיצוב לא מוכר: ' + o.key;
         } else if (o.op === 'material') {
@@ -981,8 +1151,9 @@
     });
     return { state: st, applied: applied, rejected: rejected, relayout: relayout };
   }
-  function lookPrompt(look) {
-    var l = lookOf(look), c = function (k) { return PALETTE[l[k]] ? PALETTE[l[k]][0] + ' (' + l[k] + ')' : l[k]; };
+  function lookPrompt(look, room, items) {
+    var l = lookOf(look); if (l.accentWall === 'auto') { var bn = (items || []).filter(function (o) { return o.id === 'bench'; })[0]; l.accentWall = accentWallOf(room, items, bn && room ? wallOfFloorItem(room, bn) : null, l); }
+    var c = function (k) { return PALETTE[l[k]] ? PALETTE[l[k]][0] + ' (' + l[k] + ')' : l[k]; };
     return 'Wall colours: walls ' + c('wall') + ', central wall behind the workbench ' + c('central') + (l.accentWall ? ', accent wall (' + l.accentWall + ' side) ' + c('accent') : '') + '. Floor: ' + ({ tile: 'light grey ceramic floor tiles', wood: 'light oak parquet', vinyl: 'grey-green vinyl', rubber: 'blue-grey rubber flooring' }[l.floor] || l.floor) + (FLOORS[l.floor] ? ' ' + FLOORS[l.floor][0] : '') + '.';
   }
 
@@ -1056,23 +1227,28 @@
       has('printer') ? 'the black 3D printer on its birch cabinet' : '',
       has('cabinet') ? 'closed birch cabinets with engraved doors' : '',
       has('bins') ? 'the tall birch cubby unit with transparent clear-plastic pull-out boxes' : '',
-      has('shelf') ? 'the shelf drawers in the same muted colours as drawn' : '',
-      has('rug') ? 'a low-pile rug' + (has('pouf') ? ' and fabric poufs in the same colours as drawn' : '') : '',
+      has('shelf') ? 'the cubby bins in terracotta, mustard, sage green, cream and clear plastic, as drawn' : '',
+      has('rug') ? 'a soft round cream wool rug (#F7E3C8 with a mustard #DDA63A inner circle)' + (has('pouf') ? ' with fabric poufs (round and cube) in mustard #D89F1D, olive green #808A5F, dusty rose #C08A78, rust #9D562C and slate teal #4A707A, exactly where drawn' : '') + '; on the wall behind it a painted mural of three overlapping arches in mustard #E3A63C, peach #EDB083 and cream #F7E3C8' : '',
+      'warm, inviting colour scheme: matte painted walls exactly in the colours given, warm white light from simple cream pendant lamps',
       has('cnc') ? 'CNC-cut birch plywood title letters and wall decor, and zone signs as birch plywood plaques with laser-engraved dark Hebrew text, same shapes, sizes and colours as drawn' : '',
       has('dshelf') ? 'birch wall display shelves with students\' maker projects on them (cardboard models, small robots, clay figures, colourful 3D prints), exactly where drawn' : '',
       has('openshelf') ? 'a tall narrow open birch shelf unit (slim square posts, five open shelves, no back) with materials boxes, books and small projects on it' : '',
-      has('boomerang') ? 'the birch boomerang-shaped wall shelf unit (a tall slanted diamond-shaped plywood back with five short shelves) holding books, small maker projects and a plant, exactly where drawn' : '',
+has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm deep shelves) full of the children\'s own creations: cardboard models, small robots, clay figures, wooden toys and colourful 3D prints, like a small exhibition' : '',
+      has('inventors') ? 'an inventors inspiration corner on the wall: a row of framed vintage portraits of famous inventors, each with a small birch name plate, exactly where drawn' : '',
+      has('quote') ? 'an inspiration quote in cut birch letters on the wall, exactly as drawn' : '',
+            has('boomerang') ? 'the birch boomerang-shaped wall shelf unit (a tall slanted diamond-shaped plywood back with five short shelves) holding books, small maker projects and a plant, exactly where drawn' : '',
+      has('legotable') ? 'a low-pile dusty teal (#657F7A) rug under the LEGO table' : '',
       items.some(function (i) { return i.code === 'LG1'; }) ? 'the LEGO table: a light birch plywood table with thick rounded panel legs, a recessed grey LEGO baseplate with visible studs in the middle with small colourful LEGO models built on it, surrounded by a sunken trough all around the edge filled to the brim with loose colourful LEGO bricks, clearly recognisable as a LEGO building table' : '',
       items.some(function (i) { return i.code === 'Y5'; }) ? 'the low mobile LEGO table: its top is a green LEGO baseplate with visible round studs, with colourful LEGO bricks scattered on it and a half-built colourful LEGO model in the middle, clearly recognisable as a LEGO building table' : '',
       sup ? 'supplier furniture in natural light wood' : '',
       'Hebrew text and logos kept exactly as drawn'
     ].filter(Boolean).join('; ');
     return [
-      'Edit this image: turn this simple 3D render into a photorealistic photograph of the same school maker room for young children.',
+      'Edit this image: turn this simple 3D render into a photorealistic photograph of the same school maker room for ' + (items.some(function (i) { return i.seat >= 0.36; }) ? 'children aged 8 to 12 (grades 3-6), with furniture at their height' : 'young children aged 4 to 8 (kindergarten to grade 2), with low child-size furniture') + '.',
       'Keep the exact same camera, framing, perspective and room shape, and every object in exactly the same position, size, count, orientation and colour. Do not add, remove, duplicate, move or resize anything. Empty walls stay empty and empty floor stays empty: no whiteboard, notice board, posters, air conditioner, cabinets or furniture that are not drawn (the room is designed from an empty shell). Anything outside the room stays a plain light grey background.',
       'Only upgrade materials, textures and lighting: ' + mats + '.',
       'Make it look like a real professional interior photograph: physically accurate light and soft shadows, real wood grain, fine material detail, natural colour, slight depth of field, no CGI or cartoon look.',
-      lookPrompt(look) + ' Every window stays exactly as drawn: same size, position, sill height, white aluminium frames and panes. Bright natural daylight streams in through these windows only, with soft sunlit patches on the floor exactly where they are drawn, gentle bounce light on the walls and ceiling, and through the glass a softly overexposed outdoor view of sky and trees, like a real daytime interior photograph. Clean and tidy.',
+      lookPrompt(look, room, items) + ' Every window stays exactly as drawn: same size, position, sill height, white aluminium frames and panes. Bright natural daylight streams in through these windows only, with soft sunlit patches on the floor exactly where they are drawn, gentle bounce light on the walls and ceiling, and through the glass a softly overexposed outdoor view of sky and trees, like a real daytime interior photograph. Clean and tidy.',
       style ? 'Extra style notes (materials and light only, never layout): ' + style : ''
     ].filter(Boolean).join('\n');
   }
@@ -1148,7 +1324,7 @@
       out.push({ id: gid + 'c' + j, code: prefs.chairCode, x: round2(x + Math.cos(a) * rr), y: round2(y + Math.sin(a) * rr),
         rot: Math.round((Math.atan2(-Math.cos(a), -Math.sin(a)) * 180 / Math.PI + 360) % 360), group: gid });
     }
-    return out;
+    return applyAge(out, prefs.age || 'young');
   }
 
   /* ---------- הצמדה חכמה אחרי גרירה או שחרור בתלת-ממד (אייל 23.12) ----------
@@ -1360,7 +1536,7 @@
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    autoLayout: autoLayout, validate: validate, bom: bom, pricing: pricing, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
+    autoLayout: autoLayout, AGE_GROUPS: AGE_GROUPS, applyAge: applyAge, YOUNG_SET: YOUNG_SET, PAINT: PAINT, validate: validate, bom: bom, pricing: pricing, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, LOOK_OLD_DEFAULT: LOOK_OLD_DEFAULT, accentWallOf: accentWallOf, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_TIERS: TOOL_TIERS, TOOL_ADDONS: TOOL_ADDONS, PRINTER_TIERS: PRINTER_TIERS, FILAMENT: FILAMENT, printerCost: printerCost, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace, attachedGroup: attachedGroup, wallOfFloorItem: wallOfFloorItem, wallCaps: wallCaps, emptyCanvas: emptyCanvas, labelPoints: labelPoints, LABELS: LABELS
   };

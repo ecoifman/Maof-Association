@@ -227,6 +227,14 @@ function mkRender_(body) {
   var usePhoto = !!(body.photo && body.usePhoto);
   if (usePhoto) urls.push(mkHfUpload_(body.photo));
   var prompt = String(body.prompt || '') + (usePhoto ? '\nImage 2 is a photo of the real room from the same camera: copy only its wall finish, floor, ceiling, windows and light. All furniture comes from image 1 only.' : '');
+  // תמונות ייחוס (24.12): סגנון (צבעים, אור, אווירה) ושולחן הלגו. רק מהאתר שלנו ב-GitHub Pages
+  var refs = (body.refs || []).filter(function (r) { return r && /^https:\/\/ecoifman\.github\.io\/Maof-Association\/admin\/makers\/ref\/[\w-]+\.(jpg|png)$/.test(String(r.url)) && /^(style|lego)$/.test(r.kind); }).slice(0, 2);
+  refs.forEach(function (r) {
+    urls.push(r.url);
+    prompt += r.kind === 'style'
+      ? '\nImage ' + urls.length + ' is a STYLE reference only: copy its colour palette, matte paint finish, warm golden daylight, lamps, rug and pouf fabrics and cosy editorial interior-photo mood. Never copy its layout, furniture, objects or camera. Image 1 is the only source of layout.'
+      : '\nImage ' + urls.length + ' is a reference for the LEGO table only: the LEGO table in image 1 must look exactly like it.';
+  });
   var payload = { prompt: prompt.slice(0, 4900), aspect_ratio: body.aspect || '4:3' };
   if (/qwen-image/.test(model)) {
     payload.resolution = '2k'; payload.prompt_extend = false; payload.enable_thinking = false;

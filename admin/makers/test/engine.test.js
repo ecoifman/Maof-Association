@@ -56,32 +56,33 @@ assert.ok(sg && sg.z === 1.45, 'sign placed');
 console.log('OK5');
 const pr = E.pricing(L3.items, { markup: 30, costs: { '1.1:birch': 2000 } });
 const y3 = pr.rows.find(r => r.code === 'Y3'), bench = pr.rows.find(r => r.code === '1.1');
-assert.strictEqual(y3.cost, Math.round(2419 * 0.8 * 100) / 100, 'site price -20% (non-profit: VAT is a cost)');
-assert.strictEqual(y3.unit, Math.round(2419 * 0.8 * 1.3), 'purchase markup 30%');
+assert.strictEqual(y3.cost, Math.round(2419 * 0.65 * 100) / 100, 'site price -35% (non-profit: VAT is a cost)');
+assert.strictEqual(y3.unit, Math.round(2419 * 0.65 * 1.3), 'purchase markup 30%');
 assert.strictEqual(bench.unit, 2600, 'manual cost + markup');
 assert.ok(pr.total === pr.subtotal && pr.vatAmount === 0, 'non-profit: no VAT added');
 const prB = E.pricing(L3.items, { vatExempt: false }); assert.ok(prB.total === Math.round(prB.subtotal * 1.18), 'business totals');
 console.log('pricing:', pr.subtotal, pr.total, 'missing', pr.missing, 'OK6');
 const pp = E.pricing(L3.items.map(i => i.code === '5.3' ? Object.assign({}, i, { material: 'pine' }) : i), { markup: 20 });
-assert.strictEqual(pp.rows.find(r => r.code === '1.1').cost, 4720, 'birch bench 4000 + VAT');
-assert.strictEqual(pp.rows.find(r => r.code === '5.3').cost, 2950, 'pine shelf 2500 + VAT');
-assert.strictEqual(E.pricing(L.items, { markup: 20 }).rows.find(r => r.code === '3.1').unit, Math.round(4720 * 1.2), 'birch round + 20%');
+assert.strictEqual(pp.rows.find(r => r.code === '1.1').cost, 1652, 'Yasha bench 1400 + VAT');
+assert.strictEqual(pp.rows.find(r => r.code === '5.3').cost, 2301, 'Yasha cubby 1950 + VAT');
+assert.strictEqual(E.pricing(L.items, { markup: 20 }).rows.find(r => r.code === '3.1').unit, Math.round(2537 * 1.2), 'Yasha round + 20%');
 console.log('OK7');
 const pd = E.pricing(L.items, { delivery: 'bs' });
 assert.strictEqual(pd.markup, 80); assert.strictEqual(pd.rows.find(r => r.code === 'DLV').total, 7080);
-assert.strictEqual(pd.rows.find(r => r.code === '6.1').cost, 2360); assert.strictEqual(pd.missing, 0, 'no missing prices in base layout');
+assert.strictEqual(pd.rows.find(r => r.code === '6.1').cost, 2124); assert.strictEqual(pd.missing, 0, 'no missing prices in base layout');
 console.log('OK8', pd.subtotal, pd.total);
-assert.strictEqual(pd.rows.find(r => r.code === '3.1').unit, Math.round(4720 * 1.8), 'carpentry 80%');
-assert.strictEqual(E.pricing(L2.items, { markup: 80 }).rows.find(r => r.code === '2.1').cost, 4720, 'square = round');
-assert.strictEqual(pd.rows.find(r => r.code === '4.1').markup, 30, 'chair purchase 30%');
+assert.strictEqual(pd.rows.find(r => r.code === '3.1').unit, Math.round(2537 * 1.8), 'carpentry 80% on Yasha cost');
+assert.strictEqual(E.pricing(L2.items, { markup: 80 }).rows.find(r => r.code === '2.1').cost, 1062, 'Yasha square 900 + VAT');
+const pc = E.pricing(L.items.concat([{ id: 'xc', code: '4.1', x: 0, y: 0, rot: 0 }]), {});
+assert.strictEqual(pc.rows.find(r => r.code === '4.1').markup, 30, 'chair purchase 30%');
 console.log('OK9');
-const tk = E.toolsKit(), tkNo = E.toolsKit({ toolsCnc: false }), tls = pd.rows.find(r => r.code === 'TLS');
+const tk = E.toolsKit(), tkNo = E.toolsKit({ tier: 'basic' }), tls = pd.rows.find(r => r.code === 'TLS');
 assert.strictEqual(tls.cost, tk.cost, 'tools kit cost = sum of breakdown');
 assert.strictEqual(tls.total, Math.round(tk.cost * 1.3), 'tools kit + 30%');
 assert.strictEqual(tls.breakdown.length, E.TOOLS_KIT.items.length, 'breakdown has every item');
-assert.ok(tk.rows.some(r => r.g === 'cnc') && !tkNo.rows.some(r => r.g === 'cnc'), 'CNC toggle');
+assert.ok(!tk.rows.some(r => r.g === 'cnc') && tkNo.cost < tk.cost, 'no CNC in kit; basic cheaper');
 assert.strictEqual(Math.round(tkNo.rows.reduce((a, r) => a + r.total, 0)), tkNo.cost, 'kit total');
-assert.strictEqual(E.pricing(L.items, { toolsCnc: false }).rows.find(r => r.code === 'TLS').cost, tkNo.cost);
+assert.strictEqual(E.pricing(L.items, { toolsTier: 'basic' }).rows.find(r => r.code === 'TLS').cost, tkNo.cost);
 assert.strictEqual(E.pricing(L.items, { toolsCost: 6000 }).rows.find(r => r.code === 'TLS').cost, 6000, 'manual override');
 assert.ok(E.toolsKit({ vatExempt: false }).cost < tk.cost, 'business model: ex-VAT cost');
 assert.ok(!E.pricing(L.items, { tools: false }).rows.some(r => r.code === 'TLS'));
@@ -131,7 +132,7 @@ console.log('OK12');
   const L = E.autoLayout(r, { softCorner: true, extras: ['P1', 'K3'] }), pr = E.pricing(L.items, {});
   assert.strictEqual(pr.rows.find(x => x.code === 'SFT').cost, Math.round(2500 * 1.18), 'soft corner 2500 + VAT');
   assert.strictEqual(pr.rows.find(x => x.code === 'P1').cost, Math.round(1800 * 1.18 * 100) / 100, 'printer cabinet 1800 + VAT');
-  assert.strictEqual(pr.rows.find(x => x.code === 'K3').cost, 4720, 'K3 priced like the library shelf');
+  assert.strictEqual(pr.rows.find(x => x.code === 'K3').cost, 2301, 'K3 = Yasha cubby 1950 + VAT');
   console.log('OK14 printer cabinet, soft corner, K3');
 }
 
@@ -148,6 +149,38 @@ console.log('OK12');
   if (!E.PEG_GROUPS.main.some(g => g.key === 'earmuffs')) throw new Error('OK15 peg groups');
   console.log('OK15 title sign + motifs, peg groups');
 })();
+{
+  // הצעת יאשה 15.12: 6 כיסאות כלולים בכל שולחן עגול, התקנה 1,000 לסט, רווח נגרות 80% על עלות יאשה
+  const nR = L.items.filter(i => E.CATALOG[i.code].type === 'round').length, nC = L.items.filter(i => E.CATALOG[i.code].type === 'chair').length;
+  const p = E.pricing(L.items, {}), ch = p.rows.filter(r => E.CATALOG[r.code] && E.CATALOG[r.code].type === 'chair').reduce((a, r) => a + r.qty, 0);
+  assert.ok(nR > 0, 'base layout has round tables');
+  assert.strictEqual(ch, Math.max(0, nC - 6 * nR), 'chairs around round tables not priced again');
+  assert.ok(/כולל 6 כיסאות/.test(p.rows.find(r => r.code === '3.1').name), 'round row says chairs included');
+  const ins = p.rows.find(r => r.code === 'INS');
+  assert.strictEqual(ins.cost, 1180); assert.strictEqual(ins.unit, Math.round(1180 * 1.8), 'install 1000 + VAT + 80%');
+  assert.ok(!E.pricing(L.items, { install: false }).rows.some(r => r.code === 'INS'));
+  assert.strictEqual(E.pricing(L.items, { material: 'pine' }).rows.find(r => r.code === '1.1').cost, 1652, 'same Yasha price for pine');
+  console.log('OK16 Yasha quote: chairs in round, install');
+}
+{
+  // רמות כלים ותוספות (אייל 20.12): CNC כבוי כברירת מחדל, מדפסת ו-CNC בשורות נפרדות
+  const b = E.toolsKit({ tier: 'basic' }), x = E.toolsKit({ tier: 'ext' });
+  assert.strictEqual(b.rows.find(r => /מברגה/.test(r.name)).qty, 2, 'basic: 2 drills');
+  assert.ok(!b.rows.some(r => /מקדחת עמוד/.test(r.name)) && x.rows.some(r => /מקדחת עמוד/.test(r.name)), 'drill press only in extended');
+  const p0 = E.pricing(L.items, {});
+  assert.ok(!p0.rows.some(r => r.code === 'CNC' || r.code === 'PRN'), 'no add-ons by default');
+  const pf = E.pricing(L.items, { toolsTier: 'full', toolsCnc: true });
+  const prn = pf.rows.find(r => r.code === 'PRN'), cnc = pf.rows.find(r => r.code === 'CNC');
+  assert.strictEqual(prn.cost, 1690 + 6 * 96, 'full kit: advanced printer A1 Combo + 6 rolls'); assert.strictEqual(prn.tier, 'adv'); assert.strictEqual(prn.markup, 30);
+  assert.strictEqual(cnc.cost, Math.round(E.TOOL_ADDONS.CNC.price * 1.18 * 100) / 100, 'CNC USD price + VAT');
+  assert.strictEqual(pf.rows.find(r => r.code === 'TLS').cost, x.cost, 'full = extended kit + printer row');
+  assert.strictEqual(E.pricing(L.items, { printerTier: 'basic', toolsTier: 'basic' }).rows.find(r => r.code === 'PRN').cost, 1490 + 4 * 96, 'basic printer A1 mini + 4 rolls');
+  const pp3 = E.pricing(L.items, { printerTier: 'pro' }).rows.find(r => r.code === 'PRN');
+  assert.strictEqual(pp3.cost, 4290 + 8 * 96); assert.strictEqual(pp3.unit, Math.round((4290 + 8 * 96) * 1.3), 'pro printer + 30%');
+  assert.strictEqual(E.pricing(L.items, { printerTier: 'pro', vatExempt: false }).rows.find(r => r.code === 'PRN').cost, Math.round((4290 + 8 * 96) / 1.18 * 100) / 100, 'business model ex VAT');
+  assert.strictEqual(E.pricing(L.items, { toolsCnc: true, costs: { CNC: 9000 } }).rows.find(r => r.code === 'CNC').cost, 9000, 'manual add-on cost');
+  console.log('OK17 tool tiers + add-ons');
+}
 {
   // מה באמת נכנס (אייל 23.12): חדר 1, 3 שולחנות עגולים × 6 כיסאות לא נכנסים; החלופות שמוצעות כן נכנסות
   const r1 = { name: 'r1', L: 5.6, W: 6.56, H: 2.8, centralWall: 'N', openings: [{ id: 'o1', wall: 'W', type: 'door', offset: 1, width: 0.93, sill: 0, height: 2.1 }, { id: 'o2', wall: 'W', type: 'obstacle', offset: 2.3, width: 1.2, sill: 0, height: 2.4, depth: 0.6 }, { id: 'o3', wall: 'E', type: 'window', offset: 0.7, width: 1.5, sill: 0.9, height: 1.3 }, { id: 'o4', wall: 'E', type: 'window', offset: 2.55, width: 1.5, sill: 0.9, height: 1.3 }, { id: 'o5', wall: 'E', type: 'window', offset: 4.4, width: 1.5, sill: 0.9, height: 1.3 }] };

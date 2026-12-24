@@ -9,7 +9,7 @@
   else root.MakerDesignRules = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  var VERSION = '2026-12-24.1';
+  var VERSION = '2026-12-24.3';
   var RULEBOOK = [
     '# Maof maker-room design rulebook (v' + VERSION + ')',
     'Goal: a highly designed, usable and impressive maker room for young children (grades 1-6) that a principal photographs on day one. Calm base, a few confident accents, everything in its place.',
@@ -17,6 +17,8 @@
     '## Fixed by the Maof standard (never remove or move away)',
     '- Central wall: birch pegboard 2400x1200 (6.x) above the carpentry workbench 2400x600 (1.x), vises free at both bench ends, 4 chairs in front of the bench.',
     '- POWER WALL, ALWAYS (every room, every concept): the central wall is the longest clear wall, wall to wall: 2 carpentry workbenches with vises, a birch pegboard over each, birch panels edge to edge, storage if it fits, title T01 in cut-out letters with gears and hammer and a small Maof logo. The engine builds it by itself; never ask for a smaller central wall and never remove its benches or panels.',
+    '- YOUNG CHILDREN DEFAULT (kindergarten, grades 1-2; pref seating=young): 18 children working at once: carpentry bench on the tool wall with 6 chairs + 2 round tables with 6 chairs each; a pleasant Lego corner (LG1 without chairs, rug and poufs); G1 gallery shelving (180 high, 30 deep, 200/220/240 wide) for the children\'s works; I1 inventors inspiration corner and Q1 inspiration quote. The whole space should spark curiosity and imagination. If the room is too small, drop the Lego corner first; the 18 places and the gallery stay.',
+    '- FURNITURE HEIGHT (pref age): young = kindergarten to grade 2 (tables 55, bench 60, seat 30, EN 1729 size 3); older = grades 3-6 (tables 64, bench 70, seat 38, EN 1729 size 5).',
     '- LEGO TABLE: use LG1 (Maof custom birch table with a sunken brick trough around a grey baseplate, the look Eyal chose). Use Y5 (Yasha mobile Lego table) only when the brief names Yasha or wheels.',
     '- EXPLICIT REQUESTS WIN: when the brief names items or quantities (e.g. "2 round tables Ø120 with 6 chairs", "a Lego table", "poufs"), every concept includes exactly those ops; the engine places what was asked even where the aisles get tight. Round tables INSTEAD of the carpentry row: pref seating round + roundTables N + roundCode. Never describe in idea something your ops do not do.',
     '- Facing the power wall: a parallel row of carpentry tables with chairs (seating auto). Round tables are optional extras, only if they fit with 0.8 m aisles.',
