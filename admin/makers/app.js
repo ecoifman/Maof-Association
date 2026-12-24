@@ -251,7 +251,7 @@ $('projMore').onclick = () => {
 $('jsonIn').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const p = JSON.parse(await f.text()); p.id = 'p' + Date.now().toString(36); P = p; save(); go('room'); } catch (x) { toast('הקובץ לא תקין'); } e.target.value = ''; };
 document.querySelectorAll('#steps button').forEach(b => b.onclick = () => go(b.dataset.step));
 
-function go(s) { if (scene3) { scene3.dispose(); scene3 = null; } step = s; renderHeader(); ({ room: viewRoom, plan: viewPlan, '3d': view3d, render: viewRender, out: viewOut })[s](); window.scrollTo(0, 0); }
+function go(s) { if (realJob) { realJob.cancel(); realJob = null; } if (scene3) { scene3.dispose(); scene3 = null; } step = s; renderHeader(); ({ room: viewRoom, plan: viewPlan, '3d': view3d, render: viewRender, out: viewOut })[s](); window.scrollTo(0, 0); }
 
 /* ---------- תמונות ---------- */
 function resizeImage(src, max) {
@@ -793,7 +793,7 @@ function view3d() {
         <div class="row"><button class="btn" id="saveCam" ${photoSel ? '' : 'disabled'}>💾 שמירת המצלמה לתמונה</button></div>
       </div>
     </div>
-    <div><div class="row" style="margin-bottom:8px"><button class="btn" id="r3d">✨ הדמיה מהזווית הזו</button><label class="hint"><input type="checkbox" id="lblOn"${showLabels() ? ' checked' : ''}> 🏷 תוויות הסבר</label><span class="hint">שולח את התלת-ממד כפי שהוא מוצג עכשיו${photoSel ? ' יחד עם התמונה הנבחרת' : ''} ל-Higgsfield. הגדלים והמיקומים נשמרים.</span></div>
+    <div><div class="row" style="margin-bottom:8px"><button class="btn" id="r3d">✨ הדמיה מהזווית הזו</button><button class="btn ghost" id="real3d" title="תאורה אמיתית על הסידור המדויק, במחשב שלך, בלי קרדיטים">☀️ תמונה ריאליסטית</button><label class="hint"><input type="checkbox" id="lblOn"${showLabels() ? ' checked' : ''}> 🏷 תוויות הסבר</label><span class="hint">שולח את התלת-ממד כפי שהוא מוצג עכשיו${photoSel ? ' יחד עם התמונה הנבחרת' : ''} ל-Higgsfield. הגדלים והמיקומים נשמרים.</span></div>
     <div id="three">${photoSel ? `<img class="overlay" id="ov" src="${(P.photos.find(p => p.id === photoSel) || {}).data}" style="opacity:.45">` : ''}</div>
     <p class="hint">כל הגדלים בסצנה במטרים אמיתיים מהקטלוג. הקיר מאחורי שולחן הנגרים צבוע טורקיז מעומעם לפי התקן.</p></div></div>`;
   const host = $('three');
@@ -821,9 +821,36 @@ function view3d() {
     go('render');
     await renderShot(shot, ph && ph.cam ? ph : (ph || null), labels, signs);
   };
+  $('real3d').onclick = () => realistic3d(host);
   $('saveCam').onclick = () => { const p = P.photos.find(x => x.id === photoSel); if (p) { p.cam = readCam(); save(); toast('המצלמה נשמרה לתמונה'); } };
   bindPhotos(id => { photoSel = id; view3d(); });
   bind3dEditing(host);
+}
+
+/* ---------- תמונה ריאליסטית (אייל 24.12): מעקב קרני אור על הסצנה עצמה, בדפדפן. realistic.js והספרייה נטענים רק בלחיצה ---------- */
+let realJob = null;
+async function realistic3d(host) {
+  if (realJob) return;
+  const sc = scene3, ph = P.photos.find(p => p.id === photoSel), box = document.createElement('div');
+  realJob = { cancel() {} };
+  const close = () => { box.remove(); realJob = null; if ($('real3d')) $('real3d').disabled = false; };
+  $('real3d').disabled = true; box.className = 'realbox';
+  box.innerHTML = `<div class="realbar"><progress max="1" value="0"></progress><span>מכין את התאורה…</span><button class="btn sm" data-a="finish" disabled>סיום עכשיו</button><button class="btn ghost sm" data-a="cancel">ביטול</button></div>`;
+  host.appendChild(box);
+  const bar = box.querySelector('progress'), msg = box.querySelector('span'), btn = a => box.querySelector(`[data-a="${a}"]`);
+  let dead = false; btn('cancel').onclick = () => { dead = true; realJob && realJob.cancel(); close(); };
+  try {
+    sel3 = null; sc.highlight(null); // בלי סימון הבחירה בתמונה
+    const labels = labelsFor(sc, P.items), r = host.getBoundingClientRect(), W = 1200, H = Math.round(W * r.height / r.width);
+    const { traceScene } = await import('./realistic.js' + VQ); if (dead) return;
+    const job = await traceScene(sc.scene, sc.camera, { width: W, height: H, onProgress: (p, n) => { bar.value = p; if (n >= 1) { msg.textContent = `מצייר אור… ${Math.round(p * 100)}%`; btn('finish').disabled = false; } } });
+    if (dead) { job.cancel(); return; }
+    realJob = job; box.prepend(job.canvas); btn('finish').onclick = job.finish;
+    const url = await job.done; if (!url || dead) return;
+    box.innerHTML = `<img src="${url}" alt="תמונה ריאליסטית של החדר"><div class="realbar"><button class="btn sm" data-a="save">💾 שמירה להדמיות ולדוח</button><a class="btn ghost sm" download="maker-room.jpg" href="${url}">⬇ הורדה</a><button class="btn ghost sm" data-a="cancel">סגירה</button></div>`;
+    btn('cancel').onclick = close;
+    btn('save').onclick = () => { P.renders.push({ id: E.uid('r'), photoId: ph && ph.cam ? ph.id : null, url, scene: null, labels, signs: [], model: 'local', status: 'done', created: Date.now(), inReport: true }); save(); close(); toast('נשמר בשלב ההדמיות ובדוח'); };
+  } catch (e) { console.warn(e); close(); toast('המחשב הזה לא הצליח לצייר תמונה ריאליסטית. אפשר להשתמש בהדמיה הרגילה. (' + (e.message || e) + ')', 7000); }
 }
 
 /* ---------- גלריה וגרירה בתלת-ממד ---------- */
@@ -1050,8 +1077,8 @@ function viewRender() {
 }
 function paintRenders() {
   const host = $('renders'); if (!host) return;
-  host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure>${(() => { const ph = r.photoId && P.photos.find(p => p.id === r.photoId); return ph ? `<div class="vsphoto"><img src="${ph.data}" alt=""><span>התמונה שבחרת${ph.cam ? '' : ' (לא מכוילת)'}</span></div>` : ''; })()}${r.url ? `<div class="pair"><a href="${esc(r.url)}" target="_blank">${withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r)}</a><img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה"></div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
-    <figcaption><span>${r.status === 'pending' ? '⏳ בעבודה…' : r.status === 'done' ? '✅ ' + new Date(r.created).toLocaleString('he-IL') : '⛔ ' + esc(r.error || 'נכשל')}${r.model ? ' · ' + esc((E.RENDER_MODELS.find(m => m.id === r.model) || {}).name || r.model) : ''}</span>
+  host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure>${(() => { const ph = r.photoId && P.photos.find(p => p.id === r.photoId); return ph ? `<div class="vsphoto"><img src="${ph.data}" alt=""><span>התמונה שבחרת${ph.cam ? '' : ' (לא מכוילת)'}</span></div>` : ''; })()}${r.url ? `<div class="pair"><a href="${esc(r.url)}" target="_blank">${withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r)}</a>${r.scene ? `<img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה">` : ''}</div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
+    <figcaption><span>${r.status === 'pending' ? '⏳ בעבודה…' : r.status === 'done' ? '✅ ' + new Date(r.created).toLocaleString('he-IL') : '⛔ ' + esc(r.error || 'נכשל')}${r.model === 'local' ? ' · תמונה ריאליסטית מהתלת-ממד' : r.model ? ' · ' + esc((E.RENDER_MODELS.find(m => m.id === r.model) || {}).name || r.model) : ''}</span>
     <span><label><input type="checkbox" data-pick="${r.id}"${r.inReport ? ' checked' : ''}> בדוח</label> <button data-rdel="${r.id}">🗑</button></span></figcaption></figure>`).join('') : '<p class="hint">עוד אין הדמיות.</p>';
   paintSignFix(host);
   host.querySelectorAll('[data-pick]').forEach(c => c.onchange = () => { P.renders.find(r => r.id === c.dataset.pick).inReport = c.checked; save(); });

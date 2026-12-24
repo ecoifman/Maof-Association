@@ -20,6 +20,8 @@
 | `design-rules.js` | ספר כללי העיצוב של הסוכן המעצב (תקן מעוף, אזורים, צבע 60-30-10, שילוט וקישוטים). נשלח ל-Claude בכל סבב, כך ששינוי כלל לא דורש פריסה של השרת |
 | `plan.js` | תוכנית קומה SVG עם מידות וגרירה |
 | `scene.js` | סצנת תלת-ממד ומצלמת תמונה |
+| `realistic.js` | "תמונה ריאליסטית" בשלב 3: מעקב קרני אור (three-gpu-pathtracer 0.0.23, MIT) על אותה סצנה, בדפדפן, בלי שרת ובלי קרדיטים. נטען רק בלחיצה. הגרסה נעולה: חדשות יותר דורשות three 0.187+ |
+| `assets/tex/` | תמונות חומרים אמיתיות (Poly Haven, CC0): עץ, פרקט, צמר, בד. מקורות ב-`LICENSE.md` |
 | `app.js` | ממשק, שמירה בדפדפן, קריאות לשרת |
 | `server/Makers.gs` | צד שרת ל-Apps Script: `mk_estimate`, `mk_design`, `mk_designer` (סוכן מעצב: קונספטים ושיפור), `mk_design_feedback` (אהבתי/לא אהבתי, נשמר ב-Script Property `MK_DESIGN_EXAMPLES`), `mk_render`, `mk_render_status`, `mk_config` |
 | `test/engine.test.js` | בדיקות למנוע: `node admin/makers/test/engine.test.js` |
