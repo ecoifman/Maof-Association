@@ -256,10 +256,13 @@ function buildItem(it) {
       g.add(box(cw - 0.012, rh - 0.012, t, 0xf1e2c6, -w / 2 + t / 2 + cw * (i + 0.5), t / 2 + rh * j + 0.006, d / 2 - t / 2));
       g.add(cyl(0.012, 0.015, 0x6b4f2a, -w / 2 + t / 2 + cw * (i + 0.5) + cw * 0.3, t / 2 + rh * (j + 0.5), d / 2 + 0.004, 10));
     }
-  } else if (c.type === 'lighttable' || c.type === 'legotable') {
-    const top = c.type === 'lighttable'
-      ? new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfffbea, emissiveIntensity: 0.9 })
-      : mat(0x22a050);
+  } else if (c.type === 'lighttable') {
+    const top = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfffbea, emissiveIntensity: 0.9 });
+    g.add(box(w, 0.09, d, BIRCH, 0, h - 0.09, 0));
+    const tp = new THREE.Mesh(new THREE.BoxGeometry(w - 0.08, 0.006, d - 0.08), top); tp.position.set(0, h + 0.003, 0); g.add(tp);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(p => g.add(box(0.05, h - 0.09, 0.05, BIRCH, p[0] * (w / 2 - 0.04), 0, p[1] * (d / 2 - 0.04))));
+  } else if (c.type === 'legotable' && c.legoStyle === 'yasha') { // שולחן הלגו של יאשה (Y5): לוח ירוק על גלגלים
+    const top = mat(0x22a050);
     g.add(box(w, 0.09, d, BIRCH, 0, h - 0.09, 0));
     const tp = new THREE.Mesh(new THREE.BoxGeometry(w - 0.08, 0.006, d - 0.08), top); tp.position.set(0, h + 0.003, 0); g.add(tp);
     [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(p => g.add(box(0.05, h - 0.09 - (c.type === 'legotable' ? 0.05 : 0), 0.05, BIRCH, p[0] * (w / 2 - 0.04), c.type === 'legotable' ? 0.05 : 0, p[1] * (d / 2 - 0.04))));
@@ -274,6 +277,36 @@ function buildItem(it) {
       // דגם חצי בנוי: מגדל/בית קטן באמצע
       for (let lv = 0; lv < 5; lv++) for (let q = 0; q < 4 - (lv > 2 ? 2 : 0); q++) brick(0.064, 0.032, 0.019, cols[(lv + q) % cols.length], -0.05 + (q % 2) * 0.066 + (lv % 2) * 0.016, h + 0.006 + lv * 0.0195, -0.02 + Math.floor(q / 2) * 0.034);
       wheels(g, [[-w / 2 + 0.04, -d / 2 + 0.04], [w / 2 - 0.04, -d / 2 + 0.04], [-w / 2 + 0.04, d / 2 - 0.04], [w / 2 - 0.04, d / 2 - 0.04]]); }
+  } else if (c.type === 'legotable') { // אייל 24.12: כמו בתמונה: גוף בירץ׳, רגלי לוח עבות ומעוגלות, לוח לגו אפור שקוע במרכז ותעלה מלאה לבנים מסביב
+    const fr = 0.1, rim = 0.016, depth = 0.08, yb = h - depth; // רוחב התעלה, דופן, עומק התעלה
+    // רגלי לוח בצורת קשת בכל צד קצר (כמו בתמונה), ולוח תחתון של התעלה
+    const legS = new THREE.Shape(), lw = d, lh = yb, r = 0.07, ft = 0.07;
+    legS.moveTo(-lw / 2, 0); legS.lineTo(-lw / 2 + ft, 0); legS.lineTo(-lw / 2 + ft, lh - r - 0.05); legS.quadraticCurveTo(-lw / 2 + ft, lh - 0.05, -lw / 2 + ft + r, lh - 0.05);
+    legS.lineTo(lw / 2 - ft - r, lh - 0.05); legS.quadraticCurveTo(lw / 2 - ft, lh - 0.05, lw / 2 - ft, lh - r - 0.05); legS.lineTo(lw / 2 - ft, 0); legS.lineTo(lw / 2, 0); legS.lineTo(lw / 2, lh); legS.lineTo(-lw / 2, lh); legS.closePath();
+    [-1, 1].forEach(sx => { const lg = new THREE.Mesh(new THREE.ExtrudeGeometry(legS, { depth: 0.036, bevelEnabled: false }), mat(BIRCH)); lg.rotation.y = Math.PI / 2; lg.position.set(sx * (w / 2 - 0.06) - 0.018, 0, 0); lg.castShadow = lg.receiveShadow = true; g.add(lg); });
+    g.add(box(w, 0.018, d, BIRCH, 0, yb - 0.018, 0)); // תחתית התעלה
+    g.add(box(w, depth, rim, BIRCH, 0, yb, d / 2 - rim / 2)); g.add(box(w, depth, rim, BIRCH, 0, yb, -d / 2 + rim / 2)); // דפנות חיצוניות
+    g.add(box(rim, depth, d, BIRCH, w / 2 - rim / 2, yb, 0)); g.add(box(rim, depth, d, BIRCH, -w / 2 + rim / 2, yb, 0));
+    const iw = w - 2 * fr, id = d - 2 * fr, py = h - 0.025; // אי מרכזי מוגבה עם לוח לגו אפור שקוע
+    g.add(box(iw, py - yb, id, BIRCH, 0, yb, 0));
+    g.add(box(iw - 0.02, 0.006, id - 0.02, 0x9da3a8, 0, py, 0));
+    const nx = Math.floor((iw - 0.04) / 0.032), nz = Math.floor((id - 0.04) / 0.032);
+    const studs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0048, 0.0048, 0.0034, 8), mat(0x9da3a8), nx * nz); let k = 0; const m4 = new THREE.Matrix4();
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { m4.makeTranslation(-(nx - 1) * 0.016 + i * 0.032, py + 0.0077, -(nz - 1) * 0.016 + j * 0.032); studs.setMatrixAt(k++, m4); }
+    studs.castShadow = true; g.add(studs);
+    const cols = [0xd93a2b, 0xf2c230, 0x2f6fd6, 0xffffff, 0xf28c28, 0x2fa84f, 0x222222], rnd = (a => () => (a = (a * 16807) % 2147483647) / 2147483647)(7 + Math.round(w * 100));
+    const brick = (bw, bh, bd, col, x, y, z, ry) => { const b = box(bw, bh, bd, col, x, y, z); b.rotation.set((rnd() - 0.5) * 0.6, ry || 0, (rnd() - 0.5) * 0.6); g.add(b); };
+    // התעלה מלאה בלבנים צבעוניות, בשתי שכבות
+    const N = Math.round((w + d) * 2 / 0.045) * 2;
+    for (let i = 0; i < N; i++) {
+      const t = rnd() * 2 * (w + d - 4 * fr), off = fr / 2 + (rnd() - 0.5) * (fr - 0.04); let x, z;
+      if (t < w - 2 * fr) { x = -w / 2 + fr + t; z = -d / 2 + off; } else if (t < 2 * (w - 2 * fr)) { x = -w / 2 + fr + t - (w - 2 * fr); z = d / 2 - off; }
+      else if (t < 2 * (w - 2 * fr) + d) { x = -w / 2 + off; z = -d / 2 + (t - 2 * (w - 2 * fr)); } else { x = w / 2 - off; z = -d / 2 + (t - 2 * (w - 2 * fr) - d); }
+      brick(rnd() < 0.5 ? 0.032 : 0.064, 0.019, 0.032, cols[i % cols.length], x, yb + (i % 2 ? 0.02 : 0) + rnd() * 0.02, z, rnd() * Math.PI);
+    }
+    // כמה דגמים בנויים על הלוח
+    for (let lv = 0; lv < 4; lv++) for (let q = 0; q < 4 - (lv > 1 ? 2 : 0); q++) { const b = box(0.064, 0.019, 0.032, cols[(lv + q) % 6], 0.06 + (q % 2) * 0.066, py + 0.006 + lv * 0.0195, -0.02 + Math.floor(q / 2) * 0.034); g.add(b); }
+    for (let i = 0; i < 5; i++) { const b = box(0.032, 0.019, 0.064, cols[i % 6], -0.2 + rnd() * 0.12, py + 0.006, (rnd() - 0.5) * (id - 0.1)); g.add(b); }
   } else if (c.type === 'dshelf') { // מדף תצוגה לפי מידה עם עבודות תלמידים
     const z0 = it.z != null ? it.z : c.z, dd = c.d;
     g.add(box(w, 0.022, dd, BIRCH, 0, z0, 0));
