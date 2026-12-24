@@ -32,13 +32,14 @@ function itemShape(room, it) {
     if (c.type === 'printer') inner += `<rect x="-0.22" y="-0.22" width="0.44" height="0.44" fill="#334155" rx="0.03"/>`;
     if (c.type === 'locker') for (let i = 1; i < 3; i++) inner += `<line x1="${-w / 2 + w * i / 3}" y1="${-d / 2}" x2="${-w / 2 + w * i / 3}" y2="${d / 2}" stroke="#7c5a2e" stroke-width="0.01"/>`;
     if (c.type === 'shadow') inner += `<line x1="${-w / 2 + 0.04}" y1="0" x2="${w / 2 - 0.04}" y2="0" stroke="#fff" stroke-width="0.03"/>`;
-    if (c.type === 'legotable') for (let i = -2; i <= 2; i++) for (let j = -1; j <= 1; j++) inner += `<circle cx="${i * w / 6}" cy="${j * d / 4}" r="0.02" fill="#15803d"/>`;
+    if (c.type === 'legotable') for (let i = -2; i <= 2; i++) for (let j = -1; j <= 1; j++) if (j) inner += `<circle cx="${i * w / 6}" cy="${j * d / 3}" r="0.02" fill="#15803d"/>`;
     if (c.type === 'lighttable') inner += `<rect x="${-w / 2 + 0.05}" y="${-d / 2 + 0.05}" width="${w - 0.1}" height="${d - 0.1}" fill="#fff" stroke="#facc15" stroke-width="0.01"/>`;
     if (c.type === 'shelf') for (let i = 1; i < 4; i++) inner += `<line x1="${-w / 2 + w * i / 4}" y1="${-d / 2}" x2="${-w / 2 + w * i / 4}" y2="${d / 2}" stroke="#7c5a2e" stroke-width="0.01"/>`;
   }
   // ב-SVG ציר y הפוך: rot 0 = פונה צפונה (+y בתוכנית) = למעלה במסך
   const rot = it.rot || 0; // rot 0 = פונה צפונה = למעלה במסך; SVG מסובב עם כיוון השעון
-  const lbl = c.type === 'chair' || c.type === 'pouf' || c.wallMount ? '' : `<text x="0" y="0.04" font-size="0.14" text-anchor="middle" fill="#3b2a12" transform="rotate(${-rot})" style="pointer-events:none">${it.code}</text>`;
+  const up = c.type !== 'round' && c.type !== 'rug' && Math.abs(Math.sin(rot * Math.PI / 180)) > 0.7 && w > 1; // רהיט ארוך שעומד לאורך: הטקסט לאורכו
+  const lbl = c.type === 'chair' || c.type === 'pouf' || c.type === 'panel' || c.wallMount ? '' : `<text x="0" y="0.04" font-size="0.14" text-anchor="middle" fill="#3b2a12" transform="rotate(${(up ? -90 : 0) - rot})" style="pointer-events:none">${E.labelText(it) || it.code}</text>`;
   return `<g transform="translate(${it.x},${sy(room, it.y)}) rotate(${rot})">${inner}${lbl}</g>`;
 }
 
@@ -83,8 +84,10 @@ export function drawPlan(host, room, items, opts) {
     s += `<line x1="${seg[0]}" y1="${seg[1]}" x2="${seg[2]}" y2="${seg[3]}" stroke="#5eada3" stroke-width="0.1"/>`;
   }
   // פתחים
-  (room.openings || []).forEach(o => {
-    const r = openingRect(room, o);
+  // חלון עליון (מעל גובה דלת) מצויר ראשון ודק, כדי שלא יסתיר דלת שמתחתיו
+  const high = o => o.type === 'window' && (o.sill || 0) >= 2;
+  (room.openings || []).slice().sort((a, b) => high(b) - high(a)).forEach(o => {
+    const r = openingRect(room, o, high(o) ? 0.05 : undefined);
     const col = o.type === 'door' ? '#fff' : o.type === 'window' ? '#bae6fd' : (o.sill || 0) > 1.0 || !o.depth ? '#e2e8f0' : '#94a3b8';
     s += `<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" fill="${col}" stroke="#0f1f2e" stroke-width="0.012"/>`;
     if (o.type === 'door') {
@@ -101,6 +104,11 @@ export function drawPlan(host, room, items, opts) {
   // פריטים
   items.filter(it => C[it.code]).sort((a, b) => ((C[a.code].type === 'rug' ? -1 : 0) + (C[a.code].wallMount ? 1 : 0)) - ((C[b.code].type === 'rug' ? -1 : 0) + (C[b.code].wallMount ? 1 : 0))).forEach(it => {
     s += `<g class="it${it.id === opts.selected ? ' sel' : ''}${bad.has(it.id) ? ' bad' : ''}" data-id="${it.id}">${itemShape(room, it)}</g>`;
+  });
+  // מעברים צרים: קו מקווקו עם המרחק, בין שני האזורים
+  (opts.tight || []).filter(t => t.gap < 0.75).forEach(t => {
+    const x1 = t.from.x, y1 = sy(room, t.from.y), x2 = t.to.x, y2 = sy(room, t.to.y), mx = (x1 + x2) / 2, my = (y1 + y2) / 2, col = t.gap < 0.6 ? '#dc2626' : '#d97706';
+    s += `<g style="pointer-events:none"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="0.035" stroke-dasharray="0.07 0.05"/><rect x="${mx - 0.24}" y="${my - 0.1}" width="0.48" height="0.2" rx="0.1" fill="${col}"/><text x="${mx}" y="${my + 0.045}" font-size="0.13" font-weight="700" text-anchor="middle" fill="#fff">${Math.round(t.gap * 100)} ס״מ</text></g>`;
   });
   // מרחקים לפריט הנבחר
   const sel = items.find(i => i.id === opts.selected);

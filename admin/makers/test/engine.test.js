@@ -250,3 +250,23 @@ console.log('OK12');
   Object.keys(E.CATALOG).forEach(code => assert.ok(!/יאשה|עלות|מחיר|הערכה/.test(E.clientName({ code, name: '' })), code + ' client name is clean'));
   console.log('OK20 client quote packages');
 }
+
+{
+  // סידור לפי אזורים (אייל 24.12): קיר כוח, ספרייה, קיר השראה, גלריה ולגו; מרווחים קטנים לפני שמורידים שולחן
+  const door = { id: 'd', wall: 'S', type: 'door', offset: 0.4, width: 0.9, sill: 0, height: 2.1 }, mk = (L, W) => ({ L, W, H: 2.8, openings: [door] });
+  [[5, 5], [4.5, 6], [6, 7], [7.2, 5.6], [9, 7]].forEach(([L, W]) => {
+    const room = mk(L, W), r = E.autoLayout(room, { seating: 'zones' }), n = L + 'x' + W, code = c => r.items.filter(i => i.code === c).length;
+    assert.strictEqual(E.validate(room, r.items).filter(i => i.level === 'error').length, 0, n + ' no errors');
+    assert.ok(r.items.some(i => i.id === 'bench2' || i.id === 'drawers'), n + ' full power wall'); assert.ok(code('T01'), n + ' title');
+    assert.strictEqual(r.seating.placed, 2, n + ' keeps both tables'); assert.strictEqual(E.chairCount(r.items), 18, n + ' 18 places');
+    const opp = { N: 'S', S: 'N', E: 'W', W: 'E' }[r.centralWall], q = r.items.filter(i => /^QW/.test(i.code));
+    assert.ok(q.length >= 3, n + ' quotes'); assert.ok(new Set(q.map(i => E.CATALOG[i.code].font)).size >= 3); assert.ok(q.some(i => i.wall === opp));
+    const sh = r.items.find(i => i.id === 'shelf'); assert.ok(sh && sh.wall !== opp, n + ' library by the power wall');
+  });
+  const big = E.autoLayout(mk(8, 7), { seating: 'zones' }); assert.ok(big.items.some(i => i.code === 'LG1') && !big.items.some(i => i.group === 'lego' && E.CATALOG[i.code].type === 'chair'), 'lego without chairs');
+  assert.ok(E.autoLayout(mk(8, 7), { seating: 'zones', middle: 'bench' }).items.some(i => i.id === 'rb0'), 'carpentry tables in the middle');
+  const small = E.autoLayout(mk(5, 5), { seating: 'zones' }), t = E.tightSpots(small.items); assert.ok(t.length && t[0].score < 90, 'tight passage gets a low score');
+  assert.ok(E.THEMES.length >= 4 && E.THEMES.every(x => E.PALETTE[x.look.central] && E.PALETTE[x.look.accent] && E.PALETTE[x.look.wall] && x.poufs.length === 5 && !x.look.floor));
+  const d = E.applyDesignOps({ items: [], prefs: {}, look: { floor: 'tile' } }, [{ op: 'look', key: 'theme', value: 'sea' }]); assert.strictEqual(d.state.look.floor, 'tile', 'theme keeps the floor'); assert.strictEqual(E.themeOf(d.state.look).id, 'sea');
+  console.log('OK21 zones layout');
+}

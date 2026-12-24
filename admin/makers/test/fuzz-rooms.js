@@ -14,6 +14,7 @@ for (let n = 0; n < N; n++) {
     if (!room.openings.some(q => q.wall === w && q.offset < o.offset + o.width && o.offset < q.offset + q.width)) room.openings.push(o); } });
   if (rnd() < 0.4) room.centralWall = pick(walls);
   const prefs = { extras: [].concat(pick(extrasPool), pick(extrasPool)), roundTables: rnd() < 0.5 ? null : 1 + Math.floor(rnd() * 3), softCorner: rnd() < 0.7, cart: false, panelFull: rnd() < 0.5 };
+  if (process.argv[5] === 'zones' || n % 2) prefs.seating = 'zones'; // חצי מהחדרים בסידור ברירת המחדל לפי אזורים
   const R = E.autoLayout(room, prefs), it = R.items, tag = JSON.stringify({ room, prefs });
   const v = E.validate(room, it);
   v.filter(i => i.level === 'error').forEach(i => note('error: ' + i.rule, tag, i.msg));
@@ -21,6 +22,14 @@ for (let n = 0; n < N; n++) {
   v.filter(i => /תלוי על/.test(i.msg)).forEach(i => note('decor-on-opening', tag, i.msg));
   v.filter(i => /מסתיר חלון/.test(i.msg)).forEach(i => note('hides-window', tag, i.msg));
   if (it.some(i => i.code === 'A1') && !prefs.cart && prefs.extras.indexOf('A1') < 0) note('cart-unasked', tag, '');
+  if (prefs.seating === 'zones' && it.some(i => i.auto)) { // האזורים הקבועים (אייל 24.12)
+    const has = c => it.some(i => i.code === c), q = it.filter(i => /^QW/.test(i.code)).length;
+    if (!it.some(i => i.id === 'bench') || !it.some(i => i.id === 'panel')) note('zones: no power wall', tag, '');
+    if (!it.some(i => i.id === 'bench2' || i.id === 'drawers')) note('zones: single bench only', tag, '');
+    if (!it.some(i => E.CATALOG[i.code].type === 'shelf')) note('zones: no library', tag, '');
+    if (!has('T01')) note('zones: no title', tag, ''); if (q < 3) note('zones: quotes < 3', tag, q + ' quotes'); if (!has('G1')) note('zones: no gallery', tag, '');
+    if (R.seating.missing.length) note('zones: tables missing', tag, R.notes.join(' | ')); if (!has('LG1')) note('zones: no lego', tag, '');
+  } else if (prefs.seating === 'zones') note('zones: fallback', tag, '');
   // התנגשות גאומטרית בין פריטי רצפה (חוץ מפופים על השטיח)
   const fl = it.filter(i => E.onFloor(i.code) && E.CATALOG[i.code].type !== 'rug' && i.group !== 'rug');
   for (let a = 0; a < fl.length; a++) for (let b = a + 1; b < fl.length; b++) {
