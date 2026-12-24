@@ -937,7 +937,7 @@ function paint() {
   paintSel(); paintSelTools();
 }
 function itemsListHtml() {
-  const TYPE_ORDER = ['bench', 'heavy', 'panel', 'round', 'square', 'chair', 'shelf', 'cabinet', 'bins', 'printer', 'cart', 'rug', 'pouf'];
+  const TYPE_ORDER = ['bench', 'heavy', 'beechbench', 'panel', 'round', 'square', 'chair', 'shelf', 'cabinet', 'bins', 'printer', 'cart', 'rug', 'pouf'];
   const by = {};
   P.items.forEach(i => { const c = C[i.code]; if (!c) return; const k = i.code; by[k] = by[k] || { code: k, c, n: 0, free: 0 }; by[k].n++; if (!lockedItem(i)) by[k].free++; });
   const rows = Object.values(by).sort((a, b) => { const ta = TYPE_ORDER.indexOf(a.c.type), tb = TYPE_ORDER.indexOf(b.c.type); return (ta < 0 ? 99 : ta) - (tb < 0 ? 99 : tb) || (a.code > b.code ? 1 : -1); });
@@ -1305,10 +1305,10 @@ async function realistic3d(host) {
 /* ---------- גלריה וגרירה בתלת-ממד ---------- */
 const GAL_CATS = [
   ['הכל', () => true],
-  ['ריהוט ונגרות', c => !c.supplier && !c.wallMount && c.type !== 'cnc' && !['chair', 'pouf', 'rug', 'panel'].includes(c.type)],
+  ['ריהוט ונגרות', c => c.supplier !== 'העץ של יאשה' && !c.wallMount && c.type !== 'cnc' && !['chair', 'pouf', 'rug', 'panel'].includes(c.type)],
   ['ישיבה ופינה רכה', c => ['chair', 'pouf', 'rug'].includes(c.type)],
   ['קיר, לוחות ושילוט', c => c.type === 'panel' || c.wallMount || c.type === 'cnc'],
-  ['העץ של יאשה', c => !!c.supplier]
+  ['העץ של יאשה', c => c.supplier === 'העץ של יאשה']
 ];
 let galCat = 0, sel3 = null;
 function galleryItems() {

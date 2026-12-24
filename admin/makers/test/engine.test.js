@@ -315,3 +315,17 @@ console.log('OK12');
   const row = E.pricing(two.items, {}).rows.find(r => r.code === 'W1'); assert.strictEqual(row.cost, 5310); assert.strictEqual(row.markup, 80); assert.strictEqual(E.clientName(row), 'שולחן נגרים כבד מעץ מלא, רגליים מסיביות, 2 מלחציים'); assert.strictEqual(E.clientSize ? E.clientSize(row) : '', E.clientSize ? '200×100×60 ס״מ' : '');
   console.log('OK24 heavy carpentry table');
 }
+{
+  // שולחן נגרים קנוי R1 (אייל 24.12): רק לפי בקשה, בלי כיסאות, גובה קבוע, רכש 30%, בלי שם הספק ללקוח
+  const room = { L: 7, W: 7, H: 2.9, openings: [{ id: 'd', wall: 'S', type: 'door', offset: 0.4, width: 0.9, sill: 0, height: 2.1 }] };
+  const lay = p => E.autoLayout(room, Object.assign({ seating: 'zones' }, p)), n = r => r.items.filter(i => i.code === 'R1').length;
+  assert.strictEqual(n(lay()), 0, 'never by itself');
+  ['young', 'older'].forEach(age => {
+    const r = lay({ age, extras: ['R1'] }), it = r.items.find(i => i.code === 'R1'); assert.strictEqual(n(r), 1);
+    assert.strictEqual(r.items.filter(i => i !== it && i.group === it.group).length, 0, 'no chairs'); assert.strictEqual(it.h || E.CATALOG.R1.h, 0.85, 'fixed height');
+    const v = E.validate(room, r.items); assert.deepStrictEqual(v.filter(i => i.level === 'error'), []); assert.ok(v.some(i => i.rule === 'height' && i.level === 'info'), 'height note');
+    const row = E.pricing(r.items, {}).rows.find(x => x.code === 'R1'); assert.strictEqual(row.cost, 2898); assert.strictEqual(row.markup, 30); assert.strictEqual(row.purchased, true);
+    assert.strictEqual(E.clientName(row), 'שולחן נגרים מקצועי מעץ בוק, 2 מלחציים ומדף'); console.log('R1 client unit', row.unit);
+  });
+  console.log('OK25 bought beech workbench');
+}
