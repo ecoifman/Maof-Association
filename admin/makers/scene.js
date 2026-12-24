@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const E = window.MakerEngine, C = E.CATALOG;
 const BIRCH = 0xe9d3b0, PINE = 0xd6b17a, WALL = 0xf6f1e9, TEAL = 0x8fbfb8;
-const POUF_COLS = [0xc4714f, 0xd8a43c, 0xa9b596, 0xe6ad8c, 0x5e8f8f]; // טרקוטה, חרדל, מרווה, אפרסק, טורקיז מעומעם
+const POUF_COLS = [0xd89f1d, 0x808a5f, 0xc08a78, 0x9d562c, 0x4a707a]; // חרדל, זית, ורוד מאובק, חלודה, טורקיז אפרפר
 const LOGO_COLS = [0xd9645a, 0xe59bb6, 0x5eada3, 0xe8c55a, 0x5b8fc9]; // צבעי הלוגו, מעומעמים
 
 /* סיבי עץ: מרקם בהיר עם סיבים עדינים, נכפל בצבע העץ (בירץ׳/אורן) */
@@ -356,11 +356,14 @@ function buildItem(it) {
       m.position.z = d / 2 + 0.006;
     }
   } else if (c.type === 'rug') { // שטיח עגול-אליפטי קרם (אייל 24.12)
-    const m = new THREE.Mesh(new THREE.CircleGeometry(0.5, 48), mat(0xeee2c8, { roughness: 1 })); m.scale.set(w, d, 1); m.rotation.x = -Math.PI / 2; m.position.y = 0.006; m.receiveShadow = true; g.add(m);
-    const m2 = new THREE.Mesh(new THREE.CircleGeometry(0.5, 48), mat(0xd8b062, { roughness: 1 })); m2.scale.set(w * 0.55, d * 0.55, 1); m2.rotation.x = -Math.PI / 2; m2.position.y = 0.008; m2.receiveShadow = true; g.add(m2);
+    const m = new THREE.Mesh(new THREE.CircleGeometry(0.5, 48), mat(0xf7e3c8, { roughness: 1 })); m.scale.set(w, d, 1); m.rotation.x = -Math.PI / 2; m.position.y = 0.006; m.receiveShadow = true; g.add(m);
+    const m2 = new THREE.Mesh(new THREE.CircleGeometry(0.5, 48), mat(0xdda63a, { roughness: 1 })); m2.scale.set(w * 0.55, d * 0.55, 1); m2.rotation.x = -Math.PI / 2; m2.position.y = 0.008; m2.receiveShadow = true; g.add(m2);
   } else if (c.type === 'pouf') { // פופים בצבעי הטרקוטה והירוק הרך: עגולים וקוביות
     const k = it.id.charCodeAt(it.id.length - 1) % 5, col = POUF_COLS[k];
     if (k % 2) g.add(box(w * 0.9, h, w * 0.9, col, 0, 0, 0, { roughness: 1 })); else { const p = cyl(w / 2, h, col, 0, 0, 0, 24); p.material = mat(col, { roughness: 1 }); g.add(p); }
+  }
+  if (c.type === 'legotable') { // שטיח טורקיז מאובק מתחת לשולחן הלגו (מראה טרקוטה וירוק רך, 24.12)
+    const rg = new THREE.Mesh(new THREE.PlaneGeometry(w + 1.3, d + 1.3), mat(0x657f7a, { roughness: 1 })); rg.rotation.x = -Math.PI / 2; rg.position.y = 0.005; rg.receiveShadow = true; g.add(rg);
   }
   return g;
 }
@@ -479,7 +482,7 @@ export function createScene(host) {
       const rug = (items || []).find(o => o.id === 'rug');
       if (rug && wl === lk.accentWall) { // ציור קיר: שלוש קשתות חרדל, אפרסק וקרם מאחורי הפינה הרכה
         const tc = (rug.x - f.o[0]) * f.dir[0] + (rug.y - f.o[1]) * f.dir[1];
-        [[0.75, 1.5, 0xd8a43c, -0.35], [0.65, 1.25, 0xe6ad8c, 0.15], [0.55, 1.0, 0xefe3cc, 0.6]].forEach(([r, hh, cl, dx], i) => {
+        [[0.75, 1.5, 0xe3a63c, -0.35], [0.65, 1.25, 0xedb083, 0.15], [0.55, 1.0, 0xf7e3c8, 0.6]].forEach(([r, hh, cl, dx], i) => {
           const sh = new THREE.Shape(); sh.moveTo(-r, 0); sh.lineTo(-r, hh - r); sh.absarc(0, hh - r, r, Math.PI, 0, true); sh.lineTo(r, 0); sh.closePath();
           const m = new THREE.Mesh(new THREE.ShapeGeometry(sh, 24), mat(cl, { roughness: 0.9 })); face(m, at(Math.max(r, Math.min(len - r, tc + dx)), 0.12, 0.004 + i * 0.002)); m.receiveShadow = true; roomGroup.add(m);
         });

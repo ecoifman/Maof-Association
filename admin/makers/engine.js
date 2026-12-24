@@ -934,9 +934,9 @@
 
   /* ---------- עיצוב בטקסט: פעולות מובנות שה-AI מחזיר, מוגבלות לקטלוג, לחוקים ולבנק החומרים ---------- */
   // בנק הצבעים: צבעי הלוגו המעומעמים + ניטרליים (מספריית ה-CNC והאפיון)
-  var PALETTE = { white: ['#f6f1e9', 'לבן חם'], cream: ['#efe6d6', 'קרם'], grey: ['#d9d6cf', 'אפור בהיר'], teal: ['#8fbfb8', 'טורקיז מעומעם'], tealDeep: ['#5e9e9c', 'טורקיז עמוק'],
+  var PALETTE = { white: ['#f6f1e9', 'לבן חם'], cream: ['#f3e6d2', 'קרם'], grey: ['#d9d6cf', 'אפור בהיר'], teal: ['#8fbfb8', 'טורקיז מעומעם'], tealDeep: ['#5e9e9c', 'טורקיז עמוק'],
     red: ['#c46a55', 'אדום מעומעם'], pink: ['#c56b8e', 'ורוד מעומעם'], yellow: ['#d8b062', 'צהוב מעומעם'], blue: ['#4d6c9c', 'כחול מעומעם'], sand: ['#e4d3b4', 'חול'], birch: ['#e9d3b0', 'בירץ׳'],
-    terracotta: ['#c4714f', 'טרקוטה'], sage: ['#a9b596', 'ירוק מרווה רך'], peach: ['#e6ad8c', 'אפרסק'] };
+    terracotta: ['#d08a62', 'טרקוטה'], sage: ['#b7c39c', 'ירוק מרווה רך'], peach: ['#edb083', 'אפרסק'] };
   var FLOORS = { tile: ['#d9d6cf', 'אריחים אפורים (קיים)'], wood: ['#c9a87c', 'פרקט עץ בהיר'], vinyl: ['#b8c4c2', 'PVC אפור-ירוק'], rubber: ['#7a8b99', 'גומי כחול-אפור'] };
   // אייל 24.12: "תעבור לטרקוטה וירוק רך": קיר הכוח טרקוטה, קיר הפינה הרכה ירוק מרווה, שאר הקירות קרם, פרקט עץ בהיר
   var LOOK_DEFAULT = { wall: 'cream', central: 'terracotta', accentWall: 'auto', accent: 'sage', floor: 'wood' };
@@ -1073,12 +1073,13 @@
       has('cabinet') ? 'closed birch cabinets with engraved doors' : '',
       has('bins') ? 'the tall birch cubby unit with transparent clear-plastic pull-out boxes' : '',
       has('shelf') ? 'the shelf drawers in the same muted colours as drawn' : '',
-      has('rug') ? 'a soft round cream wool rug' + (has('pouf') ? ' with fabric poufs (round and cube) in terracotta, mustard, soft sage green, peach and dusty teal, exactly where drawn' : '') + '; on the wall behind it a painted mural of three overlapping arches in mustard, peach and cream' : '',
+      has('rug') ? 'a soft round cream wool rug (#F7E3C8 with a mustard #DDA63A inner circle)' + (has('pouf') ? ' with fabric poufs (round and cube) in mustard #D89F1D, olive green #808A5F, dusty rose #C08A78, rust #9D562C and slate teal #4A707A, exactly where drawn' : '') + '; on the wall behind it a painted mural of three overlapping arches in mustard #E3A63C, peach #EDB083 and cream #F7E3C8' : '',
       'warm, inviting colour scheme: matte painted walls exactly in the colours given, warm white light from simple cream pendant lamps',
       has('cnc') ? 'CNC-cut birch plywood title letters and wall decor, and zone signs as birch plywood plaques with laser-engraved dark Hebrew text, same shapes, sizes and colours as drawn' : '',
       has('dshelf') ? 'birch wall display shelves with students\' maker projects on them (cardboard models, small robots, clay figures, colourful 3D prints), exactly where drawn' : '',
       has('openshelf') ? 'a tall narrow open birch shelf unit (slim square posts, five open shelves, no back) with materials boxes, books and small projects on it' : '',
       has('boomerang') ? 'the birch boomerang-shaped wall shelf unit (a tall slanted diamond-shaped plywood back with five short shelves) holding books, small maker projects and a plant, exactly where drawn' : '',
+      has('legotable') ? 'a low-pile dusty teal (#657F7A) rug under the LEGO table' : '',
       items.some(function (i) { return i.code === 'LG1'; }) ? 'the LEGO table: a light birch plywood table with thick rounded panel legs, a recessed grey LEGO baseplate with visible studs in the middle with small colourful LEGO models built on it, surrounded by a sunken trough all around the edge filled to the brim with loose colourful LEGO bricks, clearly recognisable as a LEGO building table' : '',
       items.some(function (i) { return i.code === 'Y5'; }) ? 'the low mobile LEGO table: its top is a green LEGO baseplate with visible round studs, with colourful LEGO bricks scattered on it and a half-built colourful LEGO model in the middle, clearly recognisable as a LEGO building table' : '',
       sup ? 'supplier furniture in natural light wood' : '',
