@@ -1217,7 +1217,8 @@
 
   /* ---------- פרומפט להדמיה: ה-AI מלביש בלבד ----------
      קצר ומחייב: "רק חומרים ותאורה". רשימות פריטים ארוכות גרמו למודל לצייר מחדש את החדר (13.12) */
-  function renderPrompt(room, items, style, look) {
+  function renderPrompt(room, items, style, look, opts) {
+    var noSigns = !!(opts && opts.signsHidden);
     var has = function (t) { return items.some(function (i) { return CATALOG[i.code] && CATALOG[i.code].type === t; }); };
     var sup = items.some(function (i) { return CATALOG[i.code] && CATALOG[i.code].supplier; });
     var mats = [
@@ -1230,7 +1231,7 @@
       has('shelf') ? 'the cubby bins in terracotta, mustard, sage green, cream and clear plastic, as drawn' : '',
       has('rug') ? 'a soft round cream wool rug (#F7E3C8 with a mustard #DDA63A inner circle)' + (has('pouf') ? ' with fabric poufs (round and cube) in mustard #D89F1D, olive green #808A5F, dusty rose #C08A78, rust #9D562C and slate teal #4A707A, exactly where drawn' : '') + '; on the wall behind it a painted mural of three overlapping arches in mustard #E3A63C, peach #EDB083 and cream #F7E3C8' : '',
       'warm, inviting colour scheme: matte painted walls exactly in the colours given, warm white light from simple cream pendant lamps',
-      has('cnc') ? 'CNC-cut birch plywood title letters and wall decor, and zone signs as birch plywood plaques with laser-engraved dark Hebrew text, same shapes, sizes and colours as drawn' : '',
+      has('cnc') ? (noSigns ? 'CNC-cut birch plywood wall decor (gears, tools) exactly as drawn. There are NO signs, plaques, letters, words or logos anywhere in the room: the wall areas around the decor stay plain painted wall (the real signs are added afterwards)' : 'CNC-cut birch plywood title letters and wall decor, and zone signs as birch plywood plaques with laser-engraved dark Hebrew text, same shapes, sizes and colours as drawn') : '',
       has('dshelf') ? 'birch wall display shelves with students\' maker projects on them (cardboard models, small robots, clay figures, colourful 3D prints), exactly where drawn' : '',
       has('openshelf') ? 'a tall narrow open birch shelf unit (slim square posts, five open shelves, no back) with materials boxes, books and small projects on it' : '',
 has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm deep shelves) full of the children\'s own creations: cardboard models, small robots, clay figures, wooden toys and colourful 3D prints, like a small exhibition' : '',

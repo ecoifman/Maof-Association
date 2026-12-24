@@ -165,6 +165,7 @@ function floorTex(tile, L, W, base) {
 }
 
 /* --- רהיטים, בקואורדינטות מקומיות: w לאורך X, d לאורך Z, חזית לכיוון +Z --- */
+const isSign = it => { const c = C[it.code]; return !!(c && c.type === 'cnc' && ['T', 'Z', 'L'].indexOf(c.group) >= 0); };
 function buildItem(it) {
   const c = C[it.code], g = new THREE.Group(), w = it.w || c.w, d = it.d || c.d, h = it.h || c.h;
   if (c.type === 'bench') {
@@ -591,7 +592,7 @@ export function createScene(host) {
     // רהיטים
     items.forEach(it => {
       if (!C[it.code]) return;
-      const g = buildItem(it.id === 'panel' && items.some(o => o.code === 'T01') ? Object.assign({}, it, { hasT01: true }) : it); g.position.copy(P(it.x, it.y, 0)); g.rotation.y = Math.PI - (it.rot || 0) * Math.PI / 180; g.userData.itemId = it.id; groups[it.id] = g; roomGroup.add(g);
+      const g = buildItem(it.id === 'panel' && items.some(o => o.code === 'T01') ? Object.assign({}, it, { hasT01: true }) : it); g.position.copy(P(it.x, it.y, 0)); g.rotation.y = Math.PI - (it.rot || 0) * Math.PI / 180; g.userData.itemId = it.id; g.userData.sign = isSign(it); groups[it.id] = g; roomGroup.add(g);
     });
     // השמש נכנסת מהקיר עם הכי הרבה חלונות, בזווית של אור אחר הצהריים, כך שהצללים נופלים לתוך החדר
     const win = {}; (room.openings || []).filter(o => o.type === 'window').forEach(o => { win[o.wall] = (win[o.wall] || 0) + o.width; });
@@ -621,8 +622,13 @@ export function createScene(host) {
     if (room0) { camera.position.set(room0.L / 2, Math.max(room0.L, room0.W) * 1.4, -room0.W / 2 + Math.max(room0.L, room0.W) * 0.9); controls.target.set(room0.L / 2, 0.6, -room0.W / 2); }
     invalidate(false);
   }
-  function snapshot(maxW) {
-    renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); if (composer !== false) hqRender();
+  /* opts.hideSigns: שלטי CNC (כותרת, שלטי אזור, לוגו) מוסתרים רק בצילום הזה, כדי שמודל ההדמיה יקבל קיר נקי ולא ימציא עברית.
+     השלטים האמיתיים מודבקים אחר כך מעל ההדמיה (signFix), מתוך צילום רגיל שבו הם גלויים */
+  function snapshot(maxW, opts) {
+    const hid = opts && opts.hideSigns ? Object.values(groups).filter(g => g.userData.sign && g.visible) : [];
+    hid.forEach(g => { g.visible = false; });
+    try { renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); if (composer !== false) hqRender(); }
+    finally { hid.forEach(g => { g.visible = true; }); if (hid.length) { renderer.shadowMap.needsUpdate = true; invalidate(); } }
     const src = renderer.domElement, s = Math.min(1, (maxW || 1600) / src.width);
     const c = document.createElement('canvas'); c.width = Math.round(src.width * s); c.height = Math.round(src.height * s);
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
@@ -656,7 +662,7 @@ export function createScene(host) {
     const old = groups[it.id]; if (!old || !C[it.code]) return;
     roomGroup.remove(old); old.traverse(o => { if (o.isMesh) o.geometry.dispose(); });
     const g = buildItem(it.id === 'panel' && (items || []).some(o => o.code === 'T01') ? Object.assign({}, it, { hasT01: true }) : it);
-    g.position.copy(P(it.x, it.y, 0)); g.rotation.y = Math.PI - (it.rot || 0) * Math.PI / 180; g.userData.itemId = it.id; groups[it.id] = g; roomGroup.add(g);
+    g.position.copy(P(it.x, it.y, 0)); g.rotation.y = Math.PI - (it.rot || 0) * Math.PI / 180; g.userData.itemId = it.id; g.userData.sign = isSign(it); groups[it.id] = g; roomGroup.add(g);
     if (hlId === it.id) highlight(it.id); invalidate();
   }
   /* רק קירות ורצפה (מהיר יותר מ-pick בזמן גרירה) */
