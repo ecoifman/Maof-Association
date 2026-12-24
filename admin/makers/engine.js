@@ -995,7 +995,14 @@
     }
     var cx = (zone.x0 + zone.x1) / 2, cy = (zone.y0 + zone.y1) / 2;
     // תיבת הקבוצה בפועל (שולחן + כל הכיסאות), כדי שהמעבר בין קבוצות יעמוד בבדיקת החוקים
+    // אותן נקודות נבדקות שוב ושוב לכל נקודת פתיחה, ולכן התיבה מחושבת פעם אחת לכל סוג שולחן ונקודה
+    var boxCache = {};
     function groupBox(code, c) {
+      var m = boxCache[code] || (boxCache[code] = new Map()), b = m.get(c);
+      if (!b) m.set(c, b = groupBox1(code, c));
+      return b;
+    }
+    function groupBox1(code, c) {
       return tableGroup(code, c[0], c[1], prefs, 'g').map(function (o) { return bbox(footprint(o)); }).reduce(function (a, b) { return { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) }; });
     }
     function greedy(first) {
@@ -1003,11 +1010,16 @@
       for (var k2 = 1; k2 < tables.length; k2++) {
         var r = groupR(tables[k2]), best = null, code2 = tables[k2];
         candsFor(r).forEach(function (c) {
-          if (pl.some(function (p) { return Math.hypot(p.c[0] - c[0], p.c[1] - c[1]) < p.r + r + RULES.tableGap - 0.4; })) return;
+          var near = Infinity, i, p, h;
+          for (i = 0; i < pl.length; i++) {
+            p = pl[i]; h = Math.hypot(p.c[0] - c[0], p.c[1] - c[1]);
+            if (h < p.r + r + RULES.tableGap - 0.4) return;
+            if (h < near) near = h;
+          }
+          if (best && -near <= best.s) return; // לא טוב מהמועמד הקיים, אין צורך לבדוק מעברים
           var gb = groupBox(code2, c);
-          if (pl.some(function (p) { return rectGap(p.b, gb) < RULES.tableGap; })) return;
-          var s2 = -Math.min.apply(null, pl.map(function (p) { return Math.hypot(p.c[0] - c[0], p.c[1] - c[1]); }));
-          if (!best || s2 > best.s) best = { s: s2, c: c };
+          for (i = 0; i < pl.length; i++) if (rectGap(pl[i].b, gb) < RULES.tableGap) return;
+          best = { s: -near, c: c };
         });
         if (!best) break;
         pl.push({ c: best.c, r: r, b: groupBox(code2, best.c) });
