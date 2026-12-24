@@ -817,9 +817,9 @@ function view3d() {
     // הדמיה תמיד מגובה עין: מהתמונה הנבחרת, ואם מסתכלים מבחוץ, מהתמונה המכוילת הראשונה (או מהכניסה)
     let ph = P.photos.find(p => p.id === photoSel);
     if (scene3.mode !== 'photo') { ph = P.photos.find(p => p.cam); scene3.setCamera(ph ? ph.cam : defaultCam()); await new Promise(r => setTimeout(r, 300)); toast(ph ? 'ההדמיה נוצרת מהזווית של תמונה מכוילת, לא מהמבט מבחוץ' : 'ההדמיה נוצרת מגובה עין מהכניסה, לא מהמבט מבחוץ', 5000); }
-    const shot = scene3.snapshot(1280), labels = labelsFor(scene3, P.items), signs = signsFor(scene3, P.items);
+    const shot = scene3.snapshot(1280), labels = labelsFor(scene3, P.items), signs = signsFor(scene3, P.items), aiShot = signs.length && signFixOn() ? scene3.snapshot(1280, { hideSigns: true }) : shot;
     go('render');
-    await renderShot(shot, ph && ph.cam ? ph : (ph || null), labels, signs);
+    await renderShot(shot, ph && ph.cam ? ph : (ph || null), labels, signs, aiShot);
   };
   $('real3d').onclick = () => realistic3d(host);
   $('saveCam').onclick = () => { const p = P.photos.find(x => x.id === photoSel); if (p) { p.cam = readCam(); save(); toast('המצלמה נשמרה לתמונה'); } };
@@ -1084,11 +1084,12 @@ function paintRenders() {
   host.querySelectorAll('[data-pick]').forEach(c => c.onchange = () => { P.renders.find(r => r.id === c.dataset.pick).inReport = c.checked; save(); });
   host.querySelectorAll('[data-rdel]').forEach(b => b.onclick = () => { P.renders = P.renders.filter(r => r.id !== b.dataset.rdel); save(); paintRenders(); });
 }
-async function renderShot(shot, ph, labels, signs) {
+// shot = צילום התלת-ממד כפי שהוא (נשמר בהדמיה ומשמש להדבקת השלטים); aiShot = אותו צילום בלי שלטים, נשלח למודל
+async function renderShot(shot, ph, labels, signs, aiShot) {
   const rec = { id: E.uid('r'), photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };
   P.renders.push(rec); P.lastScene = shot; save(); paintRenders();
   try {
-    const r = await api('mk_render', { prompt: (P.promptManual && P.prompt ? P.prompt : E.renderPrompt(P.room, P.items, P.style, P.look)) + (ph && P.usePhoto ? '\nThe real-room photo shows the room as it is today. Treat it as an empty shell: take only bare wall paint, floor, ceiling, windows, doors and daylight from it. Remove everything that is in it today (whiteboard, boards, posters, cabinets, AC units, furniture); none of it appears in the result.' : ''), scene: shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, refs: P.styleRef !== false ? styleRefs(P) : [], model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
+    const r = await api('mk_render', { prompt: (P.promptManual && P.prompt ? P.prompt : E.renderPrompt(P.room, P.items, P.style, P.look, { signsHidden: !!(aiShot && aiShot !== shot) })) + (ph && P.usePhoto ? '\nThe real-room photo shows the room as it is today. Treat it as an empty shell: take only bare wall paint, floor, ceiling, windows, doors and daylight from it. Remove everything that is in it today (whiteboard, boards, posters, cabinets, AC units, furniture); none of it appears in the result.' : ''), scene: aiShot || shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, refs: P.styleRef !== false ? styleRefs(P) : [], model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
     rec.request_id = r.request_id; save(); poll(rec);
   } catch (e) { rec.status = 'error'; rec.error = e.message; save(); paintRenders(); }
 }
@@ -1104,7 +1105,8 @@ async function startRenders() {
   for (const ph of targets) {
     sc.setCamera((ph && ph.cam) || defaultCam());
     await new Promise(r => setTimeout(r, 400));
-    await renderShot(sc.snapshot(1280), ph && ph.cam ? ph : (ph || null), labelsFor(sc, P.items), signsFor(sc, P.items));
+    const signs = signsFor(sc, P.items);
+    await renderShot(sc.snapshot(1280), ph && ph.cam ? ph : (ph || null), labelsFor(sc, P.items), signs, signs.length && signFixOn() ? sc.snapshot(1280, { hideSigns: true }) : null);
   }
   sc.dispose();
   if ($('go')) $('go').disabled = false;
