@@ -29,15 +29,19 @@ export function quoteDoc(d) {
   const line = l => `<li><span>${esc(l.name)}${l.size ? ` <small>${esc(l.size)}</small>` : ''}</span>${l.qty != null ? `<b>${l.qty}${l.unit ? '' : ' יח׳'}${l.unit ? ' ' + esc(l.unit) : ''}</b>` : ''}</li>`;
   const terms = String(d.terms || '').split('\n').map(t => t.trim()).filter(Boolean);
   const c = CONTACT;
-  return `<header class="qh"><div><div class="qorg">עמותת מעוף לחינוך</div><div class="muted">ע״ר ${c.reg}</div></div><img src="assets/maof-logo.png" alt="מעוף לחינוך"></header>
+  const kind = k => d.pics.filter(p => p.kind === k), hero = kind('render')[0] || kind('shot')[0];
+  const fig = p => `<figure class="${p.kind}">${p.html}<figcaption>${esc(p.caption)}</figcaption></figure>`;
+  const group = (title, list, cls) => list.length ? `<section class="${cls}"><h2>${title}</h2><div class="${list.length > 1 && cls === 'qtoday' ? 'qg2' : ''}">${list.map(fig).join('')}</div></section>` : '';
+  return `<header class="qh"><div><div class="qorg">עמותת מעוף לחינוך</div><div>הקמת מרחבי מייקרים בגנים ובבתי ספר · ע״ר ${c.reg}</div></div><span class="qlogo"><img src="assets/maof-logo.png" alt="מעוף לחינוך"></span></header>
   <h1>הצעת מחיר להקמת מרחב מייקרים</h1>
+  ${hero && hero.plain ? `<div class="qhero">${hero.plain}</div>` : ''}
   <div class="qmeta"><div><span>לכבוד</span><b>${esc(d.to) || blank}</b>${d.role ? `<small>${esc(d.role)}</small>` : ''}</div><div><span>בית ספר / מוסד</span><b>${esc(d.school) || blank}</b></div><div><span>תאריך</span><b>${esc(d.date)}</b></div><div><span>ההצעה בתוקף עד</span><b>${esc(d.until)}</b></div></div>
   <section class="qintro">${paras(d.intro)}</section>
   <section class="qsum"><h2>סיכום ההצעה</h2><table class="t"><tbody>${d.quote.packages.map(p => `<tr><td>${esc(p.name)}</td><td>${ils(p.price)}</td></tr>`).join('')}</tbody><tfoot><tr><td>סה״כ לתשלום</td><td>${ils(d.quote.total)}</td></tr></tfoot></table></section>
   <h2 class="qbreak">מה כלול בכל חבילה</h2>
   ${d.quote.packages.map(p => `<section class="qpkg"><h3><span>${esc(p.name)}</span><span>${ils(p.price)}</span></h3>${p.lines.length ? `<ul${p.lines.length > 5 ? ' class="two"' : ''}>${p.lines.map(line).join('')}</ul>` : ''}</section>`).join('')}
   ${d.pay || terms.length ? `<section class="qterms"><h2>תנאים</h2><ul>${d.pay ? `<li>תנאי תשלום: ${esc(d.pay).replace(/\n/g, '<br>')}</li>` : ''}${terms.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}
-  ${d.pics.length ? `<div class="qpics"><h2>כך המרחב ייראה</h2>${d.pics.map(p => `<figure class="${p.id === 'plan' ? 'plan' : ''}">${p.html}<figcaption>${esc(p.caption)}</figcaption></figure>`).join('')}</div>` : ''}
+  ${d.pics.length ? `<div class="qpics">${group('המרחב היום', kind('today'), 'qtoday')}${group('כך המרחב ייראה: הדמיות', kind('render'), 'qr')}${group('המרחב בתלת-ממד', kind('shot'), 'qr')}${group('תוכנית המרחב', kind('plan'), 'qplan')}</div>` : ''}
   <section class="qend"><div><h2>לאישור ולשאלות</h2><p>לאישור ההצעה, חתמו והחזירו אותה בדוא״ל או בוואטסאפ. לכל שאלה או שינוי, נשמח לשיחה.</p>
       <p><b>${c.name}</b><br>${c.role}<br>טלפון: <a href="tel:+972${c.phone.replace(/\D/g, '').slice(1)}"><bdi dir="ltr">${c.phone}</bdi></a><br>דוא״ל: <a href="mailto:${c.email}">${c.email}</a><br>אתר: <a href="https://${c.site}">${c.site}</a></p></div>
     <div class="qsign"><h2>אישור הלקוח</h2><p>אנחנו מאשרים את ההצעה על סך <b>${ils(d.quote.total)}</b>.</p>${['שם ותפקיד', 'תאריך', 'חתימה וחותמת'].map(t => `<div><span>${t}</span>${blank}</div>`).join('')}</div></section>`;

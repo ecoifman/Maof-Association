@@ -1201,9 +1201,9 @@ async function startRenders() {
   sc.dispose();
   if ($('go')) $('go').disabled = false;
 }
-function defaultCam() {
+function defaultCam(toWall) {
   // עומדים ליד הקיר שמול הקיר המרכזי ומסתכלים אליו
-  const R = P.room, cw = P.centralWall || 'N';
+  const R = P.room, cw = toWall || P.centralWall || 'N';
   const pos = { N: { x: R.L / 2, y: 0.35, yaw: 0 }, S: { x: R.L / 2, y: R.W - 0.35, yaw: 180 }, E: { x: 0.35, y: R.W / 2, yaw: 90 }, W: { x: R.L - 0.35, y: R.W / 2, yaw: -90 } }[cw];
   return Object.assign({ h: 1.6, pitch: -10, fov: 70 }, pos);
 }
@@ -1263,33 +1263,40 @@ function viewOut() {
   $('lblOnO').onchange = () => { P.showLabels = $('lblOnO').checked; save(); viewOut(); };
   paintSignFix($("main"));
   $('print').onclick = () => window.print();
-  $('snap').onclick = async () => { P.lastScene = (await shoot()).data; save(); viewOut(); };
+  $('snap').onclick = async () => { P.lastScene = (await shoot())[0].data; save(); viewOut(); };
 }
 
-/* צילום תלת-ממד עדכני של החדר, מהזווית של התמונה המכוילת או מהכניסה */
-function shoot() {
-  return new Promise(res => {
-    const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1'; document.body.appendChild(d);
-    const sc = createScene(d); sc.update(P.room, P.items, P.centralWall, P.look);
-    const ph = P.photos.find(p => p.cam); sc.setCamera(ph ? ph.cam : defaultCam());
-    setTimeout(() => { const r = { data: sc.snapshot(1280), labels: labelsFor(sc, P.items) }; sc.dispose(); d.remove(); res(r); }, 500);
-  });
+/* צילומי תלת-ממד עדכניים של החדר: מהזווית של התמונה המכוילת (או מהכניסה). both = להצעת המחיר: מבט אל הקיר המרכזי ומבט ממנו */
+async function shoot(both) {
+  const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1'; document.body.appendChild(d);
+  const sc = createScene(d), ph = P.photos.find(p => p.cam), out = [];
+  sc.update(P.room, P.items, P.centralWall, P.look);
+  const opp = { N: 'S', S: 'N', E: 'W', W: 'E' };
+  for (const cam of both ? [defaultCam(), defaultCam(opp[P.centralWall || 'N'])] : [ph ? ph.cam : defaultCam()]) {
+    sc.setCamera(cam); await new Promise(r => setTimeout(r, 500));
+    out.push({ data: sc.snapshot(1280), labels: labelsFor(sc, P.items) });
+  }
+  sc.dispose(); d.remove(); return out;
 }
 
 /* ---------- שלב 6: הצעת מחיר ללקוח ----------
    הדף הזה מקבל רק את clientQuote (שם, מחיר וכמויות). עלויות ורווח לא נכתבים לדף, כך שהם לא יכולים להגיע ל-PDF */
-let quoteShot = null; // צילום התלת-ממד להצעה, לא נשמר באחסון; מתרענן כשהתכנון משתנה
+let quoteShots = null; // צילום התלת-ממד להצעה, לא נשמר באחסון; מתרענן כשהתכנון משתנה
 function viewQuote() {
   const q = quoteState(), doc = E.clientQuote(E.quotePackages(currentPricing(), P.items, q));
   if (!q.date) q.date = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   if (!q.days) q.days = 30;
   const def = quoteDefaults(P, E, r2);
-  const renders = P.renders.filter(r => r.url && r.status === 'done' && !staleRender(r));
+  const done = P.renders.filter(r => r.url && r.status === 'done'), renders = done.filter(r => !staleRender(r)), old = done.length - renders.length;
   const key = JSON.stringify([P.id, P.room, P.items, P.look]);
-  if (!quoteShot || quoteShot.key !== key) quoteShot = null;
-  const pics = () => renders.map((r, i) => ({ id: r.id, name: 'הדמיה ' + (i + 1), caption: 'הדמיה של המרחב', on: r.inReport !== false, html: withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r) }))
-    .concat({ id: 'shot', name: 'תלת-ממד של החדר', caption: 'מודל תלת-ממד של המרחב, במידות אמיתיות', on: !renders.length, html: quoteShot ? withLabels(`<img src="${quoteShot.data}" alt="">`, quoteShot.labels) : '<p class="hint">מכין תמונה…</p>' },
-      { id: 'plan', name: 'תוכנית קומה', caption: 'תוכנית קומה (מ׳)', on: true, html: planSvg(P.room, P.items, P.centralWall) })
+  if (!quoteShots || quoteShots.key !== key) quoteShots = null;
+  // תמונות החדר היום: המכוילות, ואם אין אז ארבע הראשונות
+  const today = P.photos.some(p => p.cam) ? P.photos.filter(p => p.cam).map(p => p.id) : P.photos.slice(0, 4).map(p => p.id);
+  const shotPic = (n, name, caption) => { const s = quoteShots && quoteShots.list[n]; return { id: n ? 'shot2' : 'shot', kind: 'shot', name, caption, on: !renders.length, html: s ? withLabels(`<img src="${s.data}" alt="">`, s.labels) : '<p class="hint">מכין תמונה…</p>', plain: s && `<img src="${s.data}" alt="">` }; };
+  const pics = () => P.photos.map((p, i) => ({ id: p.id, kind: 'today', name: 'החדר היום, תמונה ' + (i + 1), caption: 'המרחב היום', on: today.includes(p.id), html: `<img src="${p.data}" alt="">` }))
+    .concat(renders.map((r, i) => ({ id: r.id, kind: 'render', name: 'הדמיה ' + (i + 1), caption: 'הדמיה של המרחב', on: r.inReport !== false, html: withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r), plain: `<div class="lblwrap"><img src="${esc(r.url)}" alt="">${signFixHtml(r)}</div>` })),
+      shotPic(0, 'תלת-ממד, מבט אל קיר הכלים', 'מודל תלת-ממד של המרחב, במידות אמיתיות'), shotPic(1, 'תלת-ממד, מבט לכיוון השני', 'מודל תלת-ממד, מבט לכיוון השני'),
+      { id: 'plan', kind: 'plan', name: 'תוכנית קומה', caption: 'תוכנית קומה (מ׳)', on: true, html: planSvg(P.room, P.items, P.centralWall) })
     .map(p => Object.assign(p, { on: q.pics[p.id] != null ? q.pics[p.id] : p.on }));
   const F = (k, label, inp) => `<div class="f"><label>${label}</label>${inp}</div>`;
   const val = k => q[k] != null ? q[k] : def[k];
@@ -1303,7 +1310,7 @@ function viewQuote() {
       ${F('pay', 'תנאי תשלום', `<textarea data-q="pay" rows="2" placeholder="לא יופיע בהצעה אם נשאר ריק">${esc(q.pay)}</textarea>`)}
       ${F('terms', 'הערות ותנאים (שורה לכל סעיף)', `<textarea data-q="terms" rows="5">${esc(val('terms'))}</textarea>`)}
       <button class="lnk" id="qReset">↺ חזרה לנוסח ברירת המחדל</button>
-      <div class="f" style="margin-top:10px"><label>תמונות בהצעה</label>${pics().map(p => `<label class="qpic"><input type="checkbox" data-pic="${esc(p.id)}"${p.on ? ' checked' : ''}> ${esc(p.name)}</label>`).join('')}${renders.length ? '' : '<span class="hint">אין עדיין הדמיה עדכנית לחדר הזה. אפשר ליצור בשלב 4, והיא תופיע כאן.</span>'}</div>
+      <div class="f" style="margin-top:10px"><label>תמונות בהצעה</label>${pics().map(p => `<label class="qpic"><input type="checkbox" data-pic="${esc(p.id)}"${p.on ? ' checked' : ''}> ${esc(p.name)}</label>`).join('')}${renders.length ? (old ? `<span class="hint">עוד ${old} הדמיות נוצרו לפני השינויים האחרונים בתכנון ולכן לא נכנסות להצעה.</span>` : '') : `<div class="fitbox">${old ? `לחדר יש ${old} הדמיות, אבל כולן נוצרו לפני השינויים האחרונים בתכנון ולא תואמות לחדר, ולכן הן לא בהצעה.` : 'עוד אין הדמיות לחדר הזה.'} בינתיים מופיעות תמונות התלת-ממד. <button class="lnk" id="qRender">ליצירת הדמיות עדכניות ←</button></div>`}${P.photos.length ? '' : '<span class="hint">לא הועלו תמונות של החדר. מעלים אותן בשלב 1, והן יופיעו כאן.</span>'}</div>
       <div class="row"><button class="btn" id="qPrint">🖨 הדפסה / שמירה כ-PDF</button><button class="btn ghost" id="qBack">שינוי מחירים</button></div>
       <p class="hint" id="qMiss"></p>
     </div><div class="report quote" id="qdoc"></div></div>`;
@@ -1324,6 +1331,7 @@ function viewQuote() {
   });
   document.querySelectorAll('[data-pic]').forEach(el => el.onchange = () => { q.pics[el.dataset.pic] = el.checked; save(); draw(); });
   $('qReset').onclick = () => { delete q.intro; delete q.terms; save(); viewQuote(); };
+  if ($('qRender')) $('qRender').onclick = () => go('render');
   $('qBack').onclick = () => go('out');
   $('qPrint').onclick = async () => {
     await Promise.all([...$('qdoc').querySelectorAll('img')].map(i => i.decode().catch(() => {})));
@@ -1331,7 +1339,7 @@ function viewQuote() {
     window.addEventListener('afterprint', () => { document.title = t; }, { once: true });
     window.print();
   };
-  if (!quoteShot) shoot().then(s => { quoteShot = Object.assign(s, { key }); if (step === 'quote' && $('qdoc')) draw(); });
+  if (!quoteShots) shoot(true).then(list => { quoteShots = { key, list }; if (step === 'quote' && $('qdoc')) draw(); });
   // תנאי התשלום והתוקף שכבר הוגדרו במסך ההצעות של מערכת הניהול, פעם אחת לכל חדר
   if (!q.termsAsked && hubGet('token')) api('quote_catalog', {}, 30000).then(c => {
     q.termsAsked = true;
