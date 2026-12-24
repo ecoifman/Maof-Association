@@ -11,6 +11,8 @@ const E = window.MakerEngine, C = E.CATALOG;
 const BIRCH = 0xe9d3b0, PINE = 0xd6b17a, WALL = 0xf6f1e9, TEAL = 0x8fbfb8;
 const POUF_COLS = [0xd89f1d, 0x808a5f, 0xc08a78, 0x9d562c, 0x4a707a]; // חרדל, זית, ורוד מאובק, חלודה, טורקיז אפרפר
 const LOGO_COLS = [0xd9645a, 0xe59bb6, 0x5eada3, 0xe8c55a, 0x5b8fc9]; // צבעי הלוגו, מעומעמים
+// קופסאות הכוורת במראה החם (B2, 24.12): טרקוטה, חרדל, מרווה, קרם ופלסטיק שקוף
+const BIN_COLS = [0xc9774f, 0xd89f1d, 0x9fae84, 0xf1e4cc, 0xdfe7ea];
 
 /* סיבי עץ: מרקם בהיר עם סיבים עדינים, נכפל בצבע העץ (בירץ׳/אורן) */
 let woodMap = null;
@@ -186,7 +188,7 @@ function buildItem(it) {
     g.add(box(w, h, 0.006, 0xd8c39d, 0, 0, -d / 2 + 0.003));
     // מגירות צבעוניות בשתי השורות התחתונות
     let k = 0;
-    for (let j = 0; j < 2; j++) for (let i = 0; i < cols; i++) g.add(box(cw - 0.04, rh - 0.05, d - 0.06, LOGO_COLS[k++ % 5], -w / 2 + t + cw * (i + 0.5) - t / 2, j * rh + t + 0.01, 0.02));
+    for (let j = 0; j < 2; j++) for (let i = 0; i < cols; i++) g.add(box(cw - 0.04, rh - 0.05, d - 0.06, BIN_COLS[k++ % 5], -w / 2 + t + cw * (i + 0.5) - t / 2, j * rh + t + 0.01, 0.02));
   } else if (c.type === 'panel') {
     const z0 = it.z != null ? it.z : E.RULES.panelBottom;
     const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.018), [mat(BIRCH), mat(BIRCH), mat(BIRCH), mat(BIRCH), new THREE.MeshStandardMaterial({ map: pegTex(w, h, it.id === 'panel' || it.id === 'panelB' ? 'main' : 'side'), roughness: 0.8 }), mat(BIRCH)]);

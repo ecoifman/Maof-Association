@@ -1227,7 +1227,7 @@
       has('printer') ? 'the black 3D printer on its birch cabinet' : '',
       has('cabinet') ? 'closed birch cabinets with engraved doors' : '',
       has('bins') ? 'the tall birch cubby unit with transparent clear-plastic pull-out boxes' : '',
-      has('shelf') ? 'the shelf drawers in the same muted colours as drawn' : '',
+      has('shelf') ? 'the cubby bins in terracotta, mustard, sage green, cream and clear plastic, as drawn' : '',
       has('rug') ? 'a soft round cream wool rug (#F7E3C8 with a mustard #DDA63A inner circle)' + (has('pouf') ? ' with fabric poufs (round and cube) in mustard #D89F1D, olive green #808A5F, dusty rose #C08A78, rust #9D562C and slate teal #4A707A, exactly where drawn' : '') + '; on the wall behind it a painted mural of three overlapping arches in mustard #E3A63C, peach #EDB083 and cream #F7E3C8' : '',
       'warm, inviting colour scheme: matte painted walls exactly in the colours given, warm white light from simple cream pendant lamps',
       has('cnc') ? 'CNC-cut birch plywood title letters and wall decor, and zone signs as birch plywood plaques with laser-engraved dark Hebrew text, same shapes, sizes and colours as drawn' : '',
