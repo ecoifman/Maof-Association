@@ -1496,7 +1496,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
      תווית לכל אזור: שולחן נגרים, לוח כלי עבודה, שולחן עבודה, שולחן לגו, פינת ישיבה, ספריית חומרים (וגם מדפסת תלת-ממד).
      נקודת העיגון בראש הפריט (מטרים), כדי שהתווית תשב מעליו מכל זווית. */
   var LABELS = { bench: 'שולחן נגרים', panel: 'לוח כלי עבודה', round: 'שולחן עבודה', square: 'שולחן עבודה', table: 'שולחן עבודה',
-    legotable: 'שולחן לגו', lighttable: 'שולחן אור', rug: 'פינת ישיבה', shelf: 'ספריית חומרים', bins: 'ספריית חומרים', printer: 'מדפסת תלת-ממד' };
+    legotable: 'שולחן לגו', lighttable: 'שולחן אור', rug: 'פינת ישיבה', shelf: 'ספריית חומרים', bins: 'ספריית חומרים', printer: 'מדפסת תלת-ממד', gallery: 'גלריית יצירות' };
   function labelPoints(items) {
     var out = [];
     items.forEach(function (it) {
