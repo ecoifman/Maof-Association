@@ -23,6 +23,8 @@
     // המבנה לפי שולחנות נגרים לבתי ספר (4 עמדות, משטח עבה, מלחציים בקצוות). העלות היא הערכה: שולחן בוק מוכן עם 4 עמדות עולה 3,389 לפני מע״מ
     // (בר-גל BU-WB-24B, 24.12.2026), וזה גדול ממנו ובהזמנה. להחליף כשתגיע הצעה מנגר
     'W1': { type: 'heavy', name: 'שולחן נגרים כבד מעץ מלא, רגליים מסיביות, 2 מלחציים (מחיר משוער)', w: 2.0, d: 1.0, h: 0.6, extra: true, table: true, costNet: 4500 },
+    // שולחן נגרים קנוי (אייל 24.12): מידות ומחיר מדף המוצר, 24.12.2026. המידה כוללת מלחציים; המשטח עצמו 184×50. המחיר לצרכן כולל מע״מ, בלי הובלה והרכבה
+    'R1': { type: 'beechbench', name: 'שולחן נגרים מקצועי מעץ בוק, 2 מלחציים ומדף (RAMIA ADVANCED 2000, צלח)', w: 2.0, d: 0.65, h: 0.85, extra: true, table: true, supplier: 'צלח', price: 2898, sku: 'HB-N2000', url: 'https://www.z-tools.co.il/page_24974', img: 'https://www.z-tools.co.il/Media/Uploads/bsmedium/HB-N2000_1021_766.webp' },
     '4.1': { type: 'chair', name: 'כיסא בירץ׳ מושב 300', w: 0.35, d: 0.35, h: 0.6, seat: 0.3 },
     '4.2': { type: 'chair', name: 'כיסא בירץ׳ מושב 340', w: 0.35, d: 0.35, h: 0.64, seat: 0.34 },
     '5.1': { type: 'shelf', name: 'כוורת 1600 (ספריית חומרים)', w: 1.6, d: 0.4, h: 1.6 },
@@ -1252,6 +1254,7 @@
     // R8 פריטי חובה
     if (!items.some(function (i) { return CATALOG[i.code].type === 'shelf'; })) add('warn', 'spec', 'חסרה ספריית חומרים (כוורת)');
     if (!items.some(function (i) { return isTable(i.code) || (/^rb/.test(i.group || '') && CATALOG[i.code].type === 'bench'); })) add('warn', 'spec', 'חסרים שולחנות ישיבה');
+    items.filter(function (i) { return CATALOG[i.code].type === 'beechbench'; }).forEach(function (i) { add('info', 'height', 'שולחן הנגרים המקצועי בגובה קבוע של ' + Math.round(CATALOG[i.code].h * 100) + ' ס״מ, גבוה משולחנות הנגרים לגן עד ו׳ (' + Math.round(AGE_GROUPS.young.bench * 100) + '–' + Math.round(AGE_GROUPS.older.bench * 100) + ' ס״מ). מתאים לצוות ולתלמידים גבוהים', [i.id]); });
     // R10 שילוט וקישוטי CNC (catalog/cnc-decor/README.md)
     var cnc = items.filter(function (i) { return CATALOG[i.code] && CATALOG[i.code].type === 'cnc'; }), cwall = (items.filter(function (i) { return i.id === 'panel'; })[0] || {}).wall;
     ['T01', 'L01'].forEach(function (k) {
@@ -1740,6 +1743,7 @@
       'child-size birch plywood chairs with CNC-cut side frames and a hand-hole in the backrest',
       'the birch pegboards as a richly stocked, tidy shadow board, full of real tools with real depth and soft shadows: tools hang in labelled groups exactly as drawn (drills and saws at the top, all safety glasses together, all ear muffs together, measuring tools, scissors, screwdrivers, hammers, pliers and files together), each group inside a thin engraved outline, every hook filled',
       has('heavy') ? 'the large heavy carpentry island tables: thick solid beech tops with visible end grain and rows of round dog holes, massive square solid-wood legs with sturdy lower stretchers, a wooden-jaw vise at each short end' : '',
+      has('beechbench') ? 'the professional solid beech workbench: a pale unfinished edge-glued beech top with two rows of round dog holes, two wooden-jaw vises with black metal screws and wooden handles (one on the front at one end, one on the opposite end), trestle legs on floor runners and an open lower shelf' : '',
       has('printer') ? 'the black 3D printer on its birch cabinet' : '',
       has('cabinet') ? 'closed birch cabinets with engraved doors' : '',
       has('bins') ? 'the tall birch cubby unit with transparent clear-plastic pull-out boxes' : '',
@@ -1828,6 +1832,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
     var tc = CATALOG[code], out = [{ id: gid, code: code, x: x, y: y, rot: 0, group: gid }];
     prefs = Object.assign({ chairCode: '4.1', chairsPerRound: 6 }, prefs || {});
     if (tc.type === 'legotable' && !prefs.legoChairs) return out; // שולחן לגו עומד לבד (אייל 23.12), כיסאות רק כשמבקשים
+    if (tc.type === 'beechbench') return out; // עובדים בעמידה, בלי כיסאות, והגובה קבוע ולא לפי גיל
     if (tc.type === 'heavy') { // 3 כיסאות בכל צד ארוך; הקצוות פנויים למלחציים
       out[0].rot = prefs.rot || 0;
       for (var hs = 0; hs < 2; hs++) for (var hj = 0; hj < 3; hj++) {
@@ -2021,7 +2026,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
   /* ---------- תוויות הסבר בתלת-ממד ובהדמיה (אייל 23.12) ----------
      תווית לכל אזור: שולחן נגרים, לוח כלי עבודה, שולחן עבודה, שולחן לגו, פינת ישיבה, ספריית חומרים (וגם מדפסת תלת-ממד).
      נקודת העיגון בראש הפריט (מטרים), כדי שהתווית תשב מעליו מכל זווית. */
-  var LABELS = { bench: 'שולחן נגרים', heavy: 'שולחן נגרים כבד', panel: 'לוח כלי עבודה', round: 'שולחן עבודה', square: 'שולחן עבודה', table: 'שולחן עבודה',
+  var LABELS = { bench: 'שולחן נגרים', heavy: 'שולחן נגרים כבד', beechbench: 'שולחן נגרים מקצועי', panel: 'לוח כלי עבודה', round: 'שולחן עבודה', square: 'שולחן עבודה', table: 'שולחן עבודה',
     legotable: 'שולחן לגו', lighttable: 'שולחן אור', rug: 'פינת ישיבה', shelf: 'ספריית חומרים', bins: 'ספריית מגירות', printer: 'מדפסת תלת-ממד', gallery: 'גלריית יצירות', gearwall: 'קיר גלגלי שיניים' };
   function labelText(it) { var c = CATALOG[it.code]; return c ? LABELS[LABELS[c.type] ? c.type : c.table ? 'table' : c.type] || '' : ''; }
   function labelPoints(items) {

@@ -2,7 +2,7 @@
 const E = window.MakerEngine;
 const C = E.CATALOG;
 const M = 0.7; // שוליים למידות
-const COLORS = { bench: '#d9b98a', heavy: '#cda06a', square: '#e8d2ad', round: '#e8d2ad', chair: '#c9a46c', shelf: '#b98d57', panel: '#0f766e', cart: '#b91c1c', cabinet: '#c8a06a', bins: '#5eada3', printer: '#94a3b8', rug: '#fde68a', pouf: '#f9a8d4', shadow: '#f1e4cc', cubby: '#e3c99c', locker: '#d4b384', lighttable: '#fef9c3', legotable: '#86efac', magnet: '#d9a89a', sign: '#a16207', gearwall: '#5e9e9c', blueprints: '#1f4e79', cliprail: '#d9b98a', inventors: '#c9a46c' };
+const COLORS = { bench: '#d9b98a', heavy: '#cda06a', beechbench: '#ecd9bd', square: '#e8d2ad', round: '#e8d2ad', chair: '#c9a46c', shelf: '#b98d57', panel: '#0f766e', cart: '#b91c1c', cabinet: '#c8a06a', bins: '#5eada3', printer: '#94a3b8', rug: '#fde68a', pouf: '#f9a8d4', shadow: '#f1e4cc', cubby: '#e3c99c', locker: '#d4b384', lighttable: '#fef9c3', legotable: '#86efac', magnet: '#d9a89a', sign: '#a16207', gearwall: '#5e9e9c', blueprints: '#1f4e79', cliprail: '#d9b98a', inventors: '#c9a46c' };
 const fmt = v => (Math.round(v * 100) / 100).toFixed(2);
 
 function sy(room, y) { return room.W - y; }
@@ -29,6 +29,10 @@ function itemShape(room, it) {
     inner = `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}" rx="0.02" fill="${col}" stroke="#7c5a2e" stroke-width="0.015" ${c.type === 'rug' ? 'fill-opacity="0.6" stroke-dasharray="0.05 0.04"' : ''}/>`;
     if (c.type === 'chair') inner += `<rect x="${-w / 2}" y="${d / 2 - 0.06}" width="${w}" height="0.06" fill="#7c5a2e"/>`; // משענת מאחור
     if (c.type === 'heavy') [-1, 1].forEach(s => { inner += `<rect x="${s * (w / 2 + 0.03) - 0.03}" y="-0.25" width="0.06" height="0.5" fill="#8a5a2b"/>`; for (let i = -4; i <= 4; i++) inner += `<circle cx="${i * 0.2}" cy="${s * d * 0.36}" r="0.015" fill="#7c5a2e"/>`; }); // מלחציים בקצוות וחורי הידוק
+    if (c.type === 'beechbench') { // משטח 184×50 בתוך המידה הכוללת, מלחציים קדמיים בקצה אחד וצדיים בקצה השני
+      inner = `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}" fill="transparent"/><rect x="${-w / 2 + 0.16}" y="${-d / 2 + 0.15}" width="${w - 0.16}" height="${d - 0.15}" rx="0.02" fill="${col}" stroke="#7c5a2e" stroke-width="0.015"/><rect x="${w / 2 - 0.36}" y="${-d / 2 + 0.08}" width="0.36" height="0.07" fill="#8a5a2b"/><rect x="${-w / 2 + 0.09}" y="${-d / 2 + 0.15}" width="0.07" height="0.36" fill="#8a5a2b"/>`;
+      for (let i = 0; i < 9; i++) [0.23, 0.55].forEach(q => { inner += `<circle cx="${-w / 2 + 0.28 + i * 0.19}" cy="${-d / 2 + q}" r="0.012" fill="#7c5a2e"/>`; });
+    }
     if (c.type === 'cabinet') inner += `<line x1="0" y1="${-d / 2}" x2="0" y2="${d / 2}" stroke="#7c5a2e" stroke-width="0.012"/>`;
     if (c.type === 'printer') inner += `<rect x="-0.22" y="-0.22" width="0.44" height="0.44" fill="#334155" rx="0.03"/>`;
     if (c.type === 'locker') for (let i = 1; i < 3; i++) inner += `<line x1="${-w / 2 + w * i / 3}" y1="${-d / 2}" x2="${-w / 2 + w * i / 3}" y2="${d / 2}" stroke="#7c5a2e" stroke-width="0.01"/>`;

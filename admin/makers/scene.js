@@ -279,6 +279,25 @@ function buildItem(it, room) {
       const scr = cyl(0.014, 0.1, 0x6b7280, 0, 0, 0, 16); scr.rotation.z = Math.PI / 2; scr.position.set(s * (w / 2 + 0.1), h - 0.07, 0); g.add(scr);
       g.add(box(0.022, 0.2, 0.022, BIRCH, s * (w / 2 + 0.14), h - 0.17, 0));
     });
+  } else if (c.type === 'beechbench') { // שולחן נגרים מעץ בוק (R1), לפי תמונות המוצר: משטח 30 מ״מ עם סינר 90, רגלי מסגרת על אדני רצפה, מדף, 2 מלחציים
+    const tw = w - 0.16, td = d - 0.15, tx = -0.08, tz = -0.075, top = h - 0.03, STEEL = 0x22262b; // מרכז המשטח: המלחציים בולטים קדימה ולימין
+    g.add(box(tw, 0.03, td, BIRCH, tx, top, tz));
+    [-1, 1].forEach(q => g.add(box(tw, 0.06, 0.03, BIRCH, tx, h - 0.09, tz + q * (td / 2 - 0.015))));
+    [-1, 1].forEach(s => g.add(box(0.03, 0.06, td - 0.06, BIRCH, tx + s * (tw / 2 - 0.015), h - 0.09, tz)));
+    [-1, 1].forEach(s => { const x = tx + s * (tw / 2 - 0.24);
+      g.add(box(0.08, 0.05, td + 0.04, BIRCH, x, 0, tz));
+      [-1, 1].forEach(q => g.add(box(0.07, h - 0.14, 0.05, BIRCH, x, 0.05, tz + q * (td / 2 - 0.07))));
+      g.add(box(0.05, 0.06, td - 0.19, BIRCH, x, 0.34, tz)); });
+    [-1, 1].forEach(q => g.add(box(tw - 0.55, 0.08, 0.025, BIRCH, tx, 0.36, tz + q * (td / 2 - 0.0325 - 0.05))));
+    g.add(box(tw - 0.42, 0.018, td - 0.2, BIRCH, tx, 0.44, tz)); // מדף
+    for (let i = 0; i < 9; i++) [-1, 1].forEach(q => g.add(cyl(0.01, 0.002, 0x4a3620, tx - tw / 2 + 0.16 + i * 0.19, h, tz + q * 0.16, 12)));
+    // מלחציים קדמיים בקצה השמאלי וצדיים בקצה הימני: לסת 360×90, בורג וידית
+    const vise = (x, z, side) => { const v = new THREE.Group();
+      v.add(box(0.36, 0.09, 0.055, BIRCH, 0, h - 0.09, 0.0275)); v.add(box(0.13, 0.05, 0.012, STEEL, 0, h - 0.07, 0.06));
+      const scr = cyl(0.016, 0.06, STEEL, 0, 0, 0, 16); scr.rotation.x = Math.PI / 2; scr.position.set(0, h - 0.045, 0.09); v.add(scr);
+      const hd = cyl(0.011, 0.24, BIRCH, 0, 0, 0, 16); hd.rotation.z = 0.35; hd.position.set(0.03, h - 0.12, 0.125); v.add(hd);
+      v.position.set(x, 0, z); v.rotation.y = side ? Math.PI / 2 : 0; g.add(v); };
+    vise(tx - tw / 2 + 0.18, tz + td / 2, false); vise(tx + tw / 2, tz + td / 2 - 0.18, true);
   } else if (c.type === 'round' || c.type === 'square') {
     if (c.type === 'round') g.add(cyl(w / 2, 0.018, BIRCH, 0, h - 0.018, 0, 64));
     else g.add(box(w, 0.018, d, BIRCH, 0, h - 0.018, 0));
