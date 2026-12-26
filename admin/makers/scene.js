@@ -858,6 +858,13 @@ export function createScene(host) {
     const L = room0.L, W = room0.W, m = Math.max(L, W), d = { N: [0, 1], S: [0, -1], E: [-1, 0], W: [1, 0] }[cw0] || [0, 1];
     camera.position.set(L / 2 + d[0] * m * 0.9, m * 1.4, -W / 2 + d[1] * m * 0.9); controls.target.set(L / 2, 0.6, -W / 2);
   }
+  /* מבט על: מעל מרכז החדר, הקירות והתקרה שקופים מבחוץ. צפון למעלה, כמו בתוכנית הקומה */
+  function setTop() {
+    if (!room0) return; const L = room0.L, W = room0.W, H = room0.H || 2.8, t = Math.tan(16 * Math.PI / 180);
+    mode = 'top'; controls.enabled = false; showOutside(false); camera.fov = 32; camera.updateProjectionMatrix();
+    camera.position.set(L / 2, H + 1.05 * Math.max(W / 2 / t, L / 2 / t / camera.aspect), -W / 2 + 0.01); camera.lookAt(L / 2, 0, -W / 2);
+    invalidate(false);
+  }
   function setOrbit() {
     mode = 'orbit'; controls.enabled = true; showOutside(false); camera.fov = 50; camera.updateProjectionMatrix();
     if (room0) orbitHome();
@@ -922,7 +929,7 @@ export function createScene(host) {
     Object.entries(groups).forEach(([k, g]) => g.traverse(o => { if (o.isMesh && o.material && o.material.emissive) { if (!o.userData.m0) o.userData.m0 = o.material; o.material = k === id ? o.userData.m0.clone() : o.userData.m0; if (k === id) { o.material.emissive = new THREE.Color(0x2563eb); o.material.emissiveIntensity = 0.35; } } }));
   }
   function setOrbitEnabled(v) { if (mode === 'orbit') controls.enabled = v; }
-  return { update, setCamera, setOrbit, snapshot, resize, dispose, pick, pickWall, project, setOnFrame, floorAt, moveItem, placeItem, highlight, setOrbitEnabled, canvas: el, scene, camera, get mode() { return mode; } };
+  return { update, setCamera, setOrbit, setTop, snapshot, resize, dispose, pick, pickWall, project, setOnFrame, floorAt, moveItem, placeItem, highlight, setOrbitEnabled, canvas: el, scene, camera, get mode() { return mode; } };
 }
 
 /* תמונה ממוזערת של פריט מהקטלוג (לגלריה). renderer אחד משותף, תוצאות נשמרות */

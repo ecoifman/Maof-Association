@@ -252,10 +252,11 @@ console.log('OK12');
   // מבנה ההצעה (אייל 26.12): חזון ושימושים, הדמיות, בסיס, תוספות, גיל, ורק בסוף כסף
   import('../quote.js').then(({ quoteDoc, quoteDefaults }) => {
     const quote = E.clientQuote(q1), P = { room, items, prefs: { age: 'young' } }, def = quoteDefaults(P, E, v => v, quote);
-    const html = quoteDoc(Object.assign({ to: 'א', school: 'ב', date: '1', until: '2', ageGroup: 'young', quote, pics: [{ kind: 'render', html: '<img>', caption: 'הדמיה' }] }, def));
-    const at = ['מה עושים בחדר', 'כך המרחב ייראה', 'חבילת הבסיס', 'תוספות אפשריות', 'התאמה לשכבת הגיל', 'הצעת המחיר המפורטת', 'סה״כ לתשלום'].map(s => html.indexOf(s));
+    const html = quoteDoc(Object.assign({ training: { free: 4, hours: 20, rate: 600 }, to: 'א', school: 'ב', date: '1', until: '2', ageGroup: 'young', quote, pics: [{ kind: 'plan', html: '<svg>', caption: 'תוכנית' }, { kind: 'today', html: '<img>', caption: 'היום' }, { kind: 'render', html: '<img>', caption: 'הדמיה' }] }, def));
+    const at = ['מה עושים בחדר', 'המצב הקיים', 'השינוי: כך המרחב ייראה', 'פריסת המרחב במבט על', 'אינן מחייבות', 'חבילת הבסיס', 'תוספות אפשריות', 'התאמה לשכבת הגיל', 'הצעת המחיר המפורטת', 'סה״כ לתשלום'].map(s => html.indexOf(s));
     assert.ok(at.every((x, i) => x > (i ? at[i - 1] : 0)), 'section order ' + at);
-    assert.ok(!/₪/.test(html.slice(0, at[5])), 'no money before the price section'); assert.ok(!/יאשה|עלות|רווח/.test(html), 'nothing internal');
+    assert.ok(!/₪/.test(html.slice(0, at[8])), 'no money before the price section'); assert.ok(!/יאשה|עלות|רווח/.test(html), 'nothing internal');
+    assert.ok(html.includes('₪12,000') && html.indexOf('₪12,000') > at[9] && html.includes('כלול, ללא חיוב'), 'training: 4 hours free, 20 hours optional and outside the total');
     assert.ok(!/הדפסת תלת|חריטה וחיתוך|הכשרת הצוות/.test(def.addons), 'what is already in the quote is not offered again');
     assert.ok(/הדפסת תלת/.test(quoteDefaults(P, E, v => v, { packages: [] }).addons));
     console.log('OK21 client quote structure');
