@@ -144,12 +144,16 @@ table.pk td{vertical-align:top;padding:8px 4px}table.pk input[type=number]{width
 .quote .qhero{height:270px;overflow:hidden;border-radius:12px;margin-bottom:16px;}.quote .qhero>*{width:100%;margin-top:-9%}
 .quote .qpics section{margin-bottom:16px;break-inside:auto}.quote .qg2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .quote h1{font-size:26px;margin:20px 0 14px}.quote h2{font-size:18px;margin:0 0 8px;color:var(--brand)}
-.quote .qmeta{display:grid;grid-template-columns:1fr 1fr;gap:10px 24px;background:#f4f8f7;border-radius:10px;padding:14px 16px;margin-bottom:18px}
+.quote .qmeta{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px 24px;background:#f4f8f7;border-radius:10px;padding:14px 16px;margin-bottom:18px}
 .quote .qmeta span:first-child{display:block;color:var(--muted);font-size:12.5px}.quote .qmeta b{font-size:15.5px}.quote .qmeta small{display:block;color:var(--ink2)}
 .quote .qblank{display:inline-block;min-width:170px;height:1.2em;border-bottom:1px solid #94a3b8}
 .quote p{margin:0 0 10px}
 .quote .qsum td{padding:8px 4px;font-size:14.5px}.quote .qsum td:last-child{text-align:left;font-weight:600;white-space:nowrap}
 .quote .qsum tfoot td{font-size:17px;font-weight:800!important;border-top:2px solid var(--brand);border-bottom:0}
+.quote .qsum td{vertical-align:top}.quote .qsum td small{display:block;color:var(--muted);font-size:12px;font-weight:400;line-height:1.45}.quote .qsum .sub td{font-weight:700;background:var(--soft)}
+.quote .qsum,.quote .qadd,.quote .qage{margin-top:22px}.quote .qnote{color:var(--muted);font-size:12.5px;margin-top:8px}.quote h4{margin:0 0 8px;font-size:14px}
+.quote .qcards{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.quote .qcards li{background:#f4f8f7;border-inline-start:4px solid var(--brand);border-radius:8px;padding:9px 12px;break-inside:avoid}.quote .qcards b{display:block;font-size:14.5px}
+.quote .qage td,.quote .qage th{vertical-align:top;padding:7px 5px;text-align:right}.quote .qage td:first-child{white-space:nowrap}
 .quote .qpkg{margin-bottom:16px}
 .quote .qpkg h3{display:flex;justify-content:space-between;gap:12px;font-size:15.5px;background:var(--soft);border-radius:8px;padding:7px 12px;margin-bottom:4px}
 .quote .qpkg ul{list-style:none;margin:0;padding:0 12px}.quote .qpkg ul.two{columns:2;column-gap:32px}
@@ -163,7 +167,7 @@ table.pk td{vertical-align:top;padding:8px 4px}table.pk input[type=number]{width
 .quote .qend a{color:var(--brand);text-decoration:none}
 .quote .qsign div{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin-top:16px}.quote .qsign .qblank{flex:1}
 @media (max-width:1000px){.qgrid{grid-template-columns:minmax(0,1fr)}}
-@media print{.qgrid{display:block}.quote{padding:0;font-size:12.5px}.quote *{-webkit-print-color-adjust:exact;print-color-adjust:exact}.quote .qbreak,.quote .qpics{break-before:page}.quote .qbreak{break-after:avoid}.quote .qpkg h3{break-after:avoid}.quote .qpics .today img{width:auto;max-width:100%;max-height:108mm;margin:auto}.quote .qpics .lblwrap{width:144mm;margin:0 auto}.quote .qpics .plan svg{max-height:72mm}.quote .qhero{height:58mm}.quote .qorg{font-size:30px}.quote .qmeta,.quote .qsum{margin-bottom:12px}.quote h1{margin:12px 0 10px}.quote .qsum td{padding:5px 4px}.quote .qg2 img{max-height:80mm}}
+@media print{.qgrid{display:block}.quote{padding:0;font-size:12.5px}.quote *{-webkit-print-color-adjust:exact;print-color-adjust:exact}.quote .qbreak,.quote .qpics,.quote .qsum{break-before:page}.quote .qsum{margin-top:0}.quote h2,.quote h4{break-after:avoid}.quote .qage,.quote .qterms,.quote .qend,.quote tr{break-inside:avoid}.quote .qcards{grid-template-columns:1fr 1fr 1fr;gap:7px}.quote .qcards li{padding:6px 10px}.quote .qbreak{break-after:avoid}.quote .qpkg h3{break-after:avoid}.quote .qpics .today img{width:auto;max-width:100%;max-height:108mm;margin:auto}.quote .qpics .lblwrap{width:144mm;margin:0 auto}.quote .qpics .plan svg{max-height:72mm}.quote .qhero{height:58mm}.quote .qorg{font-size:30px}.quote .qmeta,.quote .qsum{margin-bottom:12px}.quote h1{margin:12px 0 10px}.quote .qsum td{padding:5px 4px}.quote .qg2 img{max-height:80mm}}
 
 /* שלב התכנון ושלב הצבעים (24.12) */
 .notes{margin:8px 0 0;padding-inline-start:18px;font-size:13px;color:var(--ink2)}.notes li{margin-bottom:4px}
@@ -197,7 +201,7 @@ svg.plan{max-height:calc(100vh - 190px);min-height:420px}
 .qeadd{margin-top:10px;flex-wrap:wrap;gap:6px}.qeadd input{width:96px}.qeadd input[name=n]{flex:1;min-width:150px}
 .qetier{align-items:center;margin-top:8px}.qetier select{width:auto}.qextra{display:grid;gap:6px}
 .qetot{margin-top:12px;align-items:center;gap:14px}
-@media (max-width:600px){.qepkg table.t input{width:58px}.qepkg table.t th:nth-child(n+2),.qepkg table.t td:nth-child(n+2){width:66px}#qdoc.quote{padding:16px;overflow:hidden}}
+@media (max-width:600px){.qepkg table.t input{width:58px}.qepkg table.t th:nth-child(n+2),.qepkg table.t td:nth-child(n+2){width:66px}#qdoc.quote{padding:16px;overflow:hidden}.quote .qmeta{grid-template-columns:1fr}.quote .qage{overflow-x:auto}}
 
 /* עיצובים שמורים (24.12) */
 .dsm .box{width:min(520px,94vw);max-height:90vh;overflow:auto;padding:16px}.dsm .box:has([data-body]){width:min(980px,94vw)}
