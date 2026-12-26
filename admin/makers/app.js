@@ -7,7 +7,7 @@ let createScene = null, thumbnail = null;
 const load3d = import('./scene.js' + VQ).then(m => { createScene = m.createScene; thumbnail = m.thumbnail; });
 load3d.catch(e => console.warn('3D', e));
 const need3d = () => load3d.catch(() => { throw new Error('התלת-ממד לא נטען. בדקו את החיבור לאינטרנט ורעננו את הדף'); });
-const [{ drawPlan, planSvg }, { quoteDoc, quoteDefaults, fmtDate, addDays }, { designData, openDesign, designKey, freeName }] = await Promise.all([import('./plan.js' + VQ), import('./quote.js' + VQ), import('./designs.js' + VQ)]); // quote.js: מסמך הצעת המחיר ללקוח
+const [{ drawPlan, planSvg }, { quoteDoc, quoteDefaults, TEXTS, fmtDate, addDays }, { designData, openDesign, designKey, freeName }] = await Promise.all([import('./plan.js' + VQ), import('./quote.js' + VQ), import('./designs.js' + VQ)]); // quote.js: מסמך הצעת המחיר ללקוח
 
 const E = window.MakerEngine, C = E.CATALOG;
 const LS = window.MakerLayout; // ציון אדריכלי ואופטימיזציה (layout-score.js)
@@ -1091,7 +1091,7 @@ function quoteEditHtml(qp) {
   return `<div class="row qehead"><h2>עריכת ההצעה</h2><label class="chk"><input type="checkbox" id="qeCosts"${qeCosts ? ' checked' : ''}> להציג עלויות ורווח</label></div>
     <p class="hint">האזור הזה לא מודפס. מסירים, מוסיפים ומשנים כמויות ומחירים, והמסמך למטה ושלב 5 מתעדכנים. התוכנית והתלת-ממד לא משתנים.</p>
     ${Object.keys(E.PACKAGES).map(k => section(k, byKey[k])).join('')}
-    ${qp.off.some(o => ['carpentry', 'soft', 'signs'].includes(o.pkg) && o.mode !== 'custom') ? '<div class="pkw">⚠️ הפריטים שהוסרו מהחדר עדיין מופיעים בתוכנית ובתמונות שבסוף ההצעה. כדי שייעלמו גם משם, מוחקים אותם בשלב 2.</div>' : ''}
+    ${qp.off.some(o => ['carpentry', 'soft', 'signs'].includes(o.pkg) && o.mode !== 'custom') ? '<div class="pkw">⚠️ הפריטים שהוסרו מהחדר עדיין מופיעים בתוכנית ובתמונות שבהצעה. כדי שייעלמו גם משם, מוחקים אותם בשלב 2.</div>' : ''}
     ${qp.packages.filter(p => p.extra).map(p => `<div class="qepkg qextra"><input data-xn="${esc(p.key)}" value="${esc(p.name)}" placeholder="שם החבילה, למשל: הדרכת צוות" aria-label="שם החבילה"><textarea data-xd="${esc(p.key)}" rows="2" placeholder="מה כלול, שורה לכל פריט" aria-label="מה כלול">${esc((P.quote.extras.find(x => x.id === p.key) || {}).desc || '')}</textarea>${p.name ? '' : '<div class="pkw">בלי שם החבילה לא תופיע בהצעה, והיא עדיין נספרת בסה״כ</div>'}<div class="row"><label class="qecost">עלות ₪ <input type="number" min="0" data-xc="${esc(p.key)}" value="${p.cost || ''}"></label><label>ללקוח ₪ <input type="number" min="0" data-xp="${esc(p.key)}" value="${p.price || ''}"></label><button class="qex" data-xdel="${esc(p.key)}" title="מחיקת החבילה" aria-label="מחיקת החבילה">✕</button></div></div>`).join('')}
     <div class="row qetot"><button class="btn ghost sm" id="pkAdd">+ חבילה נוספת</button><b>סה״כ ללקוח ${ils(qp.total)}</b><span class="qecost">עלות ${ils(qp.cost)} · רווח ${ils(qp.profit)}</span><button class="btn sm" id="qePrint">🖨 הדפסה / PDF</button></div>`;
 }
@@ -1676,7 +1676,7 @@ function viewQuote() {
   if (!q.date) q.date = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   if (!q.days) q.days = 30;
   // ההקדמה לא מבטיחה ריהוט שהוסר מההצעה
-  const defaults = () => { const gone = new Set(packs().off.map(o => String(o.id).split(':')[0])); return quoteDefaults(Object.assign({}, P, { items: P.items.filter(i => !gone.has(i.code) && !(gone.has('SFT') && (i.code === 'C1' || i.code === 'C2'))) }), E, r2); };
+  const defaults = () => { const gone = new Set(packs().off.map(o => String(o.id).split(':')[0])); return quoteDefaults(Object.assign({}, P, { items: P.items.filter(i => !gone.has(i.code) && !(gone.has('SFT') && (i.code === 'C1' || i.code === 'C2'))) }), E, r2, doc); };
   let def = defaults();
   const done = P.renders.filter(r => r.url && r.status === 'done'), renders = done.filter(r => !staleRender(r)), old = done.filter(r => staleRender(r) && !otherDesign(r)).length;
   const key = JSON.stringify([P.id, P.room, P.items, P.look]);
@@ -1697,7 +1697,10 @@ function viewQuote() {
       ${F('role', 'תפקיד (לא חובה)', `<input data-q="role" value="${esc(q.role)}" placeholder="למשל: מנהל/ת בית הספר">`)}
       ${F('school', 'בית ספר / מוסד', `<input data-q="school" value="${esc(q.school)}">`)}
       <div class="row" style="flex-wrap:nowrap">${F('date', 'תאריך', `<input type="date" data-q="date" value="${esc(q.date)}">`)}${F('days', 'תוקף (ימים)', `<input type="number" min="1" data-q="days" value="${esc(q.days)}">`)}</div>
-      ${F('intro', 'הקדמה', `<textarea data-q="intro" rows="9">${esc(val('intro'))}</textarea>`)}
+      ${F('intro', 'חזון (פתיחת ההצעה)', `<textarea data-q="intro" rows="9">${esc(val('intro'))}</textarea>`)}
+      ${F('uses', 'מה עושים בחדר (שורה לכל שימוש, כותרת: הסבר)', `<textarea data-q="uses" rows="6">${esc(val('uses'))}</textarea>`)}
+      ${F('addons', 'תוספות אפשריות, בלי מחיר (שורה לכל תוספת)', `<textarea data-q="addons" rows="5">${esc(val('addons'))}</textarea>`)}
+      ${F('age', 'התאמה לגיל', `<textarea data-q="age" rows="4">${esc(val('age'))}</textarea>`)}
       ${F('pay', 'תנאי תשלום', `<textarea data-q="pay" rows="2" placeholder="לא יופיע בהצעה אם נשאר ריק">${esc(q.pay)}</textarea>`)}
       ${F('terms', 'הערות ותנאים (שורה לכל סעיף)', `<textarea data-q="terms" rows="5">${esc(val('terms'))}</textarea>`)}
       <button class="lnk" id="qReset">↺ חזרה לנוסח ברירת המחדל</button>
@@ -1707,7 +1710,7 @@ function viewQuote() {
       <p class="hint" id="qMiss"></p>
     </div><div class="qcol"><div class="card noprint" id="qedit"></div><div class="report quote" id="qdoc"></div></div></div>`;
   const draw = () => {
-    $('qdoc').innerHTML = quoteDoc({ to: q.to, role: q.role, school: q.school, date: fmtDate(q.date), until: fmtDate(addDays(q.date, q.days)), intro: val('intro'), pay: q.pay, terms: val('terms'), quote: doc, pics: pics().filter(p => p.on) });
+    $('qdoc').innerHTML = quoteDoc({ to: q.to, role: q.role, school: q.school, date: fmtDate(q.date), until: fmtDate(addDays(q.date, q.days)), intro: val('intro'), uses: val('uses'), addons: val('addons'), age: val('age'), ageGroup: P.prefs && P.prefs.age, pay: q.pay, terms: val('terms'), quote: doc, pics: pics().filter(p => p.on) });
     paintSignFix($('qdoc')); tidyLabels($('qdoc'));
     const miss = [['to', 'שם'], ['school', 'בית ספר']].filter(m => !q[m[0]]).map(m => m[1]);
     $('qMiss').textContent = miss.length ? 'עוד לא מולא: ' + miss.join(', ') + '. בהצעה יישאר שם קו ריק.' : '';
@@ -1716,7 +1719,7 @@ function viewQuote() {
   const edit = () => { $('qedit').innerHTML = quoteEditHtml(packs()); bindQuoteEdit($('qedit'), () => { save(); setTimeout(() => {
     if (step !== 'quote' || !$('qedit')) return;
     const f = document.activeElement, sel = f && f.tagName === 'INPUT' && $('qedit').contains(f) ? (f.dataset.pp ? `[data-pp="${f.dataset.pp}"]` : f.dataset.qe ? `[data-qe="${f.dataset.qe}"][data-id="${CSS.escape(f.dataset.id)}"]` : '') : '';
-    doc = E.clientQuote(packs()); def = defaults(); if (q.intro == null) document.querySelector('[data-q="intro"]').value = def.intro;
+    doc = E.clientQuote(packs()); def = defaults(); TEXTS.forEach(k => { if (q[k] == null) document.querySelector(`[data-q="${k}"]`).value = def[k]; });
     draw(); edit(); const n = sel && $('qedit').querySelector(sel); if (n) { n.focus({ preventScroll: true }); n.select(); }
   }, 0); }); };
   draw(); edit();
@@ -1724,12 +1727,12 @@ function viewQuote() {
     const k = el.dataset.q, v = el.value;
     if (k === 'date' && !v) return;
     if (k === 'days') { if (!(+v >= 1)) return; q.days = Math.round(+v); }
-    else if ((k === 'intro' || k === 'terms') && v === def[k]) delete q[k]; // נוסח שלא נערך ממשיך להתעדכן עם החדר
+    else if (TEXTS.includes(k) && v === def[k]) delete q[k]; // נוסח שלא נערך ממשיך להתעדכן עם החדר
     else q[k] = v;
     save(); draw();
   });
   document.querySelectorAll('[data-pic]').forEach(el => el.onchange = () => { q.pics[el.dataset.pic] = el.checked; save(); draw(); });
-  $('qReset').onclick = () => { delete q.intro; delete q.terms; save(); viewQuote(); };
+  $('qReset').onclick = () => { TEXTS.forEach(k => delete q[k]); save(); viewQuote(); };
   if ($('qMeasure')) $('qMeasure').onclick = () => go('room');
   if ($('qRender')) $('qRender').onclick = () => go('render');
   $('qBack').onclick = () => go('out');

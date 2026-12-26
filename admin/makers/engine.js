@@ -1559,7 +1559,7 @@
   }
   // מה שיוצא במסמך ללקוח: רק שם, מחיר ופירוט. בלי עלות, רווח או מחיר מחושב
   function clientQuote(qp) {
-    return { total: qp.total, packages: qp.packages.filter(function (p) { return p.name; }).map(function (p) { return { name: p.name, price: p.price, lines: p.lines.map(function (l) { return { name: l.name, size: l.size || '', qty: l.qty, unit: l.unit || '' }; }) }; }) };
+    return { total: qp.total, packages: qp.packages.filter(function (p) { return p.name; }).map(function (p) { return { key: p.extra ? 'extra' : p.key, name: p.name, price: p.price, lines: p.lines.map(function (l) { return { name: l.name, size: l.size || '', qty: l.qty, unit: l.unit || '' }; }) }; }) };
   }
 
   /* ---------- מה באמת נכנס: הערות כשל מהסידור, וחלופות שכן נכנסות (אייל 23.12) ---------- */

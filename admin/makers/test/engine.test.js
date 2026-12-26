@@ -249,6 +249,17 @@ console.log('OK12');
   assert.ok(!/cost|profit|calc|markup|moved/.test(out), 'no internal fields'); assert.ok(!/יאשה|עלות|הערכה|מחיר לפי|₪|מקסטוק|הום סנטר/.test(out), 'no supplier or cost text');
   Object.keys(E.CATALOG).forEach(code => assert.ok(!/יאשה|עלות|מחיר|הערכה/.test(E.clientName({ code, name: '' })), code + ' client name is clean'));
   console.log('OK20 client quote packages');
+  // מבנה ההצעה (אייל 26.12): חזון ושימושים, הדמיות, בסיס, תוספות, גיל, ורק בסוף כסף
+  import('../quote.js').then(({ quoteDoc, quoteDefaults }) => {
+    const quote = E.clientQuote(q1), P = { room, items, prefs: { age: 'young' } }, def = quoteDefaults(P, E, v => v, quote);
+    const html = quoteDoc(Object.assign({ to: 'א', school: 'ב', date: '1', until: '2', ageGroup: 'young', quote, pics: [{ kind: 'render', html: '<img>', caption: 'הדמיה' }] }, def));
+    const at = ['מה עושים בחדר', 'כך המרחב ייראה', 'חבילת הבסיס', 'תוספות אפשריות', 'התאמה לשכבת הגיל', 'הצעת המחיר המפורטת', 'סה״כ לתשלום'].map(s => html.indexOf(s));
+    assert.ok(at.every((x, i) => x > (i ? at[i - 1] : 0)), 'section order ' + at);
+    assert.ok(!/₪/.test(html.slice(0, at[5])), 'no money before the price section'); assert.ok(!/יאשה|עלות|רווח/.test(html), 'nothing internal');
+    assert.ok(!/הדפסת תלת|חריטה וחיתוך|הכשרת הצוות/.test(def.addons), 'what is already in the quote is not offered again');
+    assert.ok(/הדפסת תלת/.test(quoteDefaults(P, E, v => v, { packages: [] }).addons));
+    console.log('OK21 client quote structure');
+  }).catch(e => { console.error(e); process.exit(1); });
 }
 
 {
