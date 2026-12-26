@@ -1655,15 +1655,26 @@ function viewOut() {
 }
 
 /* צילומי תלת-ממד עדכניים של החדר: מהזווית של התמונה המכוילת (או מהכניסה). both = להצעת המחיר: מבט אל הקיר המרכזי ומבט ממנו */
+// שתי פינות פנויות מארונות גבוהים, כדי שהמצלמה לא תעמוד בתוך רהיט
+function cornerCams() {
+  const R = P.room, d = 0.35, tall = P.items.filter(i => C[i.code] && !C[i.code].wallMount && (i.h || C[i.code].h) > 1.2);
+  return [[d, d], [R.L - d, R.W - d], [R.L - d, d], [d, R.W - d]].map(([x, y]) => ({ x, y, h: 1.9, pitch: -16, fov: 72, yaw: Math.atan2(R.L / 2 - x, R.W / 2 - y) * 180 / Math.PI, near: Math.min(9, ...tall.map(i => Math.hypot(i.x - x, i.y - y))) }))
+    .sort((a, b) => (b.near > 1.3) - (a.near > 1.3)).slice(0, 2);
+}
+// both = כל התמונות להצעת המחיר: שני כיוונים, שתי פינות ומבט על
 async function shoot(both) {
   await need3d();
   const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1'; document.body.appendChild(d);
   const sc = createScene(d), ph = P.photos.find(p => p.cam), out = [];
   sc.update(P.room, P.items, P.centralWall, P.look);
   const opp = { N: 'S', S: 'N', E: 'W', W: 'E' };
-  for (const cam of both ? [defaultCam(), defaultCam(opp[P.centralWall || 'N'])] : [ph ? ph.cam : defaultCam()]) {
+  for (const cam of both ? [defaultCam(), defaultCam(opp[P.centralWall || 'N']), ...cornerCams()] : [ph ? ph.cam : defaultCam()]) {
     sc.setCamera(cam); await new Promise(r => setTimeout(r, 500));
     out.push({ data: sc.snapshot(1280), labels: labelsFor(sc, P.items) });
+  }
+  if (both) {
+    d.style.width = Math.round(960 * Math.min(1.8, Math.max(0.6, P.room.L / P.room.W))) + 'px'; sc.resize(); sc.setTop(); await new Promise(r => setTimeout(r, 500));
+    out.push({ data: sc.snapshot(1280), labels: [] });
   }
   sc.dispose(); d.remove(); return out;
 }
@@ -1675,6 +1686,7 @@ function viewQuote() {
   const q = quoteState(), packs = () => E.quotePackages(currentPricing(), P.items, q); let doc = E.clientQuote(packs());
   if (!q.date) q.date = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   if (!q.days) q.days = 30;
+  const T = q.training = Object.assign({ free: 4, hours: 20, rate: 600 }, q.training), chosen = () => q.extras.some(x => x.id === 'training');
   // ההקדמה לא מבטיחה ריהוט שהוסר מההצעה
   const defaults = () => { const gone = new Set(packs().off.map(o => String(o.id).split(':')[0])); return quoteDefaults(Object.assign({}, P, { items: P.items.filter(i => !gone.has(i.code) && !(gone.has('SFT') && (i.code === 'C1' || i.code === 'C2'))) }), E, r2, doc); };
   let def = defaults();
@@ -1683,10 +1695,10 @@ function viewQuote() {
   if (!quoteShots || quoteShots.key !== key) quoteShots = null;
   // תמונות החדר היום: המכוילות, ואם אין אז ארבע הראשונות
   const today = P.photos.some(p => p.cam) ? P.photos.filter(p => p.cam).map(p => p.id) : P.photos.slice(0, 4).map(p => p.id);
-  const shotPic = (n, name, caption) => { const s = quoteShots && quoteShots.list[n]; return { id: n ? 'shot2' : 'shot', kind: 'shot', name, caption, on: !renders.length, html: s ? withLabels(`<img src="${s.data}" alt="">`, s.labels) : '<p class="hint">מכין תמונה…</p>', plain: s && `<img src="${s.data}" alt="">` }; };
+  const shotPic = (n, name, caption) => { const s = quoteShots && quoteShots.list[n]; return { id: ['shot', 'shot2', 'shot3', 'shot4', 'top'][n], kind: n === 4 ? 'top' : 'shot', name, caption, on: n === 4 || renders.filter(r => r.inReport !== false).length < 3, html: s ? `<img src="${s.data}" alt="">` : '<p class="hint">מכין תמונה…</p>', plain: s && `<img src="${s.data}" alt="">` }; };
   const pics = () => P.photos.map((p, i) => ({ id: p.id, kind: 'today', name: 'החדר היום, תמונה ' + (i + 1), caption: 'המרחב היום', on: today.includes(p.id), html: `<img src="${p.data}" alt="">` }))
     .concat(renders.map((r, i) => ({ id: r.id, kind: 'render', name: 'הדמיה ' + (i + 1), caption: 'הדמיה של המרחב', on: r.inReport !== false, html: withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r), plain: `<div class="lblwrap"><img src="${esc(r.url)}" alt="">${signFixHtml(r)}</div>` })),
-      shotPic(0, 'תלת-ממד, מבט אל קיר הכלים', 'מודל תלת-ממד של המרחב, במידות אמיתיות'), shotPic(1, 'תלת-ממד, מבט לכיוון השני', 'מודל תלת-ממד, מבט לכיוון השני'),
+      shotPic(0, 'תלת-ממד, מבט אל קיר הכלים', 'מבט אל קיר הכלים'), shotPic(1, 'תלת-ממד, מבט לכיוון השני', 'מבט לכיוון השני'), shotPic(2, 'תלת-ממד, מהפינה', 'מבט מהפינה'), shotPic(3, 'תלת-ממד, מפינה נוספת', 'מבט מפינה נוספת'), shotPic(4, 'תלת-ממד, מבט על', 'המרחב בפריסה, מבט על'),
       { id: 'plan', kind: 'plan', name: 'תוכנית קומה', caption: 'תוכנית קומה (מ׳)', on: true, html: planSvg(P.room, P.items, P.centralWall) })
     .map(p => Object.assign(p, { on: q.pics[p.id] != null ? q.pics[p.id] : p.on }));
   const F = (k, label, inp) => `<div class="f"><label>${label}</label>${inp}</div>`;
@@ -1700,6 +1712,8 @@ function viewQuote() {
       ${F('intro', 'חזון (פתיחת ההצעה)', `<textarea data-q="intro" rows="9">${esc(val('intro'))}</textarea>`)}
       ${F('uses', 'מה עושים בחדר (שורה לכל שימוש, כותרת: הסבר)', `<textarea data-q="uses" rows="6">${esc(val('uses'))}</textarea>`)}
       ${F('addons', 'תוספות אפשריות, בלי מחיר (שורה לכל תוספת)', `<textarea data-q="addons" rows="5">${esc(val('addons'))}</textarea>`)}
+      <div class="f"><label>הדרכת צוות</label><div class="qtr"><label>שעות כלולות <input type="number" min="0" data-tr="free" value="${T.free}"></label><label>שעות בחבילה <input type="number" min="0" data-tr="hours" value="${T.hours}"></label><label>₪ לשעה <input type="number" min="0" data-tr="rate" value="${T.rate}"></label></div>
+        <span class="hint">השעות הכלולות מופיעות בלי חיוב. החבילה מופיעה כתוספת לבחירה, מחוץ לסכום. 0 = לא יופיע.</span> <button class="lnk" id="qTrain">הלקוח בחר בחבילה: להוסיף לסכום</button></div>
       ${F('age', 'התאמה לגיל', `<textarea data-q="age" rows="4">${esc(val('age'))}</textarea>`)}
       ${F('pay', 'תנאי תשלום', `<textarea data-q="pay" rows="2" placeholder="לא יופיע בהצעה אם נשאר ריק">${esc(q.pay)}</textarea>`)}
       ${F('terms', 'הערות ותנאים (שורה לכל סעיף)', `<textarea data-q="terms" rows="5">${esc(val('terms'))}</textarea>`)}
@@ -1710,8 +1724,9 @@ function viewQuote() {
       <p class="hint" id="qMiss"></p>
     </div><div class="qcol"><div class="card noprint" id="qedit"></div><div class="report quote" id="qdoc"></div></div></div>`;
   const draw = () => {
-    $('qdoc').innerHTML = quoteDoc({ to: q.to, role: q.role, school: q.school, date: fmtDate(q.date), until: fmtDate(addDays(q.date, q.days)), intro: val('intro'), uses: val('uses'), addons: val('addons'), age: val('age'), ageGroup: P.prefs && P.prefs.age, pay: q.pay, terms: val('terms'), quote: doc, pics: pics().filter(p => p.on) });
+    $('qdoc').innerHTML = quoteDoc({ to: q.to, role: q.role, school: q.school, date: fmtDate(q.date), until: fmtDate(addDays(q.date, q.days)), intro: val('intro'), uses: val('uses'), addons: val('addons'), age: val('age'), training: { free: T.free, hours: chosen() ? 0 : T.hours, rate: T.rate }, ageGroup: P.prefs && P.prefs.age, pay: q.pay, terms: val('terms'), quote: doc, pics: pics().filter(p => p.on) });
     paintSignFix($('qdoc')); tidyLabels($('qdoc'));
+    $('qTrain').hidden = chosen() || !T.hours;
     const miss = [['to', 'שם'], ['school', 'בית ספר']].filter(m => !q[m[0]]).map(m => m[1]);
     $('qMiss').textContent = miss.length ? 'עוד לא מולא: ' + miss.join(', ') + '. בהצעה יישאר שם קו ריק.' : '';
   };
@@ -1732,17 +1747,20 @@ function viewQuote() {
     save(); draw();
   });
   document.querySelectorAll('[data-pic]').forEach(el => el.onchange = () => { q.pics[el.dataset.pic] = el.checked; save(); draw(); });
+  document.querySelectorAll('[data-tr]').forEach(el => el.oninput = () => { if (el.value === '') return; T[el.dataset.tr] = Math.max(0, +el.value || 0); save(); draw(); });
+  $('qTrain').onclick = () => { q.extras.push({ id: 'training', name: 'חבילת הדרכה על עבודה במרחב', desc: T.hours + ' שעות הדרכה לצוות', cost: 0, price: T.hours * T.rate }); save(); viewQuote(); };
   $('qReset').onclick = () => { TEXTS.forEach(k => delete q[k]); save(); viewQuote(); };
   if ($('qMeasure')) $('qMeasure').onclick = () => go('room');
   if ($('qRender')) $('qRender').onclick = () => go('render');
   $('qBack').onclick = () => go('out');
   $('qPrint').onclick = async () => {
+    if (shooting && !quoteShots) { toast('מכין את תמונות התלת-ממד, וההדפסה תיפתח מיד.'); await shooting; if (step !== 'quote' || !$('qdoc')) return; }
     await Promise.all([...$('qdoc').querySelectorAll('img')].map(i => i.decode().catch(() => {})));
     const t = document.title; document.title = ['הצעת מחיר', q.school || P.name, q.date].join(' - '); // שם קובץ ה-PDF
     window.addEventListener('afterprint', () => { document.title = t; }, { once: true });
     window.print();
   };
-  if (!quoteShots) shoot(true).then(list => { quoteShots = { key, list }; if (step === 'quote' && $('qdoc')) draw(); });
+  const shooting = quoteShots ? null : shoot(true).then(list => { quoteShots = { key, list }; if (step === 'quote' && $('qdoc')) draw(); }).catch(e => console.warn('quote shots', e));
   // תנאי התשלום והתוקף שכבר הוגדרו במסך ההצעות של מערכת הניהול, פעם אחת לכל חדר
   if (!q.termsAsked && hubGet('token')) api('quote_catalog', {}, 30000).then(c => {
     q.termsAsked = true;
