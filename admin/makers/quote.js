@@ -52,6 +52,19 @@ export function quoteDefaults(P, E, r2, quote) {
   };
 }
 
+/* חדרים ועיצובים שנשמרו לפני 27.12: שורות שהיו בנוסח הקודם ועברו לכוכביות או השתנו יורדות, ושורות שנוספו ביד נשארות.
+   תנאי תשלום ישנים (שלא הוקלדו מאז) מפנים מקום ל-20/30/50, והנוסח הקודם נשמר ב-payOld. אפשר להריץ שוב בלי נזק */
+const OLD_TERMS = ['המחירים בשקלים. מעוף לחינוך היא עמותה, ולכן לא מתווסף מע״מ למחיר.', 'העבודה מתחילה לאחר אישור ההצעה והעברת מקדמה.', 'התמונות הן הדמיות להמחשה. ייתכנו הבדלים קלים בגוון ובמידות.',
+  'ההדמיות, תמונות התלת-ממד והתוכנית הן הערכה והמחשה בלבד, ואינן מחייבות. התוכנית בפועל כפופה למדידה, לביקור במקום ולהתאמה סופית מול המזמין.'];
+export function upgradeQuote(q) {
+  if (q.terms != null && OLD_TERMS.some(t => q.terms.includes(t))) {
+    const keep = q.terms.split('\n').map(t => t.trim()).filter(t => t && !OLD_TERMS.includes(t));
+    if (keep.length) q.terms = keep.join('\n'); else delete q.terms;
+  }
+  if (!q.payRev) { if (q.pay) q.payOld = q.pay; delete q.pay; q.payRev = 1; }
+  return q;
+}
+
 const paras = t => String(t || '').split(/\n\s*\n/).filter(x => x.trim()).map(x => `<p>${esc(x.trim()).replace(/\n/g, '<br>')}</p>`).join('');
 const blank = '<span class="qblank"></span>';
 

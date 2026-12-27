@@ -4,7 +4,7 @@
    שדה חדש בפרויקט נחשב אוטומטית חלק מהעיצוב, אלא אם מוסיפים אותו לאחת הרשימות כאן */
 const SHARED = ['id', 'name', 'room', 'photos', 'renders', 'estimate', 'measured', 'designs', 'designId', 'renderModel', 'usePhoto', 'styleRef', 'showLabels', 'signFix', 'lastScene'];
 const PASSING = ['updated', 'history', 'sel', 'lastDesign']; // מצב רגעי: לא נשמר בעיצוב ולא עובר בין עיצובים
-const CLIENT = ['to', 'role', 'school', 'date', 'days', 'pay', 'termsAsked'];
+const CLIENT = ['to', 'role', 'school', 'date', 'days', 'pay', 'payRev', 'payOld', 'termsAsked'];
 const clone = v => v === undefined ? undefined : JSON.parse(JSON.stringify(v));
 
 export function designData(p) {

@@ -250,7 +250,12 @@ console.log('OK12');
   Object.keys(E.CATALOG).forEach(code => assert.ok(!/יאשה|עלות|מחיר|הערכה/.test(E.clientName({ code, name: '' })), code + ' client name is clean'));
   console.log('OK20 client quote packages');
   // מבנה ההצעה (אייל 26.12): חזון ושימושים, הדמיות, בסיס, תוספות, גיל, ורק בסוף כסף
-  import('../quote.js').then(({ quoteDoc, quoteDefaults }) => {
+  import('../quote.js').then(({ quoteDoc, quoteDefaults, upgradeQuote }) => {
+    // חדר ישן: הנוסח הקודם מתחלף, תוספת ידנית נשארת, והרצה חוזרת לא נוגעת במה שהוקלד אחר כך
+    const old = upgradeQuote({ pay: 'שוטף 30', terms: 'העבודה מתחילה לאחר אישור ההצעה והעברת מקדמה.\nההתקנה בחופשת פסח.' });
+    assert.deepStrictEqual(old, { terms: 'ההתקנה בחופשת פסח.', payOld: 'שוטף 30', payRev: 1 });
+    assert.strictEqual(upgradeQuote(Object.assign(old, { pay: '100% מראש' })).pay, '100% מראש');
+    assert.ok(!('terms' in upgradeQuote({ terms: 'העבודה מתחילה לאחר אישור ההצעה והעברת מקדמה.' })));
     const quote = E.clientQuote(q1), P = { room, items, prefs: { age: 'young' } }, def = quoteDefaults(P, E, v => v, quote);
     const html = quoteDoc(Object.assign({ training: { free: 4, hours: 20, rate: 600 }, to: 'א', school: 'ב', date: '1', until: '2', ageGroup: 'young', quote, pics: [{ kind: 'plan', html: '<svg>', caption: 'תוכנית' }, { kind: 'today', html: '<img>', caption: 'היום' }, { kind: 'render', html: '<img>', caption: 'הדמיה' }] }, def));
     const at = ['מה עושים בחדר', 'המצב הקיים', 'השינוי: כך המרחב ייראה', 'פריסת המרחב במבט על', 'אינן מחייבות', 'לפי מדידה וביקור', 'חבילת הבסיס', 'תוספות אפשריות', 'התאמה לשכבת הגיל', 'הצעת המחיר המפורטת', 'סה״כ משוער', 'קנה מידה בלבד', 'בהתאם לתכולה'].map(s => html.indexOf(s));
