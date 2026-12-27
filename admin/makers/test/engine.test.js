@@ -250,13 +250,19 @@ console.log('OK12');
   Object.keys(E.CATALOG).forEach(code => assert.ok(!/יאשה|עלות|מחיר|הערכה/.test(E.clientName({ code, name: '' })), code + ' client name is clean'));
   console.log('OK20 client quote packages');
   // מבנה ההצעה (אייל 26.12): חזון ושימושים, הדמיות, בסיס, תוספות, גיל, ורק בסוף כסף
-  import('../quote.js').then(({ quoteDoc, quoteDefaults }) => {
+  import('../quote.js').then(({ quoteDoc, quoteDefaults, upgradeQuote }) => {
+    // חדר ישן: הנוסח הקודם מתחלף, תוספת ידנית נשארת, והרצה חוזרת לא נוגעת במה שהוקלד אחר כך
+    const old = upgradeQuote({ pay: 'שוטף 30', terms: 'העבודה מתחילה לאחר אישור ההצעה והעברת מקדמה.\nההתקנה בחופשת פסח.' });
+    assert.deepStrictEqual(old, { terms: 'ההתקנה בחופשת פסח.', payOld: 'שוטף 30', payRev: 1 });
+    assert.strictEqual(upgradeQuote(Object.assign(old, { pay: '100% מראש' })).pay, '100% מראש');
+    assert.ok(!('terms' in upgradeQuote({ terms: 'העבודה מתחילה לאחר אישור ההצעה והעברת מקדמה.' })));
     const quote = E.clientQuote(q1), P = { room, items, prefs: { age: 'young' } }, def = quoteDefaults(P, E, v => v, quote);
     const html = quoteDoc(Object.assign({ training: { free: 4, hours: 20, rate: 600 }, to: 'א', school: 'ב', date: '1', until: '2', ageGroup: 'young', quote, pics: [{ kind: 'plan', html: '<svg>', caption: 'תוכנית' }, { kind: 'today', html: '<img>', caption: 'היום' }, { kind: 'render', html: '<img>', caption: 'הדמיה' }] }, def));
-    const at = ['מה עושים בחדר', 'המצב הקיים', 'השינוי: כך המרחב ייראה', 'פריסת המרחב במבט על', 'אינן מחייבות', 'חבילת הבסיס', 'תוספות אפשריות', 'התאמה לשכבת הגיל', 'הצעת המחיר המפורטת', 'סה״כ לתשלום'].map(s => html.indexOf(s));
+    const at = ['מה עושים בחדר', 'המצב הקיים', 'השינוי: כך המרחב ייראה', 'פריסת המרחב במבט על', 'אינן מחייבות', 'לפי מדידה וביקור', 'חבילת הבסיס', 'תוספות אפשריות', 'התאמה לשכבת הגיל', 'הצעת המחיר המפורטת', 'סה״כ משוער', 'קנה מידה בלבד', 'בהתאם לתכולה'].map(s => html.indexOf(s));
     assert.ok(at.every((x, i) => x > (i ? at[i - 1] : 0)), 'section order ' + at);
-    assert.ok(!/₪/.test(html.slice(0, at[8])), 'no money before the price section'); assert.ok(!/יאשה|עלות|רווח/.test(html), 'nothing internal');
-    assert.ok(html.includes('₪12,000') && html.indexOf('₪12,000') > at[9] && html.includes('כלול, ללא חיוב'), 'training: 4 hours free, 20 hours optional and outside the total');
+    assert.ok(!/₪/.test(html.slice(0, at[9])), 'no money before the price section'); assert.ok(!/יאשה|עלות|רווח/.test(html), 'nothing internal');
+    assert.ok(html.includes('₪12,000') && html.indexOf('₪12,000') > at[10] && html.includes('כלול, ללא חיוב'), 'training: 4 hours free, 20 hours optional and outside the total');
+    ['20% במעמד החתימה', '30% באישור', '50% במסירת החדר', '45 ימי עסקים', 'לוח זמנים', 'מה לא כלול במחיר', 'לא מתווסף מע״מ'].forEach(t => assert.ok(html.indexOf(t) > at[9], t)); assert.ok(/היתרה: <span class="qblank">/.test(quoteDoc({ to: '', school: '', until: '', quote, pics: [], pay: 'היתרה: ____' })), 'open terms print as a blank line');
     assert.ok(!/הדפסת תלת|חריטה וחיתוך|הכשרת הצוות/.test(def.addons), 'what is already in the quote is not offered again');
     assert.ok(/הדפסת תלת/.test(quoteDefaults(P, E, v => v, { packages: [] }).addons));
     console.log('OK21 client quote structure');
