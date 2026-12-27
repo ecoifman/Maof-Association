@@ -257,6 +257,7 @@ console.log('OK12');
     assert.ok(at.every((x, i) => x > (i ? at[i - 1] : 0)), 'section order ' + at);
     assert.ok(!/₪/.test(html.slice(0, at[9])), 'no money before the price section'); assert.ok(!/יאשה|עלות|רווח/.test(html), 'nothing internal');
     assert.ok(html.includes('₪12,000') && html.indexOf('₪12,000') > at[10] && html.includes('כלול, ללא חיוב'), 'training: 4 hours free, 20 hours optional and outside the total');
+    ['20% במעמד החתימה', '30% באישור', '50% במסירת החדר', '45 ימי עסקים', 'לוח זמנים', 'מה לא כלול במחיר', 'לא מתווסף מע״מ'].forEach(t => assert.ok(html.indexOf(t) > at[9], t)); assert.ok(/היתרה: <span class="qblank">/.test(quoteDoc({ to: '', school: '', until: '', quote, pics: [], pay: 'היתרה: ____' })), 'open terms print as a blank line');
     assert.ok(!/הדפסת תלת|חריטה וחיתוך|הכשרת הצוות/.test(def.addons), 'what is already in the quote is not offered again');
     assert.ok(/הדפסת תלת/.test(quoteDefaults(P, E, v => v, { packages: [] }).addons));
     console.log('OK21 client quote structure');

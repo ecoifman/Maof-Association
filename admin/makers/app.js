@@ -1715,7 +1715,9 @@ function viewQuote() {
       <div class="f"><label>הדרכת צוות</label><div class="qtr"><label>שעות כלולות <input type="number" min="0" data-tr="free" value="${T.free}"></label><label>שעות בחבילה <input type="number" min="0" data-tr="hours" value="${T.hours}"></label><label>₪ לשעה <input type="number" min="0" data-tr="rate" value="${T.rate}"></label></div>
         <span class="hint">השעות הכלולות מופיעות בלי חיוב. החבילה מופיעה כתוספת לבחירה, מחוץ לסכום. 0 = לא יופיע.</span> <button class="lnk" id="qTrain">הלקוח בחר בחבילה: להוסיף לסכום</button></div>
       ${F('age', 'התאמה לגיל', `<textarea data-q="age" rows="4">${esc(val('age'))}</textarea>`)}
-      ${F('pay', 'תנאי תשלום', `<textarea data-q="pay" rows="2" placeholder="לא יופיע בהצעה אם נשאר ריק">${esc(q.pay)}</textarea>`)}
+      ${F('pay', 'תנאי תשלום (____ = קו למילוי)', `<textarea data-q="pay" rows="2">${esc(val('pay'))}</textarea>`)}
+      ${F('time', 'לוח זמנים', `<textarea data-q="time" rows="2" placeholder="אם נשאר ריק, יודפס קו למילוי">${esc(val('time'))}</textarea>`)}
+      ${F('excluded', 'מה לא כלול במחיר (שורה לכל סעיף)', `<textarea data-q="excluded" rows="3">${esc(val('excluded'))}</textarea>`)}
       ${F('terms', 'הערות ותנאים (שורה לכל סעיף)', `<textarea data-q="terms" rows="5">${esc(val('terms'))}</textarea>`)}
       <button class="lnk" id="qReset">↺ חזרה לנוסח ברירת המחדל</button>
       <div class="f" style="margin-top:10px"><label>תמונות בהצעה</label>${pics().map(p => `<label class="qpic"><input type="checkbox" data-pic="${esc(p.id)}"${p.on ? ' checked' : ''}> ${esc(p.name)}</label>`).join('')}${renders.length ? (old ? `<span class="hint">עוד ${old} הדמיות נוצרו לפני השינויים האחרונים בתכנון ולכן לא נכנסות להצעה.</span>` : '') : `<div class="fitbox">${old ? `לחדר יש ${old} הדמיות, אבל כולן נוצרו לפני השינויים האחרונים בתכנון ולא תואמות לחדר, ולכן הן לא בהצעה.` : 'עוד אין הדמיות לחדר הזה.'} בינתיים מופיעות תמונות התלת-ממד. <button class="lnk" id="qRender">ליצירת הדמיות עדכניות ←</button></div>`}${P.photos.length ? '' : '<span class="hint">לא הועלו תמונות של החדר. מעלים אותן בשלב 1, והן יופיעו כאן.</span>'}</div>
@@ -1724,10 +1726,10 @@ function viewQuote() {
       <p class="hint" id="qMiss"></p>
     </div><div class="qcol"><div class="card noprint" id="qedit"></div><div class="report quote" id="qdoc"></div></div></div>`;
   const draw = () => {
-    $('qdoc').innerHTML = quoteDoc({ to: q.to, role: q.role, school: q.school, date: fmtDate(q.date), until: fmtDate(addDays(q.date, q.days)), intro: val('intro'), uses: val('uses'), addons: val('addons'), age: val('age'), training: { free: T.free, hours: chosen() ? 0 : T.hours, rate: T.rate }, ageGroup: P.prefs && P.prefs.age, pay: q.pay, terms: val('terms'), quote: doc, pics: pics().filter(p => p.on) });
+    $('qdoc').innerHTML = quoteDoc({ to: q.to, role: q.role, school: q.school, date: fmtDate(q.date), until: fmtDate(addDays(q.date, q.days)), intro: val('intro'), uses: val('uses'), addons: val('addons'), age: val('age'), training: { free: T.free, hours: chosen() ? 0 : T.hours, rate: T.rate }, ageGroup: P.prefs && P.prefs.age, pay: val('pay'), time: val('time'), excluded: val('excluded'), days: q.days, terms: val('terms'), quote: doc, pics: pics().filter(p => p.on) });
     paintSignFix($('qdoc')); tidyLabels($('qdoc'));
     $('qTrain').hidden = chosen() || !T.hours;
-    const miss = [['to', 'שם'], ['school', 'בית ספר']].filter(m => !q[m[0]]).map(m => m[1]);
+    const miss = [['to', 'שם'], ['school', 'בית ספר']].filter(m => !q[m[0]]).map(m => m[1]).concat(/_{3,}/.test(val('pay')) ? 'יתרת התשלום' : [], val('time').trim() && !/_{3,}/.test(val('time')) ? [] : 'לוח זמנים');
     $('qMiss').textContent = miss.length ? 'עוד לא מולא: ' + miss.join(', ') + '. בהצעה יישאר שם קו ריק.' : '';
   };
   /* אחרי שינוי מציירים מחדש, ומחזירים את הסמן לשדה שאליו עברו (Tab), כדי שאפשר יהיה לעבור על כמויות ברצף */
@@ -1761,10 +1763,9 @@ function viewQuote() {
     window.print();
   };
   const shooting = quoteShots ? null : shoot(true).then(list => { quoteShots = { key, list }; if (step === 'quote' && $('qdoc')) draw(); }).catch(e => console.warn('quote shots', e));
-  // תנאי התשלום והתוקף שכבר הוגדרו במסך ההצעות של מערכת הניהול, פעם אחת לכל חדר
+  // התוקף שכבר הוגדר במסך ההצעות של מערכת הניהול, פעם אחת לכל חדר. תנאי התשלום הם של הצעת המייקרים (אייל 27.12)
   if (!q.termsAsked && hubGet('token')) api('quote_catalog', {}, 30000).then(c => {
     q.termsAsked = true;
-    if (!q.pay && c.terms && c.terms['תנאי_תשלום']) q.pay = c.terms['תנאי_תשלום'];
     if (q.days === 30 && +c.validDays >= 1) q.days = +c.validDays;
     save(); if (step === 'quote' && $('qdoc') && !document.activeElement.matches('input,textarea,select')) viewQuote();
   }).catch(() => {});
