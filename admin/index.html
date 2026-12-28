@@ -210,7 +210,7 @@ var S = { token: LS.get('token', ''), user: LS.get('user', null), view: 'home', 
           hours: { month: thisMonth(), tab: 'month', data: null, staff: null, roles: [], sel: null },
           users: null, mods: [], mats: null,
           quotes: { tab: 'list', list: null, cat: null, leads: null, filter: '' },
-          sup: { tab: 'list', q: '', cq: '', list: null } };
+          sup: { tab: 'list', q: '', st: '', cq: '', list: null } };
 
 /* ---------- עזרים ---------- */
 function $(id) { return document.getElementById(id); }
@@ -247,7 +247,7 @@ function diagModal() {
 // הקריאות לשרת יוצאות אחת אחרי השנייה (Apps Script נופל לפעמים כשמגיעות כמה במקביל), ועם ניסיון חוזר אחד אם אין תשובה
 var API_Q = Promise.resolve();
 function api(action, data) {
-  var run = function () { return apiOnce(action, data).catch(function (e) { if (e && e.message === 'השרת לא הגיב' && action !== 'quote_create' && action !== 'sup_sync_now') { diag(action, 'retry'); return apiOnce(action, data); } throw e; }); };
+  var run = function () { return apiOnce(action, data).catch(function (e) { if (e && e.message === 'השרת לא הגיב' && action !== 'quote_create' && action !== 'sup_sync_now' && !(action === 'sup_save' && !data.supplier.id)) { diag(action, 'retry'); return apiOnce(action, data); } throw e; }); };
   var p = API_Q.then(run, run);
   API_Q = p.catch(function () {});
   return p;
@@ -1024,22 +1024,30 @@ function viewSuppliers() {
   document.querySelectorAll('[data-st]').forEach(function (b) { b.onclick = function () { X.tab = b.getAttribute('data-st'); viewSuppliers(); }; });
   ({ list: drawSupList, cat: drawSupCatalog, anom: drawSupAnomalies, sync: drawSupSync }[X.tab] || drawSupList)();
 }
+// הסטטוס בגיליון → מה שרואים במסך: האם עובדים עם הספק
+var SUP_ST = { 'פעיל': ['עובדים איתו', 'on'], 'טיוטה': ['בבדיקה', 'warn'], 'לא פעיל': ['לא עובדים איתו', 'off'] };
+function supBadge(st) { var x = SUP_ST[st] || [st, 'off']; return '<span class="badge ' + x[1] + '">' + esc(x[0]) + '</span>'; }
 function supErr(e) { return '<div class="empty">' + esc(errMsg(e)) + '</div>'; }
 function drawSupList() {
   var X = S.sup;
-  $('sb').innerHTML = '<div class="bar" style="margin-top:0"><input id="sq" placeholder="חיפוש ספק" style="width:240px" value="' + esc(X.q) + '"></div><div id="sl"><div class="loading"><span class="spin"></span> טוען…</div></div>';
+  $('sb').innerHTML = '<div class="bar" style="margin-top:0"><input id="sq" placeholder="חיפוש לפי שם, תחום או מדינה" style="width:240px" value="' + esc(X.q) + '">' +
+    '<select id="sst" style="width:auto"><option value="">כל הספקים</option>' + Object.keys(SUP_ST).map(function (k) { return '<option value="' + k + '"' + (X.st === k ? ' selected' : '') + '>' + SUP_ST[k][0] + '</option>'; }).join('') + '</select>' +
+    '<span class="spacer"></span><button class="btn sm" id="snew">+ ספק חדש</button></div><div id="sl"><div class="loading"><span class="spin"></span> טוען…</div></div>';
   $('sq').oninput = function () { X.q = this.value; paintSupList(); };
+  $('sst').onchange = function () { X.st = this.value; paintSupList(); };
+  $('snew').onclick = function () { openSupplier(''); };
   api('sup_list').then(function (r) { X.list = r.suppliers; if (S.view === 'suppliers' && X.tab === 'list') paintSupList(); }, function (e) { $('sl').innerHTML = supErr(e); });
 }
 function paintSupList() {
-  var X = S.sup, f = (X.q || '').trim().toLowerCase(), list = (X.list || []).filter(function (s) { return !f || (s.name + ' ' + s.country).toLowerCase().indexOf(f) >= 0; });
-  $('sl').innerHTML = list.length ? '<div class="card"><table><thead><tr><th>ספק</th><th class="hide-sm">מדינה</th><th>סטטוס</th><th>מסמכים</th><th>פריטים</th><th class="hide-sm">מייל אחרון</th></tr></thead><tbody>' +
+  var X = S.sup, f = (X.q || '').trim().toLowerCase(), list = (X.list || []).filter(function (s) { return (!X.st || s.status === X.st) && (!f || (s.name + ' ' + s.country + ' ' + (s.field || '')).toLowerCase().indexOf(f) >= 0); }),
+    hasField = (X.list || []).some(function (s) { return s.field !== undefined; });
+  $('sl').innerHTML = list.length ? '<div class="card"><table><thead><tr><th>ספק</th>' + (hasField ? '<th>תחום</th>' : '') + '<th class="hide-sm">מדינה</th><th>עובדים איתו?</th><th>מסמכים</th><th>פריטים</th><th class="hide-sm">מייל אחרון</th></tr></thead><tbody>' +
     list.map(function (s) {
-      return '<tr class="r" data-sid="' + esc(s.id) + '"><td><div class="name">' + esc(s.name) + '</div></td><td class="hide-sm sub">' + esc(s.country) + '</td>' +
-        '<td><span class="badge ' + (s.status === 'טיוטה' ? 'warn' : s.status === 'פעיל' ? 'on' : 'off') + '">' + esc(s.status) + '</span></td>' +
+      return '<tr class="r" data-sid="' + esc(s.id) + '"><td><div class="name">' + esc(s.name) + '</div></td>' + (hasField ? '<td class="sub">' + esc(s.field) + '</td>' : '') + '<td class="hide-sm sub">' + esc(s.country) + '</td>' +
+        '<td>' + supBadge(s.status) + '</td>' +
         '<td class="num">' + s.docCount + '</td><td class="num">' + s.itemCount + '</td><td class="hide-sm sub nw">' + esc(s.lastMail ? dmyFull(s.lastMail) : '—') + '</td></tr>';
     }).join('') + '</tbody></table></div>'
-    : '<div class="card"><div class="empty">' + (f ? 'אין תוצאות' : 'עוד אין ספקים. מתייגים מייל בתווית "ספקים-חינוך" והסנכרון היומי יפתח ספק.') + '</div></div>';
+    : '<div class="card"><div class="empty">' + (f || X.st ? 'אין תוצאות' : 'עוד אין ספקים. מוסיפים בכפתור "ספק חדש", או מתייגים מייל בתווית "ספקים-חינוך" והסנכרון היומי יפתח ספק.') + '</div></div>';
   document.querySelectorAll('[data-sid]').forEach(function (tr) { tr.onclick = function () { openSupplier(tr.getAttribute('data-sid')); }; });
 }
 function openSupplier(id) {
@@ -1047,16 +1055,17 @@ function openSupplier(id) {
   var wrap = document.createElement('div'); wrap.id = 'dr';
   wrap.innerHTML = '<div class="dim" id="dd"></div><aside class="drawer" role="dialog" style="width:min(680px,100%)"><div class="dh"><div style="flex:1"><h2 id="sh">ספק</h2></div><button class="icon" id="dx">✕</button></div><div class="db" id="sd"><div class="loading"><span class="spin"></span> טוען…</div></div></aside>';
   document.body.appendChild(wrap); $('dd').onclick = closeDrawer; $('dx').onclick = closeDrawer;
-  api('sup_get', { id: id }).then(function (r) {
+  (id ? api('sup_get', { id: id }) : Promise.resolve({ supplier: { name: '', country: '', emails: '', contact: '', field: '', notes: '', status: 'טיוטה' }, docs: [], items: [] })).then(function (r) {
     var s = r.supplier;
-    $('sh').innerHTML = esc(s.name) + ' <span class="badge ' + (s.status === 'טיוטה' ? 'warn' : 'on') + '">' + esc(s.status) + '</span>';
+    $('sh').innerHTML = id ? esc(s.name) + ' ' + supBadge(s.status) : 'ספק חדש';
     $('sd').innerHTML =
-      (s.status === 'טיוטה' ? '<div class="note" style="background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:13px">הספק נפתח אוטומטית ממייל. אחרי בדיקת הפרטים אפשר לאשר אותו, ומאותו רגע הסנכרון ימשיך לתייג את הדואר שלו לבד.</div>' : '') +
+      (isAdmin() ? '<div class="f"><label>עובדים איתו?</label><select id="sf-status">' + Object.keys(SUP_ST).map(function (k) { return '<option value="' + k + '"' + (s.status === k ? ' selected' : '') + '>' + SUP_ST[k][0] + '</option>'; }).join('') + '</select>' +
+        '<div class="hint">"עובדים איתו" מאשר את הספק, ומאותו רגע הסנכרון היומי קורא את המיילים שלו.</div></div>' : '') +
       '<div class="grid2"><div class="f"><label>שם</label><input id="sf-name" value="' + esc(s.name) + '"></div><div class="f"><label>מדינה</label><input id="sf-country" value="' + esc(s.country) + '"></div>' +
-      '<div class="f"><label>איש קשר</label><input id="sf-contact" value="' + esc(s.contact) + '"></div><div class="f"><label>תחום</label><input id="sf-field" value="' + esc(s.field) + '"></div></div>' +
+      '<div class="f"><label>איש קשר</label><input id="sf-contact" value="' + esc(s.contact) + '"></div><div class="f"><label>תחום</label><input id="sf-field" maxlength="80" value="' + esc(s.field) + '"></div></div>' +
       '<div class="f"><label>כתובות מייל (מופרדות בפסיק)</label><input id="sf-emails" dir="ltr" value="' + esc(s.emails) + '"></div>' +
-      '<div class="f"><label>הערות</label><textarea id="sf-notes" rows="2">' + esc(s.notes) + '</textarea></div>' +
-      '<div class="acts" style="justify-content:flex-start;margin-bottom:14px"><button class="btn sm" id="sf-save">שמירה</button>' + (s.status === 'טיוטה' ? '<button class="btn sm" id="sf-ok" style="background:#16a34a">אישור כספק</button>' : '') + '</div>' +
+      '<div class="f"><label>הערות</label><textarea id="sf-notes" rows="6" maxlength="500">' + esc(s.notes) + '</textarea></div>' +
+      '<div class="acts" style="justify-content:flex-start;margin-bottom:14px"><button class="btn sm" id="sf-save">שמירה</button></div>' +
       '<h3 style="font-size:15px;margin:14px 0 8px">מסמכים (' + r.docs.length + ')</h3>' +
       (r.docs.length ? '<ul class="dl">' + r.docs.map(function (d) {
         return '<li><span><span class="badge">' + esc(d.type) + '</span> ' + esc(d.summary || '') + '<div class="sub">' + esc(dmyFull(d.date)) + (d.validUntil ? ' · בתוקף עד ' + esc(dmyFull(d.validUntil)) : '') + '</div></span>' +
@@ -1065,13 +1074,12 @@ function openSupplier(id) {
       (r.items.length ? '<div class="card"><table><thead><tr><th>פריט</th><th>עלות</th><th class="hide-sm">עודכן</th></tr></thead><tbody>' + r.items.map(function (i) {
         return '<tr><td><div class="name">' + esc(i.name) + '</div><div class="sub">' + esc(i.sku) + (i.leadTime ? ' · אספקה ' + esc(i.leadTime) : '') + (i.moq ? ' · MOQ ' + esc(i.moq) : '') + '</div></td><td class="num nw ltr">' + esc(money(i.price, i.currency)) + '</td><td class="hide-sm sub nw">' + esc(i.priceDate ? dmyFull(i.priceDate) : '') + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '<div class="sub">אין פריטים</div>');
-    var save = function (btn, status) {
+    $('sf-save').onclick = function () {
+      var btn = this; if (!$('sf-name').value.trim()) return toast('חובה שם ספק', 1);
       busy(btn, api('sup_save', { supplier: { id: id, name: $('sf-name').value, country: $('sf-country').value, contact: $('sf-contact').value, field: $('sf-field').value,
-        emails: $('sf-emails').value, notes: $('sf-notes').value, status: status || s.status } }), status ? 'הספק אושר' : 'נשמר',
+        emails: $('sf-emails').value, notes: $('sf-notes').value, status: $('sf-status') ? $('sf-status').value : s.status } }), 'נשמר',
         function () { closeDrawer(); if (S.view === 'suppliers') drawSupList(); });
     };
-    $('sf-save').onclick = function () { save(this); };
-    if ($('sf-ok')) $('sf-ok').onclick = function () { save(this, 'פעיל'); };
   }, function (e) { $('sd').innerHTML = supErr(e); });
 }
 function drawSupCatalog() {
