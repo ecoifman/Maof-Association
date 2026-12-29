@@ -871,7 +871,7 @@ function bindDesigner(refresh) {
 }
 /* עיצוב בטקסט: מה שנשלח ל-AI ואיך מציגים את התוצאה */
 const bulkable = k => { const c = C[k]; return !c.comfort && c.type !== 'chair' && c.type !== 'bench' && !(c.type === 'panel' && !c.extra); };
-function designCatalog() { return Object.keys(C).map(k => { const c = C[k]; return { code: k, name: c.name, type: c.type, w: c.w, d: c.d, h: c.h, sizes: c.scales ? Object.keys(c.scales) : undefined, group: c.group, supplier: c.supplier, ages: c.ages, noPriceYet: c.unpriced, fixedBySpec: c.type === 'bench' || (c.type === 'panel' && !c.extra) || undefined }; }); }
+function designCatalog() { return Object.keys(C).filter(k => !C[k].base).map(k => { const c = C[k]; return { code: k, name: c.name, type: c.type, w: c.w, d: c.d, h: c.h, sizes: c.scales ? Object.keys(c.scales) : undefined, group: c.group, supplier: c.supplier, ages: c.ages, noPriceYet: c.unpriced, fixedBySpec: c.type === 'bench' || (c.type === 'panel' && !c.extra) || undefined }; }); }
 function designState() {
   return { room: { L: P.room.L, W: P.room.W, H: P.room.H, openings: (P.room.openings || []).map(o => ({ wall: o.wall, type: o.type, label: o.label, offset: o.offset, width: o.width })) }, centralWall: P.centralWall,
     items: E.bom(P.items, P.material).map(r => ({ code: r.code, name: r.name, qty: r.qty, size: r.size || undefined })), prefs: P.prefs, look: E.lookOf(P.look), material: P.material || 'birch', notes: P.style || '' };

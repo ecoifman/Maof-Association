@@ -104,7 +104,8 @@
   "title": "Metal Office Desk",
   "license": "CC0",
   "author": "Ulan Cabanilla",
-  "url": "https://polyhaven.com/a/metal_office_desk"
+  "url": "https://polyhaven.com/a/metal_office_desk",
+  "base": true
  },
  {
   "code": "M08",
@@ -120,7 +121,8 @@
   "title": "Metal Stool 02",
   "license": "CC0",
   "author": "Ulan Cabanilla",
-  "url": "https://polyhaven.com/a/metal_stool_02"
+  "url": "https://polyhaven.com/a/metal_stool_02",
+  "base": true
  },
  {
   "code": "M09",
@@ -136,7 +138,8 @@
   "title": "Metal Stool 01",
   "license": "CC0",
   "author": "Ulan Cabanilla",
-  "url": "https://polyhaven.com/a/metal_stool_01"
+  "url": "https://polyhaven.com/a/metal_stool_01",
+  "base": true
  },
  {
   "code": "M10",
@@ -273,7 +276,8 @@
   "title": "Wooden Display Shelves 01",
   "license": "CC0",
   "author": "James Ray Cock",
-  "url": "https://polyhaven.com/a/wooden_display_shelves_01"
+  "url": "https://polyhaven.com/a/wooden_display_shelves_01",
+  "base": true
  },
  {
   "code": "M19",
@@ -288,7 +292,8 @@
   "title": "Wooden Picnic Table",
   "license": "CC0",
   "author": "Ulan Cabanilla",
-  "url": "https://polyhaven.com/a/wooden_picnic_table"
+  "url": "https://polyhaven.com/a/wooden_picnic_table",
+  "base": true
  },
  {
   "code": "M20",
@@ -363,7 +368,8 @@
   "title": "Painted Wooden Table",
   "license": "CC0",
   "author": "Kirill Sannikov",
-  "url": "https://polyhaven.com/a/painted_wooden_table"
+  "url": "https://polyhaven.com/a/painted_wooden_table",
+  "base": true
  },
  {
   "code": "M25",
@@ -379,6 +385,7 @@
   "title": "School Chair 01",
   "license": "CC0",
   "author": "Ethan Place",
-  "url": "https://polyhaven.com/a/SchoolChair_01"
+  "url": "https://polyhaven.com/a/SchoolChair_01",
+  "base": true
  }
 ]

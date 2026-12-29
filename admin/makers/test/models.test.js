@@ -22,4 +22,5 @@ assert.strictEqual(codes([table, { id: 'b', code: cart.code, x: 3, y: 3, rot: 0 
 const hung = { id: 'b', code: lamp.code, x: 3, y: 3, rot: 0 }; E.smartPlace(room, [table, hung], 'b', {}); assert.deepStrictEqual([hung.x, hung.y], [3, 3], 'lamp stays where dropped');
 const row = E.pricing([{ id: 'b', code: cart.code, x: 3, y: 3 }], {}).rows.find(r => r.code === cart.code); assert.strictEqual(row.unit, null, 'no price is invented');
 assert.ok(E.renderPrompt(room, [hung], '', null).includes(E.CATALOG[lamp.code].look));
+list.filter(m => m.seat || m.table).forEach(m => assert.ok(E.CATALOG[m.code].base, m.code + ': our own tables and seats stay the default'));
 console.log('OK models', list.length);

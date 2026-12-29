@@ -97,6 +97,7 @@
   "thumb": "models/m07.webp",
   "look": "a grey steel desk with drawers on both sides",
   "ages": "high",
+  "base": true,
   "unpriced": true
  },
  "M08": {
@@ -111,6 +112,7 @@
   "look": "a low metal stool with a round wood seat",
   "ages": "high,elementary",
   "seat": 0.46,
+  "base": true,
   "unpriced": true
  },
  "M09": {
@@ -125,6 +127,7 @@
   "look": "a tall metal workshop stool with a round brown leather seat",
   "ages": "high",
   "seat": 0.75,
+  "base": true,
   "unpriced": true
  },
  "M10": {
@@ -249,6 +252,7 @@
   "look": "a light wood cubby shelf with white boxes in the bottom row",
   "ages": "kinder,elementary",
   "wallItem": true,
+  "base": true,
   "unpriced": true
  },
  "M19": {
@@ -262,6 +266,7 @@
   "thumb": "models/m19.webp",
   "look": "a child-height wooden picnic table with attached benches",
   "ages": "kinder",
+  "base": true,
   "unpriced": true
  },
  "M20": {
@@ -327,6 +332,7 @@
   "thumb": "models/m24.webp",
   "look": "a blue painted wooden trestle table",
   "ages": "elementary",
+  "base": true,
   "unpriced": true
  },
  "M25": {
@@ -341,6 +347,7 @@
   "look": "a blue plastic school chair with metal legs",
   "ages": "high",
   "seat": 0.46,
+  "base": true,
   "unpriced": true
  }
 };

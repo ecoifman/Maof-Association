@@ -38,6 +38,7 @@ node models.mjs check && node ../../../../admin/makers/test/models.test.js
 | `--height`, `--width`, `--scale` | Resize evenly, metres |
 | `--turn`, `--tip` | Rotate around the vertical axis / around the width axis |
 | `--seat 0.46` | Seat height |
+| `--base` | A table, seat or cubby shelf, which Maof makes itself: shown in the gallery, never picked by the AI designer |
 | `--tris`, `--tex` | Lower these when the file is over 900 KB |
 
 ## Sources
@@ -49,10 +50,11 @@ node models.mjs check && node ../../../../admin/makers/test/models.test.js
 | `polypizza` | Simple low-poly objects; they look like toys next to realistic ones | `POLY_PIZZA_KEY`, hosts `api.poly.pizza`, `static.poly.pizza` |
 | `import <file>` | A GLB the user downloaded or got from a supplier | `--license`, `--author`, `--url` |
 
-The Sketchfab and Poly Pizza code follows their published APIs but has not run against the live services yet. Test it on one model first. When a host is blocked or a key is missing, say so and offer `import`; keys go in the environment's secrets, never in the chat or the repository.
+Sketchfab search works without a token; its download, and all of Poly Pizza, have not run against the live services yet, so test on one model first. When a host is blocked or a key is missing, say so and offer `import`; keys go in the environment's secrets, never in the chat or the repository.
 
 ## Rules
 
+- **Our furniture stays the base** (Eyal, 29.12.2026): tables, benches, chairs and cubby shelves in a design are Maof's own. Models add to them: machines, cabinets, lamps, plants, decor. Mark every downloaded table, seat or cubby shelf `--base`, and place it only when the user asks for that item. The tool already draws a 3D printer cabinet (P1) and birch cabinets (K1, K2).
 - **Licence:** only CC0 and CC-BY. The script refuses non-commercial, no-derivatives, share-alike, editorial and unknown licences. For `import`, read the licence on the source page; a file with no clear licence stays out. CC-BY items must be credited wherever the picture is published: see `CREDITS.md`.
 - **Price:** a model is a picture, not a product. It enters without a price, and the pricing screen lists it as not counted. Tell the user which items on the design still need a supplier, and never invent a price.
 - **Age:** machines are for `high` only. Kindergarten tables are about 50 cm high, elementary about 64 cm.
