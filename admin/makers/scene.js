@@ -939,17 +939,27 @@ export function createScene(host) {
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
     return c;
   }
-  /* השלטים בלבד, על רקע שקוף: ההפרש בין צילום עם שלטים לצילום בלעדיהם. כך האותיות מונחות על הקיר שבהדמיה עצמה, בלי מלבן בצבע אחר,
-     ומה שעומד לפני השלט (מנורה, ארון) מסתיר אותו גם כאן */
-  function signLayer(maxW) {
-    const A = shoot(maxW), B = shoot(maxW, { hideSigns: true }), w = A.width, h = A.height, ga = A.getContext('2d'), a = ga.getImageData(0, 0, w, h), b = B.getContext('2d').getImageData(0, 0, w, h).data, d = a.data;
-    let any = false;
-    for (let i = 0; i < d.length; i += 4) {
-      const df = Math.max(Math.abs(d[i] - b[i]), Math.abs(d[i + 1] - b[i + 1]), Math.abs(d[i + 2] - b[i + 2])), al = Math.min(1, Math.max(0, (df - 5) / 22));
-      if (al > 0) { any = true; for (let k = 0; k < 3; k++) d[i + k] = Math.max(0, Math.min(255, (d[i + k] - b[i + k] * (1 - al)) / al)); }
-      d[i + 3] = Math.round(al * 255);
+  /* השלטים בלבד, על רקע שקוף ובחדות מלאה: מצוירים ישר מקובצי השלטים, בלי תאורת התלת-ממד. כל שאר החדר מצויר "שקוף", כך שמה שעומד לפני שלט מסתיר אותו גם כאן */
+  function signLayer(w) {
+    const signs = new Set(), h = Math.round(w / camera.aspect), undo = [], tmp = [], bg = scene.background, tm = renderer.toneMapping, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+    Object.values(groups).forEach(g => { if (g.userData.sign && g.visible) g.traverse(o => signs.add(o)); }); if (!signs.size) return null;
+    const rt = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType }), px = new Uint16Array(w * h * 4), hide = new THREE.MeshBasicMaterial({ color: 0, opacity: 0, transparent: false, blending: THREE.NoBlending, side: THREE.DoubleSide, toneMapped: false });
+    hide.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace(/}\s*$/, ' gl_FragColor = vec4( 0.0 ); }'); }; tmp.push(hide);
+    scene.traverse(o => {
+      if (!o.isMesh && !o.isLine && !o.isPoints && !o.isSprite) return; const m0 = [].concat(o.material)[0];
+      if (signs.has(o)) { const m = new THREE.MeshBasicMaterial({ map: m0.map || null, color: m0.color, transparent: !!m0.transparent, alphaTest: 0.01, toneMapped: false }); if (m.map && m.map.anisotropy < 8) { m.map.anisotropy = 8; m.map.needsUpdate = true; } tmp.push(m); undo.push([o, o.material, true]); o.material = m; }
+      else if (!o.isMesh || m0.transparent) { undo.push([o, o.material, o.visible]); o.visible = false; }
+      else { undo.push([o, o.material, o.visible]); o.material = hide; }
+    });
+    try { scene.background = null; renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, camera); renderer.readRenderTargetPixels(rt, 0, 0, w, h, px); }
+    finally { renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); renderer.toneMapping = tm; scene.background = bg; undo.reverse().forEach(([o, m, v]) => { o.material = m; o.visible = v; }); rt.dispose(); tmp.forEach(m => m.dispose()); invalidate(); }
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h), f = THREE.DataUtils.fromHalfFloat; let any = false;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = ((h - 1 - y) * w + x) * 4; if (!px[i + 3]) continue; const al = Math.min(1, f(px[i + 3])), j = (y * w + x) * 4; if (al < 0.01) continue; any = true;
+      for (let k = 0; k < 3; k++) { const v = Math.min(1, f(px[i + k]) / al); im.data[j + k] = 255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055); }
+      im.data[j + 3] = al * 255;
     }
-    if (!any) return null; ga.putImageData(a, 0, 0); return A.toDataURL('image/png');
+    if (!any) return null; g.putImageData(im, 0, 0); return c.toDataURL('image/png');
   }
   /* מה המצלמה רואה: כל פריט וכל קיר נצבעים בצבע משלהם וסופרים פיקסלים. u = מיקום אופקי בתמונה (0 שמאל, 1 ימין) */
   function view() {
@@ -966,6 +976,8 @@ export function createScene(host) {
     const n = new Uint32Array(ids.length), sx = new Float64Array(ids.length);
     for (let i = 0; i < w * h; i++) { const k = px[i * 4] + (px[i * 4 + 1] << 8); if (k && k < ids.length) { n[k]++; sx[k] += i % w; } }
     ids.forEach((q, k) => { if (q && n[k] >= w * h * (q[0] === 'walls' ? 0.004 : 0.0006)) out[q[0]][q[1]] = { share: n[k] / (w * h), u: sx[k] / n[k] / w }; });
+    out.windows = (room0.openings || []).filter(o => o.type === 'window' && out.walls[o.wall]).filter(o => [0.1, 0.5, 0.9].some(a => [0.2, 0.8].some(b => { // חלון שרואים בתמונה. חלון שלא רואים לא מוזכר, אחרת המודל ממציא אותו
+      const t = o.offset + o.width * a, q = project(o.wall === 'E' ? room0.L : o.wall === 'W' ? 0 : t, o.wall === 'N' ? room0.W : o.wall === 'S' ? 0 : t, (o.sill || 0) + (o.height || 1.2) * b); return q.vis; }))).length;
     return out;
   }
   /* ---------- בחירה וגרירה בתלת-ממד ---------- */

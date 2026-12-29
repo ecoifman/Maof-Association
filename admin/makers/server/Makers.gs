@@ -233,7 +233,7 @@ function mkRender_(body) {
   refs.forEach(function (r) {
     urls.push(r.url);
     prompt += r.kind === 'style'
-      ? '\nImage ' + urls.length + ' is a STYLE reference only: copy its colour palette, matte paint finish, warm golden daylight, lamps, rug and pouf fabrics and cosy editorial interior-photo mood. Never copy its layout, furniture, objects or camera. Image 1 is the only source of layout.'
+      ? '\nImage ' + urls.length + ' is a STYLE reference only: copy its colour palette, matte paint finish, ' + (/style-high/.test(r.url) ? 'neutral bright light and professional workshop interior-photo mood' : 'warm golden daylight, lamps, rug and pouf fabrics and cosy editorial interior-photo mood') + '. Never copy its layout, furniture, objects or camera. Image 1 is the only source of layout.'
       : '\nImage ' + urls.length + ' is a reference for the LEGO table only: the LEGO table in image 1 must look exactly like it.';
   });
   var payload = { prompt: prompt.slice(0, 4900), aspect_ratio: body.aspect || '4:3' };

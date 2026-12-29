@@ -693,7 +693,7 @@
     var find = function (id) { return items.filter(function (o) { return o.id === id; })[0]; };
     var seg = segs(opp, 1.2, 2.2, 0).sort(function (a, b) { return b[1] - b[0] - a[1] + a[0]; })[0], rugI = find('rug');
     var mid = function (wl) { var l = wallLen(room, wl); return wl !== opp ? l / 2 : rugI && rugI.wall !== cw ? at(rugI)(wl) : seg ? (seg[0] + seg[1]) / 2 : l / 2; };
-    if (lib) { var z2 = hang('Z02', [lib.wall], by(find('shelf'), CATALOG[lib.code].h + 0.2), { z0: CATALOG[lib.code].h + 0.05 }) || hang('Z02', [lib.wall], by(find('shelf'), 1.8), { z0: 1.2 }); if (z2) auto(z2); }
+    if (lib) { var z2 = ((p.sizes || {}).Z02 ? null : hang('Z02', [lib.wall], by(find('shelf'), CATALOG[lib.code].h + 0.2), { size: 'L', z0: CATALOG[lib.code].h + 0.05 }) ) || hang('Z02', [lib.wall], by(find('shelf'), CATALOG[lib.code].h + 0.2), { z0: CATALOG[lib.code].h + 0.05 }) || hang('Z02', [lib.wall], by(find('shelf'), 1.8), { z0: 1.2 }); if (z2) auto(z2); }
     var insp = 0, iWalls = [opp].concat(adjacent(cw).filter(function (w) { return !lib || w !== lib.wall; }), adjacent(cw).filter(function (w) { return lib && w === lib.wall; }));
     [1.8, 1.4, 1.0].some(function (w) { var iv = hang('I1', [opp], function (wl) { return [mid(wl), 1.45]; }, { w: w, z0: 0.95, z1: 2.0 }); if (iv) { iv.id = 'inventors'; auto(iv); } return !!iv; });
     // פריטי השראה: גלגלי שיניים בגובה הילדים, לוחות שרטוט וקיר רעיונות. נתלים רק במקום פנוי, אחרי 3 המשפטים הראשונים
@@ -709,12 +709,13 @@
     placeGears();
     notes.push('קיר השראה ב' + WALL_NAMES[opp].split(' (')[0] + ', מול קיר הכוח: ' + insp + ' משפטים באותיות עץ' + (find('inventors') ? ', תמונות של ממציאים' : '') + ((find('gallery') || {}).wall === opp ? ' וגלריית עבודות הילדים' : ''));
     if (p.zoneSigns !== false) {
-      var z1 = hang('Z01', [cw].concat(adjacent(cw)), function (wl) { return wl === cw ? [wallLen(room, wl) - 0.4, RULES.panelBottom + pw.ph + 0.25] : [wallLen(room, wl) / 2, 1.6]; }, { z0: 1.3 }); if (z1) auto(z1);
-      var tb = find('rt0') || find('rb0') || find('st0'); if (tb) { var z3 = hang('Z03', adjacent(cw).concat([opp]), by(tb, 1.75), { z0: 1.3 }); if (z3) auto(z3); }
+      var zone = function (code, walls, aim, o) { return !(p.sizes || {})[code] && hang(code, walls, aim, Object.assign({ size: 'L' }, o)) || hang(code, walls, aim, o); }; // שלט גדול, שיהיה קריא מהכניסה. במקום צר: רגיל
+      var z1 = zone('Z01', [cw].concat(adjacent(cw)), function (wl) { return wl === cw ? [wallLen(room, wl) - 0.4, RULES.panelBottom + pw.ph + 0.25] : [wallLen(room, wl) / 2, 1.6]; }, { z0: 1.3 }); if (z1) auto(z1);
+      var tb = find('rt0') || find('rb0') || find('st0'); if (tb) { var z3 = zone('Z03', adjacent(cw).concat([opp]), by(tb, 1.75), { z0: 1.3 }); if (z3) auto(z3); }
       [['Z07', 'printer' + (items.some(function (o) { return o.id === 'printer2'; }) ? 1 : 0)], ['Z08', 'press']].forEach(function (s) { // מעל הציוד עצמו, ורק על אותו קיר
-        var m = find(s[1]); if (!m) return; var top = CATALOG[m.code].h, z = hang(s[0], [m.wall], by(m, top + 0.25), { z0: top + 0.06 }); if (z) auto(z);
+        var m = find(s[1]); if (!m) return; var top = CATALOG[m.code].h, z = zone(s[0], [m.wall], by(m, top + 0.25), { z0: top + 0.06 }); if (z) auto(z);
       });
-      if (rugI) { var z5 = hang('Z05', [opp].concat(adjacent(cw)), by(rugI, 1.5), { z0: 1.0 }); if (z5) auto(z5); }
+      if (rugI) { var z5 = zone('Z05', [opp].concat(adjacent(cw)), by(rugI, 1.5), { z0: 1.0 }); if (z5) auto(z5); }
     }
     if ((!stage || stage.plans) && decor('BP1', iWalls, 1.6, { z0: 1.1, z1: 2.1 })) extraInsp.push('לוחות שרטוט של המצאות');
     if ((!stage || stage.ideas) && [1.6, 1.1, 0.8].some(function (w) { return decor('CL1', iWalls, 1.1, { w: w, z0: 0.7, z1: 1.7 }); })) extraInsp.push('קיר רעיונות עם קליפסים לשרטוטי הילדים');
@@ -1923,7 +1924,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
       'Keep the exact same camera, framing, perspective and room shape, and every object in exactly the same position, size, count, orientation and colour. Do not add, remove, duplicate, move or resize anything. Empty walls stay empty and empty floor stays empty: no whiteboard, notice board, posters, air conditioner, cabinets or furniture that are not drawn (the room is designed from an empty shell). ' + (view ? 'This camera sees only part of the room: show only furniture, shelves, machines and wall pictures that are visible in the image, and invent none. ' : '') + (plant ? '' : 'No plants. ') + 'Anything outside the room stays a plain light grey background.',
       'Only upgrade materials, textures and lighting: ' + mats + '.',
       'Make it look like a real professional interior photograph: physically accurate light and soft shadows, real wood grain, fine material detail, natural colour, slight depth of field, no CGI or cartoon look.',
-      lookPrompt(look, room, items, view) + ' Every window stays exactly as drawn: same size, position, sill height, white aluminium frames and panes. Bright natural daylight streams in through these windows only, with soft sunlit patches on the floor exactly where they are drawn, gentle bounce light on the walls and ceiling, and through the glass a softly overexposed outdoor view of sky and trees, like a real daytime interior photograph. Clean and tidy.',
+      lookPrompt(look, room, items, view) + (view && view.windows === 0 ? ' There is NO window in this picture: every wall shown is solid, so draw no window, no glass and no outdoor view. Soft even daylight comes from behind the camera, with gentle bounce light on the walls and ceiling, like a real daytime interior photograph. Clean and tidy.' : ' Every window stays exactly as drawn: same size, position, sill height, white aluminium frames and panes. Bright natural daylight streams in through these windows only, with soft sunlit patches on the floor exactly where they are drawn, gentle bounce light on the walls and ceiling, and through the glass a softly overexposed outdoor view of sky and trees, like a real daytime interior photograph. Clean and tidy.'),
       style ? 'Extra style notes (materials and light only, never layout): ' + style : ''
     ].filter(Boolean).join('\n');
   }

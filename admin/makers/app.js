@@ -1533,7 +1533,7 @@ const loadImg = (src, cors) => new Promise((res, rej) => { const i = new Image()
 /* מצייר את השלטים על הקנבס: שכבת השלטים, ובהדמיות מלפני 29.12 את המלבנים מתוך צילום התלת-ממד */
 async function drawSigns(cv, r) {
   const g = cv.getContext('2d'), img = await loadImg(r.layer || r.scene);
-  if (r.layer) return g.drawImage(img, 0, 0, cv.width, cv.height);
+  if (r.layer) { g.save(); g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = cv.width * 0.0025; g.shadowOffsetX = cv.width * 0.0008; g.shadowOffsetY = cv.width * 0.0014; g.imageSmoothingQuality = 'high'; g.globalAlpha = 0.96; g.drawImage(img, 0, 0, cv.width, cv.height); g.restore(); return; }
   r.signs.forEach(poly => { g.save(); g.beginPath(); poly.forEach(([u, v], i) => i ? g.lineTo(u * cv.width, v * cv.height) : g.moveTo(u * cv.width, v * cv.height)); g.closePath(); g.clip(); g.drawImage(img, 0, 0, cv.width, cv.height); g.restore(); });
 }
 /* תמונה אחת מוכנה, עם השלטים בתוכה (אייל 29.12: "אין כותרות, אין שילט של כל מרחב"): הקישור הישיר ל-Higgsfield מראה את התמונה לפני השלטים.
@@ -1648,7 +1648,7 @@ function paintRenders() {
    view = הפריטים והקירות שהמצלמה רואה, כדי שהמודל לא ימציא את מה שמאחוריה */
 function capture(sc) {
   const signs = signsFor(sc, P.items), hide = signs.length && signFixOn(), shot = sc.snapshot(1280), view = Object.assign(sc.view(), { centralWall: P.centralWall, accentWall: E.accentWallOf(P.room, P.items, P.centralWall, P.look) });
-  return { shot, signs, view, labels: labelsFor(sc, P.items), aiShot: hide ? sc.snapshot(1280, { hideSigns: true }) : null, layer: signs.length ? sc.signLayer(1920) : null };
+  return { shot, signs, view, labels: labelsFor(sc, P.items), aiShot: hide ? sc.snapshot(1280, { hideSigns: true }) : null, layer: signs.length ? sc.signLayer(2336) : null };
 }
 async function renderShot({ shot, aiShot, labels, signs, layer, view }, ph) {
   const rec = { id: E.uid('r'), stamp: designStamp(P), designs: P.designId ? [P.designId] : [], photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], layer: layer || null, model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };

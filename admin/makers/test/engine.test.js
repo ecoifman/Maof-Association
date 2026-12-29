@@ -404,3 +404,16 @@ console.log('OK12');
   const pk = E.quotePackages(cab, ['K1', 'K2', 'M01'].map(c => it(c)), {}), names = JSON.stringify(E.clientQuote(pk)); assert.ok(names.includes('ארון בירץ׳ נמוך למקדחה') && !/משוער|יאשה/.test(names), 'client text is clean'); assert.strictEqual(pk.packages.find(p => p.key === 'press').price, 650 + 935);
   console.log('OK26 age stages');
 }
+{ // 27. הדמיות מדויקות (אייל 29.12): שלט לכל אזור, הפרומפט מתאר רק את מה שהזווית רואה, ורהיטים שאינם שלנו לא מוצעים מעצמם
+  const room = { L: 7, W: 6, H: 2.8, openings: [{ id: 'd', wall: 'E', type: 'door', offset: 0.6, width: 0.9, sill: 0, height: 2.1 }] }, L = E.autoLayout(room, E.stagePrefs({ seating: 'zones' }, 'high'));
+  const has = c => L.items.some(i => i.code === c), look = E.stageLook(E.LOOK_DEFAULT, 'high');
+  ['T01', 'Z01', 'Z02', 'Z07', 'Z08'].forEach(c => assert.ok(has(c), 'high school has ' + c));
+  [['Z07', /^printer/], ['Z08', /^press$/]].forEach(([z, id]) => { const s = L.items.find(i => i.code === z); assert.ok(L.items.some(i => id.test(i.id) && i.wall === s.wall), z + ' hangs on the wall of its machine'); });
+  const all = Object.fromEntries(L.items.map(i => [i.id, { share: 0.1, u: 0.5 }])), noPress = Object.assign({}, all); delete noPress.press;
+  const pr = (items, windows) => E.renderPrompt(room, L.items, '', look, { signsHidden: true, view: { items, walls: { N: { share: 0.3, u: 0.5 }, W: { share: 0.1, u: 0.1 } }, windows } });
+  assert.ok(/drill press/.test(pr(all, 1)) && !/drill press/.test(pr(noPress, 1)), 'only what the camera sees');
+  assert.ok(/NO window/.test(pr(all, 0)) && !/through these windows/.test(pr(all, 0)) && /Every window stays/.test(pr(all, 1)));
+  assert.ok(!/Hebrew text and logos kept/.test(pr(all, 1)) && pr(all, 1).length < 4500);
+  ['M02', 'M03', 'M04', 'M06', 'M15'].forEach(c => assert.ok(E.CATALOG[c].base, c + ' is gallery only'));
+  console.log('OK27 accurate renders');
+}
