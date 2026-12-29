@@ -1323,28 +1323,29 @@
   var TOOLS_KIT = {
     name: 'חבילת כלים לחדר מייקרים',
     items: [
-      { id: 'drill', age: [1, 4], g: 'power', name: 'מברגה/מקדחה 18V עם סוללה ומטען (מקיטה DHP490 או מקביל)', qty: 4, basicQty: 2, price: 649.9, vat: true, src: 'הום סנטר, מחיר אתר, אוקטובר 2026 (בסניף 699.90). גוף בלבד DDF484 בזאפ מ-476' },
-      { id: 'press', age: [0, 1], g: 'power', name: 'מקדחת עמוד שולחנית 13 מ״מ 350W (INGCO)', qty: 1, tier: 'ext', price: 499.9, vat: true, src: 'הום סנטר, מחיר אתר, דצמבר 2026 (בסניף 599.90)' },
-      { id: 'clamp', age: [10, 10], g: 'hand', name: 'קליבת נגרים', qty: 10, price: 10, vat: true, src: 'מקסטוק לפי אייל, אוקטובר 2026' },
-      { id: 'hammer', age: [6, 8], g: 'hand', name: 'פטיש תפסן', qty: 8, price: 25, vat: true, est: true, src: 'הערכה בטווח מקסטוק 10–30 (אייל, אוקטובר 2026)' },
-      { id: 'file', age: [6, 6], g: 'hand', name: 'שופין / פצירה', qty: 6, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'saw', age: [0, 3], g: 'hand', name: 'מסור יד 500 מ״מ', qty: 3, price: 30, vat: true, est: true, src: 'מקסטוק כ-30; הום סנטר 44.90–49.90' },
-      { id: 'minisaw', age: [3, 3], g: 'hand', name: 'מסור ברזל יונקי', qty: 3, price: 15, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'tape', age: [3, 3], g: 'hand', name: 'מטר מתקפל 3 מ׳', qty: 3, price: 15, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'square', age: [2, 4], g: 'hand', name: 'זוויתן משולב', qty: 4, price: 25, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'magnet', age: [4, 4], g: 'hand', name: 'פס מגנטי 60 ס״מ לתליית כלים', qty: 4, price: 30, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'scraper', age: [0, 2], g: 'hand', name: 'מגרדת / שפכטל', qty: 2, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'pliers', age: [0, 12], g: 'hand', name: 'פלאייר, שפיץ, קאטר, חותך כבלים', qty: 12, price: 20, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'scissors', age: [12, 6], g: 'hand', name: 'מספריים', qty: 6, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'driver', age: [8, 12], g: 'hand', name: 'מברג', qty: 12, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'ruler', age: [1, 2], g: 'hand', name: 'סרגל פלדה 1 מ׳', qty: 2, price: 15, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'ears', age: [2, 2], g: 'safety', name: 'אוזניות מגן', qty: 2, price: 30, vat: true, est: true, src: 'מקסטוק כ-30; הום סנטר SIGNET 59.90' },
-      { id: 'goggles', age: [18, 18], g: 'safety', name: 'משקפי מגן', qty: 10, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'gloves', age: [18, 20], g: 'safety', name: 'כפפות עבודה (זוג)', qty: 20, price: 5, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'bins', age: [4, 4], g: 'store', name: 'ארונית תאים לברגים', qty: 4, price: 40, vat: true, src: 'הום סנטר K-30/K-40: 29.90–59.90' },
-      { id: 'screws', age: [1, 1], g: 'store', name: 'מילוי ברגים, אומים ומסמרים', qty: 1, price: 150, vat: true, est: true, src: 'הום סנטר: מארז 400 ברגים 59.90, × 2–3' }
+      { id: 'drill', age: [1, 4], g: 'power', name: 'מברגה/מקדחה 18V עם סוללה ומטען (מקיטה DHP490 או מקביל)', qty: 4, basicQty: 2, price: 499, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: CAT DX1010 ללא פחמים 50Nm + סוללה 2Ah ומטען. חלופות שם: בוש GSB 18V-25 עם 2 סוללות ומטען 789, דיוולט DCD999 ערכה 1,299. מקיטה DHP490 נמכרת שם גוף בלבד ב-399. קודם: הום סנטר מקיטה 649.90' },
+      { id: 'press', age: [0, 1], g: 'power', name: 'מקדחת עמוד שולחנית 13 מ״מ 350W (INGCO)', qty: 1, tier: 'ext', price: 399, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: HUNTER מקדחת עמוד שולחנית 13 מ״מ 400W. איכותית יותר: בוש PBD 40 ב-1,195. קודם: הום סנטר INGCO 499.90' },
+      { id: 'clamp', age: [10, 10], g: 'hand', name: 'קליבת נגרים', qty: 10, price: 36, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: ROHER קליבת נגרים 50×150. הגדולה 80×300 ב-59. קודם: מקסטוק 10 לפי אייל' },
+      { id: 'hammer', age: [6, 8], g: 'hand', name: 'פטיש תפסן', qty: 8, price: 29, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: ROHER פטיש טפסנים 240 גרם ידית פיבר' },
+      { id: 'file', age: [6, 6], g: 'hand', name: 'שופין / פצירה', qty: 6, price: 52, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: SIGNET פצירה חצי עגולה 8" עם ידית. ROHER 12" ב-45' },
+      { id: 'saw', age: [0, 3], g: 'hand', name: 'מסור יד 500 מ״מ', qty: 3, price: 51, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: STANLEY מסור עץ 20" (כ-500 מ״מ). ROHER 400 מ״מ ב-49' },
+      { id: 'minisaw', age: [3, 3], g: 'hand', name: 'מסור ברזל יונקי', qty: 3, price: 49, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: ROHER מסור קשת 6" למתכת. SIGNET ג׳וניור 6" ב-54' },
+      { id: 'tape', age: [3, 3], g: 'hand', name: 'מטר מתקפל 3 מ׳', qty: 3, price: 19, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: ROHER סרט מדידה 3 מ׳ קצה מגנטי. PROXEN 3 מ׳ ב-15' },
+      { id: 'square', age: [2, 4], g: 'hand', name: 'זוויתן משולב', qty: 4, price: 39, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: ROHER סרגל זווית 250 מ״מ' },
+      { id: 'magnet', age: [4, 4], g: 'hand', name: 'פס מגנטי 60 ס״מ לתליית כלים', qty: 4, price: 72, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: ROHER תופסן כלים מגנטי 500 מ״מ' },
+      { id: 'scraper', age: [0, 2], g: 'hand', name: 'מגרדת / שפכטל', qty: 2, price: 18, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: ROHER שפכטל נירוסטה 2.5"' },
+      { id: 'pliers', age: [0, 12], g: 'hand', name: 'פלאייר, שפיץ, קאטר, חותך כבלים', qty: 12, price: 47, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: ממוצע ROHER: פלייר 7" 49, שפיץ 6" 45, קטר חשמלאים 6" 59, וקאטר צד KENDO 7" 36' },
+      { id: 'scissors', age: [12, 6], g: 'hand', name: 'מספריים', qty: 6, price: 19, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: KENDO מספריים להב נירוסטה 8¼". איכותיים יותר: BOR SHENG 7" ב-61' },
+      { id: 'driver', age: [8, 12], g: 'hand', name: 'מברג', qty: 12, price: 18, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: ממוצע ROHER: פיליפס PH1×100 15, פיליפס PH2×150 20, שטוח מבודד 4×100 19' },
+      { id: 'ruler', age: [1, 2], g: 'hand', name: 'סרגל פלדה 1 מ׳', qty: 2, price: 69, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: ROHER סרגל נירוסטה 1 מ׳' },
+      { id: 'ears', age: [2, 2], g: 'safety', name: 'אוזניות מגן', qty: 2, price: 39, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: HUNTER אוזניות נגד רעש. 3M H520 ב-119' },
+      { id: 'goggles', age: [18, 18], g: 'safety', name: 'משקפי מגן', qty: 10, price: 6.2, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: ROHER מארז 5 משקפי מגן שקופים ב-31 (6.20 ליחידה)' },
+      { id: 'gloves', age: [18, 20], g: 'safety', name: 'כפפות עבודה (זוג)', qty: 20, price: 7, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: SIGNET כפפות PU שחור, זוג (מידה לא צוינה). מארז KAUFFE 12 זוגות ב-49 רק במידה XL' },
+      { id: 'bins', age: [4, 4], g: 'store', name: 'ארונית תאים לברגים', qty: 4, price: 59, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: ROHER ארגונית פלסטיק 22 תאים. ROHER ברגייה 30 מגירות ב-119' },
+      { id: 'screws', age: [1, 1], g: 'store', name: 'מילוי ברגים, אומים ומסמרים', qty: 1, price: 89, vat: true, src: 'בראנד אספקה טכנית (brandtools.co.il), מחיר אתר כולל מע״מ, 29.12.2026: SUPER-BAG סט 270 חלקים: ברגים, דיבלים, מסמרים ווים (בלי אומים)' }
     ]
   };
+  /* מחירי חבילת הכלים לפי בראנד אספקה טכנית, 29.12.2026 (אייל: לתכנן עלויות לפי בראנד). השוואה לסל כלי העבודה במכרז ראשון לציון: מסמך 'בראנד מול מכרז ראשון לציון' */
   /* רמות חבילת הכלים (אייל 20.12): בסיסית = כלי יד, בטיחות ואחסון + 2 מברגות; מורחבת = 4 מברגות + מקדחת עמוד;
      מלאה = מורחבת + מדפסת תלת-ממד. המדפסת וה-CNC הן תוספות, כל אחת בשורה נפרדת בהצעה (רכש, עד 30%). ה-CNC כבוי כברירת מחדל. */
   /* מותאמת לגיל (אייל 24.12: "לעדכן כדי שיתאים לגיל"): age = [גן עד ב׳, ג׳ עד ו׳]. הכמויות הן הצעה שלנו ל-18 ילדים, לא תקן, וניתנות לעריכה בכל חדר:

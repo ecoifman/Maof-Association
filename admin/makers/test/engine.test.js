@@ -306,7 +306,7 @@ console.log('OK12');
   assert.ok(!y.rows.some(r => ['press', 'saw', 'pliers'].includes(r.id)) && o.rows.some(r => r.id === 'press'), 'no drill press for the young');
   assert.strictEqual(new Set(E.TOOLS_KIT.items.map(i => i.id)).size, E.TOOLS_KIT.items.length, 'unique tool ids');
   const a = T({ toolsTier: 'ext' }), b = T({ toolsTier: 'ext', toolsEdits: { press: { qty: 0 }, clamp: { qty: 4, cost: 20 } } }), tls = p => p.rows.find(r => r.code === 'TLS');
-  assert.strictEqual(tls(b).cost, Math.round(tls(a).cost - 499.9 - 100 + 80)); assert.strictEqual(Q(b).packages.find(p => p.key === 'tools').name, 'חבילת כלים');
+  assert.strictEqual(tls(b).cost, Math.round(tls(a).cost - E.TOOLS_KIT.items.find(i => i.id === 'press').price - 10 * E.TOOLS_KIT.items.find(i => i.id === 'clamp').price + 80)); assert.strictEqual(Q(b).packages.find(p => p.key === 'tools').name, 'חבילת כלים');
   assert.ok(!/מקדחת עמוד/.test(JSON.stringify(E.clientQuote(Q(b)))));
   const c = T({ qty: { G1: 0, DLV: 0 }, custom: [{ id: 'q1', pkg: 'soft', name: 'וילון', qty: 2, cost: 100 }, { id: 'q2', pkg: 'tools', name: 'אקדח דבק', qty: 3, cost: null }] }), qc = Q(c, { text: { C2: 1, 'paint:art': 0 } });
   const g = a.rows.find(r => r.code === 'G1'), base = T({});
