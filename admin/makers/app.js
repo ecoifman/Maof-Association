@@ -202,7 +202,7 @@ function newProject(sample) {
   const room = sample ? E.sampleRoom() : { name: 'חדר חדש', L: 6, W: 7, H: 2.8, tile: 0.6, openings: [{ id: 'o1', wall: 'S', type: 'door', offset: 0.4, width: 0.9, sill: 0, height: 2.1, label: 'דלת' }] };
   if (sample) room.tile = 0.6;
   E.emptyCanvas(room);
-  const p = { id: 'p' + Date.now().toString(36), v: 8, name: room.name, room, photos: [], items: [], centralWall: null, look: Object.assign({}, E.LOOK_DEFAULT), prefs: { seating: 'zones', age: 'young' }, toolsTier: 'age', renders: [], estimate: null, style: '', sel: null };
+  const p = { id: 'p' + Date.now().toString(36), v: 8, name: room.name, room, photos: [], items: [], centralWall: null, look: Object.assign({}, E.LOOK_DEFAULT), prefs: { seating: 'zones', age: 'young' }, askStage: true, toolsTier: 'age', renders: [], estimate: null, style: '', sel: null };
   relayout(p); return p;
 }
 // גרסת חוקי הסידור: סידור שמור מגרסה קודמת מקבל הודעה עם כפתור, כדי שלא ייראה כאילו החוקים החדשים לא עובדים
@@ -404,6 +404,7 @@ function syncRoom() { // המידות תוקנו בשלב 1: מסדרים לפנ
   relayoutToRoom(P); P.prompt = P.promptManual ? P.prompt : null; save(); toast('הרהיטים סודרו מחדש לפי המידות שתיקנת');
 }
 function saveDesign(name) { // name = עיצוב חדש, בלי name = עדכון הפתוח
+  if (P.askStage) return toast('קודם בוחרים למי החדר: גן, יסודי או תיכון');
   if (step === 'room') syncRoom();
   P.designs = P.designs || [];
   let d = name ? null : curDesign();
@@ -485,6 +486,7 @@ $('dsSave').onclick = () => { if (curDesign() && !designDirty()) listDesigns(); 
 $('dsList').onclick = listDesigns;
 
 function go(s) {
+  if (P.askStage && s !== 'room') { toast('קודם בוחרים למי החדר: גן, יסודי או תיכון'); s = 'room'; }
   if (step === 'room' && s !== 'room') syncRoom();
   if (realJob) { realJob.cancel(); realJob = null; } if (scene3) { scene3.dispose(); scene3 = null; } step = s; renderHeader();
   if (s === '3d' && !createScene) { $('main').innerHTML = '<p class="hint" style="text-align:center;padding:60px">טוען את התלת-ממד…</p>'; need3d().then(() => { if (step === '3d') go('3d'); }).catch(e => { if (step === '3d') $('main').firstChild.textContent = e.message; }); return; }
@@ -544,10 +546,48 @@ function measurePill() {
 }
 // החדר מתוכנן כקנבס ריק והכלי בוחר את הקיר המרכזי, ולכן משפטים של ה-AI על קיר מרכזי (ועל ארון שתופס אותו) לא מוצגים
 const estNotes = t => String(t || '').split(/(?<=[.!?])\s+/).filter(x => !/קיר (ה)?מרכזי/.test(x)).join(' ');
+/* ---------- למי החדר (אייל 29.12): ההחלטה הראשונה. ממנה נגזרים הגבהים, הסידור, הצבעים, ההשראה והציוד ---------- */
+const curStage = () => (P.prefs && E.STAGES[P.prefs.stage]) ? P.prefs.stage : null;
+function setStage(stage) {
+  const first = !!P.askStage;
+  if (!first) { pushHistory(); Object.assign(P.history[P.history.length - 1], { toolsTier: P.toolsTier || 'ext', toolsCost: P.toolsCost != null ? P.toolsCost : null, toolsEdits: P.toolsEdits || {} }); }
+  const ex = collectExtras(P, !!(P.prefs && P.prefs.cart)); // מה שהוספת בעצמך נשאר
+  P.prefs = E.stagePrefs(Object.assign({}, P.prefs, { extras: ex.extras, sizes: ex.sizes }), stage);
+  P.look = E.stageLook(P.look, stage); P.toolsTier = 'age'; P.toolsCost = null; P.toolsEdits = {};
+  delete P.askStage; delete P.prevLayout; P.promptManual = false; P.prompt = null; P.lastDesign = null; themeShots = {}; designerRun = null;
+  relayout(P); save();
+}
+/* מה שמשתנה בתוך השכבה: הפינה בגן, הכיתות ביסודי, ומספר המדפסות. מופיע גם בשלב 1 וגם בשלב 2 */
+function stageOptsHtml() {
+  const s = curStage(), p = P.prefs || {}; if (!s) return '';
+  const opt = (v, n, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${n}</option>`;
+  return `<div class="f3 stopts">
+    ${s === 'gan' ? `<div class="f"><label for="stCorner">בפינה הרכה</label><select id="stCorner">${Object.keys(E.CORNERS).map(k => opt(k, E.CORNERS[k], p.corner || 'both')).join('')}</select></div>` : ''}
+    ${s === 'elementary' ? `<div class="f"><label for="stAge">כיתות (גובה הריהוט)</label><select id="stAge">${opt('young', 'א׳ וב׳: שולחן 55, מושב 30', p.age)}${opt('older', 'ג׳ עד ו׳: שולחן 64, מושב 38', p.age)}</select></div>` : ''}
+    <div class="f"><label for="stPrn">מדפסות תלת-ממד</label><select id="stPrn">${[0, 1, 2, 3, 4].map(n => opt(n, n || 'בלי', p.printers != null ? p.printers : E.STAGES[s].printers)).join('')}</select></div></div>`;
+}
+function bindStage(refresh) {
+  const set = o => { pushHistory(); const ex = collectExtras(P, !!(P.prefs && P.prefs.cart)); P.prefs = Object.assign({}, P.prefs, { extras: ex.extras, sizes: ex.sizes }, o); P.lastDesign = null; P.prompt = null; relayout(P); save(); refresh(); };
+  if ($('stCorner')) $('stCorner').onchange = () => { const rm = Object.assign({}, P.prefs.removed); delete rm.SH1; delete rm.LG1; set({ corner: $('stCorner').value, removed: rm }); };
+  if ($('stAge')) $('stAge').onchange = () => set({ age: $('stAge').value });
+  if ($('stPrn')) $('stPrn').onchange = () => { const rm = Object.assign({}, P.prefs.removed); delete rm.P1; set({ printers: +$('stPrn').value, removed: rm }); };
+  document.querySelectorAll('[data-stage]').forEach(b => b.onclick = () => {
+    const k = b.dataset.stage, first = !!P.askStage; if (k === curStage()) return;
+    setStage(k); refresh(); renderHeader(); toast(first ? 'נבחר: ' + E.STAGES[k].name + '. עכשיו תמונות ומידות' : 'החדר סודר מחדש ל' + E.STAGES[k].name + '. ↶ בשלב 2 מחזיר למה שהיה');
+  });
+}
+function stageCardHtml() {
+  const cur = curStage(), first = !!P.askStage;
+  return `<div class="card stagecard"><h2>למי החדר?</h2>
+    <p class="hint">${first ? 'זו ההחלטה הראשונה. ממנה נקבעים גובה הריהוט, הסידור, הצבעים, המשפטים על הקיר והציוד. אפשר להחליף אחר כך.' : cur ? 'החלפה מסדרת את החדר מחדש: גבהים, צבעים, השראה וציוד. מה שהוספת בעצמך נשאר.' : 'החדר הזה תוכנן לפני שהייתה בחירת שכבה, והוא נשאר בדיוק כמו שהוא עד שתבחרו.'}</p>
+    <div class="stages" role="radiogroup" aria-label="למי החדר">${Object.keys(E.STAGES).map(k => { const s = E.STAGES[k], t = E.THEMES.find(x => x.id === s.theme); return `<button class="theme${k === cur ? ' on' : ''}" role="radio" aria-checked="${k === cur}" data-stage="${k}"><span class="sws">${[t.look.central, t.look.accent].map(c => sw(E.PALETTE[c][0])).join('')}${t.poufs.slice(0, 3).map(sw).join('')}</span><b>${esc(s.name)}</b><span class="hint">${esc(s.desc)}</span></button>`; }).join('')}</div>
+    ${stageOptsHtml()}</div>`;
+}
 function viewRoom() {
+  if (P.askStage) { $('main').innerHTML = stageCardHtml(); return bindStage(viewRoom); }
   const R = P.room, est = P.estimate;
   if (!P.layoutRoom) P.layoutRoom = roomKey(R); // חדר שנשמר לפני שהמידות נרשמו עם הסידור
-  $('main').innerHTML = `<div class="grid">
+  $('main').innerHTML = stageCardHtml() + `<div class="grid">
     <div>
       <div class="card"><h2>תמונות החדר</h2>
         <p class="hint">העלו 3–6 תמונות (או סרטון) מכל הפינות. ה-AI מעריך מהן את המידות לפי ייחוסים קבועים: רוחב דלת (90 ס״מ), גובה משקוף (2.10 מ׳), אריחי רצפה, שקעים וחלונות.</p>
@@ -587,7 +627,7 @@ function viewRoom() {
       </div>
       <div class="card"><h3>תצוגה מקדימה</h3><div id="miniPlan"></div></div>
     </div></div>`;
-  bindPhotos();
+  bindStage(viewRoom); bindPhotos();
   $('drop').onclick = () => $('fileIn').click();
   const mini = () => drawPlan($('miniPlan'), P.room, [], { centralWall: E.pickCentralWall(P.room) });
   mini();
@@ -644,6 +684,8 @@ function applyOps(ops, summary, full) {
   const ex = collectExtras(), base = Object.assign({}, P.prefs, { extras: ex.extras, sizes: ex.sizes });
   const res = E.applyDesignOps({ items: P.items, prefs: base, look: P.look, material: P.material, notes: P.style }, ops);
   P.prefs = res.state.prefs; if ((ops || []).some(o => o.op === 'pref' && o.key === 'benchChairs')) P.prefs.benchChairsSet = true;
+  if (P.prefs.roundTables != null && P.prefs.roundTables !== base.roundTables) P.prefs.midTables = null; // הבקשה החדשה קובעת
+  if (P.prefs.stage && P.prefs.stage !== base.stage) { P.toolsTier = 'age'; delete P.askStage; }
   P.look = res.state.look; P.material = res.state.material; P.style = res.state.notes;
   (ops || []).forEach(o => { // מה שהכלי מוסיף לבד לא נמצא ברשימת התוספות, ולכן הסרה שלו נזכרת בנפרד, והוספה מבטלת הסרה קודמת
     const rm = Object.assign({}, P.prefs.removed);
@@ -660,9 +702,11 @@ const askDesign = text => api('mk_design', { text, state: designState(), catalog
 function viewPlan() {
   const pr = Object.assign({ benchChairs: 4, chairCode: '4.1', roundCode: '3.1', roundTables: null, chairsPerRound: 6, softCorner: true, cart: false, panelFull: true, extras: [], seating: 'zones', middle: 'auto', benchRows: 2, benchesPerRow: 1, chairsPerSide: 4 }, P.prefs);
   const zones = zonesOn(P.prefs), sel = (v, x) => v === x ? ' selected' : '';
-  if (zones && !(P.prefs && P.prefs.benchChairsSet)) pr.benchChairs = 6; // כמו שהמנוע מסדר בפועל
+  const stage = curStage(), midN = pr.midTables != null ? pr.midTables : stage ? null : pr.roundTables;
+  if (zones && !(P.prefs && P.prefs.benchChairsSet)) pr.benchChairs = stage === 'high' ? 0 : 6; // כמו שהמנוע מסדר בפועל
   $('main').innerHTML = `<div class="grid">
     <div>
+      ${stage ? `<div class="card"><div class="row"><b>החדר מתוכנן ל${esc(E.STAGES[stage].name)}</b><span class="sp"></span><button class="btn ghost sm" id="stChange">החלפת שכבה</button></div>${stageOptsHtml()}</div>` : ''}
       <div class="card"><h2>מה צריך להיות בחדר?</h2>
         <textarea id="brief" rows="4" style="width:100%" placeholder="לדוגמה: שני שולחנות עגולים, עגלת כלים, בלי שולחן לגו. אפשר גם להשאיר ריק">${esc(P.brief || '')}</textarea>
         <div class="row"><button class="btn" id="re">סידור אוטומטי</button><button class="btn ghost" id="addOnly" title="מוסיף או מוריד רק את מה שכתבת">שינוי בלי להזיז את השאר</button></div>
@@ -681,15 +725,15 @@ function viewPlan() {
         <h3>הגדרות סידור</h3>
         <div class="f3">
           <div class="f"><label>שיטת סידור</label><select id="pSeat"><option value="zones"${zones ? ' selected' : ''}>לפי אזורים (מומלץ)</option><option value="auto"${pr.seating === 'auto' || pr.seating === 'power' ? ' selected' : ''}>קיר כוח ומולו שורת שולחנות נגרים</option><option value="round"${sel(pr.seating, 'round')}>שולחנות עגולים בלבד</option><option value="benchRows"${sel(pr.seating, 'benchRows')}>שורות שולחנות נגרים</option></select></div>
-          ${zones ? `<div class="f"><label>באמצע החדר</label><select id="pMid"><option value="auto">הכלי בוחר לפי המרחב</option><option value="round"${sel(pr.middle, 'round')}>שולחנות עגולים</option><option value="bench"${sel(pr.middle, 'bench')}>שולחנות נגרים</option><option value="heavy"${sel(pr.middle, 'heavy')}>שולחנות נגרים כבדים 200×100</option></select></div>` : ''}
+          ${zones ? `<div class="f"><label>באמצע החדר</label><select id="pMid"><option value="auto">הכלי בוחר לפי המרחב</option><option value="round"${sel(pr.middle, 'round')}>שולחנות עגולים</option><option value="bench"${sel(pr.middle, 'bench')}>שולחנות נגרים</option><option value="heavy"${sel(pr.middle, 'heavy')}>שולחנות נגרים כבדים 200×100</option><option value="square"${sel(pr.middle, 'square')}>שולחנות מרובעים</option><option value="pro"${sel(pr.middle, 'pro')}>שולחנות נגרים מקצועיים (בוק)</option></select></div>` : ''}
           ${pr.seating === 'benchRows' ? `<div class="f"><label>שורות</label><select id="pBR">${[1, 2, 3].map(n => `<option${sel(pr.benchRows, n)}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>שולחנות בשורה</label><select id="pBP">${[1, 2].map(n => `<option${sel(pr.benchesPerRow, n)}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>כיסאות בכל צד</label><select id="pCS">${[2, 3, 4].map(n => `<option${sel(pr.chairsPerSide, n)}>${n}</option>`).join('')}</select></div>` : ''}
-          <div class="f"><label>${zones ? 'שולחנות באמצע' : 'שולחנות עגולים'}</label><select id="pT"><option value="">${zones ? '2 (רגיל)' : 'לפי השטח'}</option>${[1, 2, 3, 4].map(n => `<option${sel(pr.roundTables, n)}>${n}</option>`).join('')}</select></div>
+          <div class="f"><label>${zones ? 'שולחנות באמצע' : 'שולחנות עגולים'}</label><select id="pT"><option value="">${zones ? 'רגיל' : 'לפי השטח'}</option>${[1, 2, 3, 4].map(n => `<option${sel(midN, n)}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>כיסאות לשולחן</label><select id="pCR">${[4, 5, 6, 7, 8].map(n => `<option${sel(pr.chairsPerRound, n)}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>כיסאות בקיר הכוח</label><select id="pBC">${[0, 2, 3, 4, 5, 6, 8].map(n => `<option${sel(pr.benchChairs, n)}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>שולחן עגול</label><select id="pRC"><option value="3.1"${sel(pr.roundCode, '3.1')}>Ø1100</option><option value="3.2"${sel(pr.roundCode, '3.2')}>Ø1200</option></select></div>
-          <div class="f"><label>גיל (גובה הריהוט)</label><select id="pAge"><option value="young"${sel(pr.age || 'young', 'young')}>גנים וא'-ב': שולחן 55, מושב 30</option><option value="older"${sel(pr.age, 'older')}>ג'-ו': שולחן 64, מושב 38</option></select></div>
+          <div class="f"><label>גיל (גובה הריהוט)</label><select id="pAge"><option value="young"${sel(pr.age || 'young', 'young')}>גנים וא'-ב': שולחן 55, מושב 30</option><option value="older"${sel(pr.age, 'older')}>ג'-ו': שולחן 64, מושב 38</option><option value="teen"${sel(pr.age, 'teen')}>תיכון: שולחן 76, מושב 46</option></select></div>
           <div class="f"><label>כיסא</label><select id="pCC"><option value="4.1"${sel(pr.chairCode, '4.1')}>מושב 300</option><option value="4.2"${sel(pr.chairCode, '4.2')}>מושב 340</option><option value="Y8"${sel(pr.chairCode, 'Y8')}>כיסא תלמיד (יאשה)</option></select></div>
           <div class="f"><label>תוספות</label><label class="chk"><input type="checkbox" id="pSC"${pr.softCorner ? ' checked' : ''}> שטיח ופופים</label><label class="chk"><input type="checkbox" id="pCart"${pr.cart || P.items.some(i => i.code === 'A1') ? ' checked' : ''}> עגלת כלים</label></div>
         </div>
@@ -706,11 +750,14 @@ function viewPlan() {
   // מספר הכיסאות בקיר הכוח נרשם כבחירה רק אם שינית אותו; אחרת כל שיטת סידור משתמשת בברירת המחדל שלה
   const benchPref = () => { const v = +$('pBC').value, old = P.prefs || {}; return old.benchChairsSet || v !== pr.benchChairs ? { benchChairs: v, benchChairsSet: true } : { benchChairs: old.benchChairs != null ? old.benchChairs : 4 }; };
   const val = (id, d) => $(id) ? +$(id).value : d;
-  const prefs = () => { const ex = collectExtras(); return { seating: $('pSeat').value, middle: $('pMid') ? $('pMid').value : pr.middle, benchRows: val('pBR', pr.benchRows), benchesPerRow: val('pBP', pr.benchesPerRow), chairsPerSide: val('pCS', pr.chairsPerSide), roundTables: $('pT').value ? +$('pT').value : null, chairsPerRound: +$('pCR').value, ...benchPref(), roundCode: $('pRC').value, chairCode: $('pCC').value, age: $('pAge').value, softCorner: $('pSC').checked, cart: $('pCart').checked, panelFull: true, extras: ex.extras, sizes: ex.sizes, removed: Object.assign({}, P.prefs && P.prefs.removed), powerRows: P.prefs && P.prefs.powerRows }; };
-  ['pSeat', 'pMid', 'pBR', 'pBP', 'pCS', 'pT', 'pCR', 'pBC', 'pRC', 'pCC', 'pAge', 'pSC', 'pCart'].filter(id => $(id)).forEach(id => $(id).onchange = () => { pushHistory(); const next = prefs(); if (id === 'pSeat') { adopt(); next.extras = collectExtras().extras; next.sizes = collectExtras().sizes; } P.prefs = next; P.lastDesign = null; relayout(P); P.prompt = null; save(); viewPlan(); });
+  // כמות השולחנות באמצע. roundTables = בקשה מפורשת לשולחנות עגולים (נכנסים בכל מקרה), לכן כשבאמצע יש סוג אחר הכמות נרשמת ב-midTables
+  const midPref = () => { const n = $('pT').value ? +$('pT').value : null, m = $('pMid') ? $('pMid').value : 'auto', old = (P.prefs || {}).roundTables; return stage || (zones && m !== 'auto' && m !== 'round') ? { midTables: n, roundTables: stage && old != null ? old : null } : { midTables: null, roundTables: n }; };
+  const prefs = () => { const ex = collectExtras(); return { seating: $('pSeat').value, middle: $('pMid') ? $('pMid').value : pr.middle, benchRows: val('pBR', pr.benchRows), benchesPerRow: val('pBP', pr.benchesPerRow), chairsPerSide: val('pCS', pr.chairsPerSide), ...midPref(), stage: stage || undefined, corner: P.prefs && P.prefs.corner, printers: P.prefs ? P.prefs.printers : undefined, chairsPerRound: +$('pCR').value, ...benchPref(), roundCode: $('pRC').value, chairCode: $('pCC').value, age: $('pAge').value, softCorner: $('pSC').checked, cart: $('pCart').checked, panelFull: true, extras: ex.extras, sizes: ex.sizes, removed: Object.assign({}, P.prefs && P.prefs.removed), powerRows: P.prefs && P.prefs.powerRows }; };
+  ['pSeat', 'pMid', 'pBR', 'pBP', 'pCS', 'pT', 'pCR', 'pBC', 'pRC', 'pCC', 'pAge', 'pSC', 'pCart'].filter(id => $(id)).forEach(id => $(id).onchange = () => { pushHistory(); const next = prefs(); if (id === 'pSeat') { adopt(); next.extras = collectExtras().extras; next.sizes = collectExtras().sizes; } if (stage && (id === 'pT' || id === 'pMid')) next.roundTables = null; P.prefs = next; P.lastDesign = null; relayout(P); P.prompt = null; save(); viewPlan(); });
+  bindStage(viewPlan); if ($('stChange')) $('stChange').onclick = () => go('room');
   $('see3d').onclick = () => open3d(P.name + ' · הסידור הנוכחי', P.room, P.items, P.centralWall, P.look, offerList(P.items));
   $('to3d').onclick = () => go('3d');
-  $('auto').onclick = () => { pushHistory(); P.prefs = Object.assign(prefs(), { extras: [], sizes: {}, removed: {}, cart: false, roundTables: null, powerRows: undefined }); P.lastDesign = null; relayout(P); P.prompt = null; save(); viewPlan(); };
+  $('auto').onclick = () => { pushHistory(); P.prefs = Object.assign(prefs(), { extras: [], sizes: {}, removed: {}, cart: false, roundTables: null, midTables: null, powerRows: undefined }); P.lastDesign = null; relayout(P); P.prompt = null; save(); viewPlan(); };
   if ($('fitRoom')) $('fitRoom').onclick = () => { pushHistory(); relayoutToRoom(P); P.prompt = null; save(); viewPlan(); };
   if ($('keepRoom')) $('keepRoom').onclick = () => { delete P.roomMoved; save(); viewPlan(); };
   if ($('prevLay')) $('prevLay').onclick = () => { const q = P.prevLayout; Object.assign(P, { items: q.items, centralWall: q.centralWall, prefs: q.prefs, layoutNotes: q.layoutNotes, layoutVer: LAYOUT_VER }); delete P.prevLayout; P.prompt = null; save(); viewPlan(); toast('הסידור הקודם הוחזר'); };
@@ -757,8 +804,9 @@ function viewPlan() {
       P.prefs = Object.assign(prefs(), { removed: rm }); placeNew(P.room, P.centralWall, P.items, code, P.prefs, 0); P.prompt = null; save(); viewPlan(); return toast('הוחזר: ' + c.name + '. אפשר לגרור למקום אחר');
     }
     if (dir > 0 && c.type === 'bench') { // עוד שולחן נגרים
+      if (stage === 'high' && (pr.middle === 'auto' || pr.middle === 'pro')) return toast('בתיכון מוסיפים שולחן נגרים מקצועי (R1), או בוחרים "שולחנות נגרים" באמצע החדר');
       pushHistory(); const pr0 = prefs();
-      if (zones) { const n = P.items.filter(i => /^rb\d+$/.test(i.id || '')).length; pr0.middle = 'bench'; pr0.roundTables = Math.min(4, n + 1); }
+      if (zones) { const n = P.items.filter(i => /^rb\d+$/.test(i.id || '')).length; pr0.middle = 'bench'; pr0.midTables = Math.min(4, n + 1); pr0.roundTables = null; }
       else { pr0.powerRows = Math.min(3, (pr0.powerRows || 1) + 1); if (pr0.seating === 'benchRows') pr0.benchRows = Math.min(3, (pr0.benchRows || 2) + 1); }
       P.prefs = pr0; relayout(P); P.prompt = null; save(); viewPlan(); return toast('שולחנות נגרים נוספו באמצע החדר. אם אין מקום, תופיע הערה');
     }
@@ -780,11 +828,12 @@ function undoLast() { const h = (P.history || []).pop(); if (!h) return; Object.
 /* ---------- צבעים ואווירה, רק בשלב 3 (אייל 24.12) ----------
    הפלטה צובעת קירות, שטיח, פופים וציור קיר. הרצפה נשארת כמו בחדר האמיתי, והרהיטים נשארים עץ */
 const themeOf = l => E.themeOf(l);
+const stageThemes = () => E.themesFor(curStage(), P.look); // רק הפלטות של השכבה, והנוכחית
 const sw = hex => `<i style="background:${hex}"></i>`;
 function paletteCardHtml() {
   const cur = themeOf(P.look).id, l = E.lookOf(P.look);
   return `<div class="card"><h2>צבעים ואווירה</h2>
-    <div class="themes" role="radiogroup" aria-label="פלטת צבעים">${E.THEMES.map(t => `<button class="theme${t.id === cur ? ' on' : ''}" role="radio" aria-checked="${t.id === cur}" data-theme="${t.id}">${(themeShots[t.id] || []).map(u => `<img src="${u}" alt="">`).join('')}<span class="sws">${[t.look.central, t.look.accent, t.look.wall].map(k => sw(E.PALETTE[k][0])).join('')}${t.poufs.slice(0, 3).map(sw).join('')}</span><b>${esc(t.name)}</b></button>`).join('')}</div>
+    <div class="themes" role="radiogroup" aria-label="פלטת צבעים">${stageThemes().map(t => `<button class="theme${t.id === cur ? ' on' : ''}" role="radio" aria-checked="${t.id === cur}" data-theme="${t.id}">${(themeShots[t.id] || []).map(u => `<img src="${u}" alt="">`).join('')}<span class="sws">${[t.look.central, t.look.accent, t.look.wall].map(k => sw(E.PALETTE[k][0])).join('')}${t.poufs.slice(0, 3).map(sw).join('')}</span><b>${esc(t.name)}</b></button>`).join('')}</div>
     <div class="row"><button class="btn ghost sm" id="cmpThemes">להראות את כל הפלטות על החדר</button></div>
     <div class="f"><label>הרצפה בחדר (כמו שהיא היום)</label><select id="floorSel">${Object.keys(E.FLOORS).map(k => `<option value="${k}"${l.floor === k ? ' selected' : ''}>${esc(E.FLOORS[k][1])}</option>`).join('')}</select></div>
     ${LS && DR ? `<div class="f"><label for="dzBrief">סוכן מעצב: אווירה ותוספות</label><textarea id="dzBrief" rows="2" style="width:100%" placeholder="לדוגמה: חלל וטכנולוגיה, חגיגי, הרבה השראה">${esc(P.styleBrief || '')}</textarea></div>
@@ -802,7 +851,7 @@ function bindPalette(refresh) {
     // שני מבטים לכל פלטה: קיר הכוח, וקיר ההשראה עם השטיח והפופים
     const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-10000px;top:0;width:480px;height:320px'; document.body.appendChild(host);
     const s = createScene(host); s.resize();
-    try { for (const t of E.THEMES) { s.update(P.room, P.items, P.centralWall, Object.assign({}, P.look, t.look, { theme: t.id })); await s.ready(); out[t.id] = []; for (const c of viewCams()) { s.setCamera(c); for (let i = 0; i < 2; i++) await nextFrame(); out[t.id].push(s.snapshot(480)); } } themeShots = out; }
+    try { for (const t of stageThemes()) { s.update(P.room, P.items, P.centralWall, Object.assign({}, P.look, t.look, { theme: t.id })); await s.ready(); out[t.id] = []; for (const c of viewCams()) { s.setCamera(c); for (let i = 0; i < 2; i++) await nextFrame(); out[t.id].push(s.snapshot(480)); } } themeShots = out; }
     catch (e) { toast('לא הצלחתי לצייר את הפלטות: ' + e.message); } finally { s.dispose(); host.remove(); }
     if (scene3 === sc && step === '3d') refresh();
   };
@@ -823,7 +872,7 @@ function bindDesigner(refresh) {
     const sc = LS.score(P.room, lay.items, Object.assign(scoreOpts(), { look: res.state.look })), iss = E.validate(P.room, lay.items).filter(i => i.level !== 'info');
     return { c, res, lay, sc, iss };
   };
-  const rules = () => DR.RULEBOOK + '\n\n## Colour themes (look op key "theme")\n' + JSON.stringify(E.THEMES.map(t => [t.id, t.name, t.look])) + (E.PEG_GROUPS ? '\n\n## Live engine data (always applied by the engine, do not add these items yourself)\n- Pegboard tool groups: ' + JSON.stringify(E.PEG_GROUPS) : '') + '\n\n## FURNITURE AND FLOOR ARE LOCKED\nThe user already chose and placed the furniture, and the floor is the real floor of the room. Do NOT use pref ops, floor look ops, or add/remove tables, chairs, benches, cabinets or libraries. Design the walls and atmosphere: one theme (look theme) or look ops (wall, central, accent, accentWall), wall decor, inspiration quotes and signs, project display on the walls, and a render note. Make each concept warm, inviting and clearly different from the others.';
+  const rules = () => DR.RULEBOOK + '\n\n## Colour themes (look op key "theme")\n' + JSON.stringify(stageThemes().map(t => [t.id, t.name, t.look])) + (curStage() ? '\n\n## THIS ROOM\n' + E.STAGES[curStage()].brief + ' This section wins over any general rule above. Use only the colour themes listed.' : '') + (E.PEG_GROUPS ? '\n\n## Live engine data (always applied by the engine, do not add these items yourself)\n- Pegboard tool groups: ' + JSON.stringify(E.PEG_GROUPS) : '') + '\n\n## FURNITURE AND FLOOR ARE LOCKED\nThe user already chose and placed the furniture, and the floor is the real floor of the room. Do NOT use pref ops, floor look ops, or add/remove tables, chairs, benches, cabinets or libraries. Design the walls and atmosphere: one theme (look theme) or look ops (wall, central, accent, accentWall), wall decor, inspiration quotes and signs, project display on the walls, and a render note. Make each concept warm, inviting and clearly different from the others.';
   const dzReq = extra => Object.assign({ rulebook: rules(), output: DR.OUTPUT, state: designState(), catalog: designCatalog(), palette: Object.keys(E.PALETTE).map(k => [k, E.PALETTE[k][1]]), floors: [], prefKeys: {}, brief: [P.brief && 'Room request: ' + P.brief, $('dzBrief').value].filter(Boolean).join('\n') }, extra);
   const dzPaint = () => {
     const out = $('dzOut'); if (!out || !designerRun || designerRun.pid !== P.id) return;
@@ -937,7 +986,7 @@ function paint() {
   paintSel(); paintSelTools();
 }
 function itemsListHtml() {
-  const TYPE_ORDER = ['bench', 'heavy', 'beechbench', 'panel', 'round', 'square', 'chair', 'shelf', 'cabinet', 'bins', 'printer', 'cart', 'rug', 'pouf'];
+  const TYPE_ORDER = ['bench', 'heavy', 'beechbench', 'panel', 'round', 'square', 'chair', 'shelf', 'cabinet', 'bins', 'printer', 'cart', 'legotable', 'shade', 'rug', 'pouf'];
   const by = {};
   P.items.forEach(i => { const c = C[i.code]; if (!c) return; const k = i.code; by[k] = by[k] || { code: k, c, n: 0, free: 0 }; by[k].n++; if (!lockedItem(i)) by[k].free++; });
   const rows = Object.values(by).sort((a, b) => { const ta = TYPE_ORDER.indexOf(a.c.type), tb = TYPE_ORDER.indexOf(b.c.type); return (ta < 0 ? 99 : ta) - (tb < 0 ? 99 : tb) || (a.code > b.code ? 1 : -1); });
@@ -1034,7 +1083,7 @@ const ils = v => v == null ? '—' : '₪' + Math.round(v).toLocaleString('he-IL
 function currentPricing() {
   P.costs = P.costs || {}; if (P.markup == null) P.markup = 80; if (P.delivery == null) P.delivery = 'ta';
   if (!P.material) P.material = 'birch';
-  return E.pricing(P.items, { age: P.prefs && P.prefs.age, toolsEdits: P.toolsEdits, qty: P.quoteQty, custom: P.quoteItems, paint: P.paint !== false, paintCost: P.paintCost, tools: P.tools !== false, toolsTier: P.toolsTier || 'ext', toolsCnc: P.toolsCnc === true, toolsPress: P.toolsPress === true, printerTier: P.printerTier || null, toolsCost: P.toolsCost, softCornerCost: P.softCornerCost, install: P.install !== false, installCost: P.installCost, markup: P.markup, costs: P.costs, material: P.material, delivery: P.delivery === 'other' ? null : P.delivery, deliveryCost: P.delivery === 'other' ? P.deliveryCost : null, deliveryName: P.deliveryName });
+  return E.pricing(P.items, { stage: curStage() || undefined, age: P.prefs && P.prefs.age, toolsEdits: P.toolsEdits, qty: P.quoteQty, custom: P.quoteItems, paint: P.paint !== false, paintCost: P.paintCost, tools: P.tools !== false, toolsTier: P.toolsTier || 'ext', toolsCnc: P.toolsCnc === true, toolsPress: P.toolsPress === true, printerTier: P.printerTier || null, toolsCost: P.toolsCost, softCornerCost: P.softCornerCost, install: P.install !== false, installCost: P.installCost, markup: P.markup, costs: P.costs, material: P.material, delivery: P.delivery === 'other' ? null : P.delivery, deliveryCost: P.delivery === 'other' ? P.deliveryCost : null, deliveryName: P.deliveryName });
 }
 /* פרטי הצעת המחיר של החדר: מחירים שנקבעו ידנית לכל חבילה, חבילות נוספות, פרטי הלקוח ונוסח */
 function quoteState() {
@@ -1516,7 +1565,7 @@ function viewRender() {
         ${photosHtml(true)}
         <div class="row"><div class="f"><label>מודל הדמיה</label><select id="rModel">${E.RENDER_MODELS.map(m => `<option value="${m.id}"${(P.renderModel || 'sunburst') === m.id ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div>
           <label class="hint" style="align-self:end"><input type="checkbox" id="usePhoto"${P.usePhoto ? ' checked' : ''}> לשלוח גם את התמונה המקורית (פחות מדויק)</label>
-          <label class="hint" style="align-self:end"><input type="checkbox" id="styleRef"${P.styleRef !== false ? ' checked' : ''}> לפי תמונת הסגנון (טרקוטה וירוק רך) ותמונת שולחן הלגו</label></div>
+          <label class="hint" style="align-self:end"><input type="checkbox" id="styleRef"${P.styleRef !== false ? ' checked' : ''}> ${styleRefs(P).length ? 'לפי תמונות הייחוס: ' + styleRefs(P).map(r => r.kind === 'style' ? 'סגנון (טרקוטה וירוק רך)' : 'שולחן הלגו').join(' ו') : 'תמונות ייחוס (אין כאלה לעיצוב הזה)'}</label></div>
         <div class="f"><label>הערות סגנון (לא חובה)</label><input id="style" value="${esc(P.style || '')}" placeholder="למשל: תאורת בוקר, רצפה בהירה"></div>
         <details><summary class="hint" style="cursor:pointer">הפרומפט שנשלח (נבנה מהתכנון)</summary><textarea class="prompt" id="prompt">${esc(P.prompt)}</textarea><button class="btn ghost sm" id="rebuild">↻ בנייה מחדש מהתכנון</button></details>
         <div class="row" style="margin-top:10px"><button class="btn" id="go">✨ יצירת הדמיה ${photoSel ? 'לתמונה הנבחרת' : P.photos.some(p => p.cam) ? 'לכל התמונות המכוילות' : 'מהתלת-ממד'}</button><span class="hint" id="rst"></span></div>
@@ -1599,6 +1648,11 @@ function defaultCam(toWall) {
   // עומדים ליד הקיר שמול הקיר המרכזי ומסתכלים אליו
   const R = P.room, cw = toWall || P.centralWall || 'N';
   const pos = { N: { x: R.L / 2, y: 0.35, yaw: 0 }, S: { x: R.L / 2, y: R.W - 0.35, yaw: 180 }, E: { x: 0.35, y: R.W / 2, yaw: 90 }, W: { x: R.L - 0.35, y: R.W / 2, yaw: -90 } }[cw];
+  // הסוכך של פינת הצל לא מסתיר את המבט: אם הנקודה מתחתיו, עומדים לפניו
+  P.items.filter(i => C[i.code] && C[i.code].type === 'shade').forEach(i => {
+    const b = E.bbox(E.footprint(i)), m = 0.25; if (pos.x < b.x0 - m || pos.x > b.x1 + m || pos.y < b.y0 - m || pos.y > b.y1 + m) return;
+    if (cw === 'N') pos.y = b.y1 + m; else if (cw === 'S') pos.y = b.y0 - m; else if (cw === 'E') pos.x = b.x1 + m; else pos.x = b.x0 - m;
+  });
   return Object.assign({ h: 1.6, pitch: -10, fov: 70 }, pos);
 }
 const polling = new Set();
@@ -1733,7 +1787,7 @@ function viewQuote() {
       <p class="hint" id="qMiss"></p>
     </div><div class="qcol"><div class="card noprint" id="qedit"></div><div class="report quote" id="qdoc"></div></div></div>`;
   const draw = () => {
-    $('qdoc').innerHTML = quoteDoc({ to: q.to, role: q.role, school: q.school, date: fmtDate(q.date), until: fmtDate(addDays(q.date, q.days)), intro: val('intro'), uses: val('uses'), addons: val('addons'), age: val('age'), training: { free: T.free, hours: chosen() ? 0 : T.hours, rate: T.rate }, ageGroup: P.prefs && P.prefs.age, pay: val('pay'), time: val('time'), excluded: val('excluded'), days: q.days, terms: val('terms'), quote: doc, pics: pics().filter(p => p.on) });
+    $('qdoc').innerHTML = quoteDoc({ to: q.to, role: q.role, school: q.school, date: fmtDate(q.date), until: fmtDate(addDays(q.date, q.days)), intro: val('intro'), uses: val('uses'), addons: val('addons'), age: val('age'), training: { free: T.free, hours: chosen() ? 0 : T.hours, rate: T.rate }, ageGroup: P.prefs && P.prefs.age, stage: curStage(), pay: val('pay'), time: val('time'), excluded: val('excluded'), days: q.days, terms: val('terms'), quote: doc, pics: pics().filter(p => p.on) });
     paintSignFix($('qdoc')); tidyLabels($('qdoc'));
     $('qTrain').hidden = chosen() || !T.hours;
     const miss = [['to', 'שם'], ['school', 'בית ספר']].filter(m => !q[m[0]]).map(m => m[1]).concat(/_{3,}/.test(val('pay')) ? 'יתרת התשלום' : [], val('time').trim() && !/_{3,}/.test(val('time')) ? [] : 'לוח זמנים');

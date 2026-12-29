@@ -72,7 +72,7 @@
       for (var j = j0; j <= j1; j++) for (var i = i0; i <= i1; i++) if (Math.hypot((i + 0.5) * c - f.x, (j + 0.5) * c - f.y) <= f.r) occ[j * nx + i] = 1;
     }
     items.forEach(function (it) {
-      if (!E.onFloor(it.code) || it.code === 'C1') return; // שטיח = אפשר לדרוך
+      if (!E.onFloor(it.code) || it.code === 'C1' || it.code === 'SH1') return; // שטיח = אפשר לדרוך
       var f = E.footprint(it);
       if (f.circle) markCircle(f); else mark(f);
     });
@@ -370,7 +370,7 @@
   /* מרווח מינימלי של הקבוצה מהקירות: כיסא 0.3 מ' (להזזה אחורה), שאר הפריטים RULES.wallGapChairs */
   function roomy(room, items, ids) {
     return items.every(function (it) {
-      if (ids.indexOf(it.id) < 0 || !E.onFloor(it.code) || it.code === 'C1') return true;
+      if (ids.indexOf(it.id) < 0 || !E.onFloor(it.code) || it.code === 'C1' || it.code === 'SH1') return true;
       var b = fpBox(it), m = cat(it).type === 'chair' ? 0.3 : it.group === 'rug' ? 0.05 : E.RULES.wallGapChairs;
       return b.x0 >= m - 1e-6 && b.y0 >= m - 1e-6 && b.x1 <= room.L - m + 1e-6 && b.y1 <= room.W - m + 1e-6;
     });
@@ -421,7 +421,7 @@
   /* סידור אוטומטי + אופטימיזציה: מנסה את הקיר המרכזי המומלץ וחלופות סבירות, ומחזיר את הסידור עם הציון הגבוה */
   function seatsWanted(room, prefs) {
     var p = Object.assign({ roundTables: null, chairsPerRound: 6, seating: 'round', benchRows: 2, benchesPerRow: 1, chairsPerSide: 4 }, prefs || {});
-    if (p.seating === 'zones' || p.seating === 'young') return (p.roundTables != null ? p.roundTables : 2) * p.chairsPerRound;
+    if (p.seating === 'zones' || p.seating === 'young') return p.stage === 'high' ? 6 : (p.midTables != null ? p.midTables : p.roundTables != null ? p.roundTables : 2) * p.chairsPerRound; // בתיכון רוב העבודה בעמידה
     if (p.seating === 'benchRows') return p.benchRows * p.benchesPerRow * p.chairsPerSide * 2 + (p.roundTables || 0) * p.chairsPerRound;
     var area = room.L * room.W, n = p.roundTables != null ? p.roundTables : area < 25 ? 1 : area < 50 ? 2 : 3;
     return n * p.chairsPerRound;

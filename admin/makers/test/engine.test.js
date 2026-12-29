@@ -87,7 +87,7 @@ assert.strictEqual(tls.total, Math.round(tk.sellBase * 1.3), 'tools kit + 30%');
   assert.strictEqual(only('driver').cost, 82, 'sold in sets of 6: one screwdriver costs a whole set');
   assert.ok(E.toolsKit({ vatExempt: false }).sellBase < tk.sellBase, 'ex-VAT floor too');
 }
-assert.strictEqual(tls.breakdown.length, E.TOOLS_KIT.items.length, 'breakdown has every item');
+assert.strictEqual(tls.breakdown.length, E.TOOLS_KIT.items.filter(i => i.qty > 0).length, 'breakdown has every item (high-school tools only in the high-school kit)');
 assert.ok(!tk.rows.some(r => r.g === 'cnc') && tkNo.cost < tk.cost, 'no CNC in kit; basic cheaper');
 assert.strictEqual(Math.round(tkNo.rows.reduce((a, r) => a + r.total, 0)), tkNo.cost, 'kit total');
 assert.strictEqual(E.pricing(L.items, { toolsTier: 'basic' }).rows.find(r => r.code === 'TLS').cost, tkNo.cost);
@@ -367,4 +367,32 @@ console.log('OK12');
     assert.strictEqual(E.clientName(row), 'שולחן נגרים מקצועי מעץ בוק, 2 מלחציים ומדף'); console.log('R1 client unit', row.unit);
   });
   console.log('OK25 bought beech workbench');
+}
+{
+  require('../models/catalog.js'); // מקדחת העמוד
+  // שכבת גיל (אייל 29.12): קודם בוחרים גן, יסודי או תיכון, והכל נגזר מזה
+  const mk = (L, W) => ({ L, W, H: 2.9, openings: [{ id: 'd', wall: 'S', type: 'door', offset: 0.4, width: 0.9, sill: 0, height: 2.1 }] });
+  const lay = (stage, room, o) => E.autoLayout(room, Object.assign(E.stagePrefs({ seating: 'zones' }, stage), o)), n = (r, c) => r.items.filter(i => i.code === c).length, qs = r => r.items.map(i => i.code).filter(c => /^Q[A-Z]\d/.test(c));
+  [mk(7, 6), mk(8, 7), mk(10, 8)].forEach(room => {
+    const g = lay('gan', room), y = lay('elementary', room), h = lay('high', room);
+    [g, y, h].forEach(r => assert.deepStrictEqual(E.validate(room, r.items).filter(i => i.level === 'error'), []));
+    assert.strictEqual(n(g, 'LG1'), 1); assert.strictEqual(n(g, 'SH1'), 1); assert.ok(n(g, '3.1') >= 2); assert.strictEqual(n(g, 'R1'), 0);
+    assert.strictEqual(n(y, 'LG1') + n(y, 'SH1') + n(y, 'R1'), 0); assert.ok(n(y, '2.1') >= 2);
+    assert.ok(n(h, 'R1') >= 1, 'real joiner benches'); assert.strictEqual(n(h, 'M01'), 1); ['LG1', 'SH1', 'G1', 'GW1', 'CL1', '3.1'].forEach(c => assert.strictEqual(n(h, c), 0, c + ' is not for high school')); assert.ok(!h.items.some(i => ['rug', 'pouf'].includes(E.CATALOG[i.code].type)));
+    assert.ok(qs(g).length && qs(g).every(c => /^QK/.test(c)) && qs(y).length && qs(y).every(c => /^QW/.test(c)) && qs(h).length && qs(h).every(c => /^QH/.test(c)), 'quotes by stage');
+    assert.ok(h.items.filter(i => E.CATALOG[i.code].type === 'chair').every(i => i.seat === 0.46));
+  });
+  const R = mk(8, 7);
+  assert.strictEqual(n(lay('gan', R, { corner: 'shade' }), 'LG1'), 0); assert.strictEqual(n(lay('gan', R, { corner: 'shade' }), 'SH1'), 1);
+  assert.strictEqual(n(lay('gan', R, { corner: 'lego' }), 'LG1'), 1); assert.strictEqual(n(lay('gan', R, { corner: 'lego' }), 'SH1'), 0);
+  assert.ok(n(lay('high', R, { roundTables: 1 }), 'R1') >= 1, 'asking for a round table does not drop the joiner benches');
+  assert.strictEqual(n(lay('high', R, { printers: 0 }), 'P1'), 0);
+  // הפלטה מתחלפת לשכבה, הרצפה נשארת, ופלטה שמתאימה לשכבה לא נדרסת
+  const lk = E.stageLook(Object.assign({}, E.LOOK_DEFAULT, { floor: 'wood' }), 'high'); assert.strictEqual(E.themeOf(lk).neutral, true); assert.strictEqual(lk.floor, 'wood'); assert.strictEqual(E.stageLook(lk, 'high'), lk);
+  assert.ok(E.themesFor('high', lk).every(t => t.neutral) && E.themesFor('high', lk).length >= 3); assert.ok(E.themesFor(null, E.LOOK_DEFAULT).every(t => !t.only), 'rooms without a stage keep their palettes');
+  // מה שהמשתמש הוסיף או הוריד נשאר בהחלפת שכבה
+  const kept = E.stagePrefs({ extras: ['A1'], removed: { K1: 1 }, roundTables: 2 }, 'high'); assert.deepStrictEqual([kept.extras, kept.removed, kept.roundTables, kept.age], [['A1'], { K1: 1 }, null, 'teen']);
+  // כלים לבוגרים רק בתיכון
+  const kit = age => E.toolsKit({ tier: 'age', age }).rows.filter(r => r.qty > 0).map(r => r.id); assert.ok(kit('teen').includes('jigsaw')); assert.ok(!kit('young').includes('jigsaw') && !kit('older').includes('solder'));
+  console.log('OK26 age stages');
 }

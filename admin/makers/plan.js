@@ -31,6 +31,7 @@ function itemShape(room, it) {
     inner = `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}" rx="${Math.min(w, d) / 2}" fill="#fef08a" fill-opacity="0.7" stroke="#a16207" stroke-width="0.012" stroke-dasharray="0.05 0.03"/>`;
   } else {
     inner = `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}" rx="0.02" fill="${col}" stroke="#7c5a2e" stroke-width="0.015" ${c.type === 'rug' ? 'fill-opacity="0.6" stroke-dasharray="0.05 0.04"' : ''}/>`;
+    if (c.type === 'shade') inner = `<ellipse cx="0" cy="0" rx="${w / 2}" ry="${d / 2}" fill="#ee8d79" fill-opacity="0.25" stroke="#c2503a" stroke-width="0.02" stroke-dasharray="0.08 0.05"/>`; // סוכך: רואים דרכו את הפופים
     if (c.type === 'chair') inner += `<rect x="${-w / 2}" y="${d / 2 - 0.06}" width="${w}" height="0.06" fill="#7c5a2e"/>`; // משענת מאחור
     if (c.type === 'heavy') [-1, 1].forEach(s => { inner += `<rect x="${s * (w / 2 + 0.03) - 0.03}" y="-0.25" width="0.06" height="0.5" fill="#8a5a2b"/>`; for (let i = -4; i <= 4; i++) inner += `<circle cx="${i * 0.2}" cy="${s * d * 0.36}" r="0.015" fill="#7c5a2e"/>`; }); // מלחציים בקצוות וחורי הידוק
     if (c.type === 'beechbench') { // משטח 184×50 בתוך המידה הכוללת, מלחציים קדמיים בקצה אחד וצדיים בקצה השני
@@ -111,8 +112,9 @@ export function drawPlan(host, room, items, opts) {
   s += dimLine(0, room.W, room.L, room.W, fmt(room.L) + ' מ׳', 0.35);
   s += dimLine(0, room.W, 0, 0, fmt(room.W) + ' מ׳', -0.35);
   // פריטים
-  items.filter(it => C[it.code]).sort((a, b) => ((C[a.code].type === 'rug' ? -1 : 0) + (C[a.code].wallMount || C[a.code].ceiling ? 1 : 0)) - ((C[b.code].type === 'rug' ? -1 : 0) + (C[b.code].wallMount || C[b.code].ceiling ? 1 : 0))).forEach(it => {
-    s += `<g class="it${it.id === opts.selected ? ' sel' : ''}${bad.has(it.id) ? ' bad' : ''}" data-id="${it.id}">${itemShape(room, it)}</g>`;
+  const sheltered = items.some(i => C[i.code] && C[i.code].type === 'shade');
+  items.filter(it => C[it.code]).sort((a, b) => ((C[a.code].type === 'rug' ? -2 : C[a.code].type === 'shade' ? -1 : 0) + (C[a.code].wallMount || C[a.code].ceiling ? 1 : 0)) - ((C[b.code].type === 'rug' ? -2 : C[b.code].type === 'shade' ? -1 : 0) + (C[b.code].wallMount || C[b.code].ceiling ? 1 : 0))).forEach(it => {
+    s += `<g class="it${it.id === opts.selected ? ' sel' : ''}${bad.has(it.id) ? ' bad' : ''}" data-id="${it.id}">${sheltered && C[it.code].type === 'rug' ? itemShape(room, it).replace('פינת ישיבה', 'פינת צל') : itemShape(room, it).replace(/>SH1</, '><')}</g>`;
   });
   // מעברים צרים: קו מקווקו עם המרחק, בין שני האזורים
   (opts.tight || []).filter(t => t.gap < 0.75).forEach(t => {
