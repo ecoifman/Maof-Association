@@ -3,16 +3,16 @@
   var M = {
  "M01": {
   "type": "model",
-  "name": "מקדחת עמוד",
-  "w": 0.53,
-  "d": 0.61,
-  "h": 1.75,
+  "name": "מקדחת עמוד שולחנית",
+  "w": 0.5,
+  "d": 0.45,
+  "h": 1.4,
   "extra": true,
   "glb": "models/m01.glb",
   "thumb": "models/m01.webp",
-  "look": "a green bench drill press on a birch stand",
+  "look": "a small green benchtop drill press on a birch stand",
   "ages": "high",
-  "stand": 0.7,
+  "stand": 0.8,
   "wallItem": true,
   "unpriced": true
  },

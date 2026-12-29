@@ -13,8 +13,8 @@ Repository: `ecoifman/maof-association`. Everything lands in `admin/makers/model
 ```bash
 cd .claude/skills/render-models/scripts && npm ci
 node models.mjs search drill press            # one concept per search, in English; try synonyms
-node models.mjs add polyhaven old_drill_press --code M01 --name "מקדחת עמוד" \
-  --look "a green bench drill press on a birch stand" --ages high --stand 0.7 --mount against-wall
+node models.mjs add polyhaven old_drill_press --code M01 --name "מקדחת עמוד שולחנית" --height 0.6 \
+  --look "a green bench drill press on a birch stand" --ages high --stand 0.8 --mount against-wall
 node preview.mjs /tmp/sheet.png               # then open the picture and look at it
 node models.mjs check && node ../../../../admin/makers/test/models.test.js
 ```
@@ -32,7 +32,7 @@ node models.mjs check && node ../../../../admin/makers/test/models.test.js
 | `--look` | English words for the AI render prompt. Say colour and material, so the render keeps them |
 | `--ages` | `kinder`, `elementary`, `high` (comma separated) or `all` |
 | `--mount` | `floor`, `against-wall`, `wall` (with `--z`, bottom height), `ceiling` |
-| `--stand 0.7` | Draws a birch stand under a bench-top machine |
+| `--stand 0.8` | Draws a birch stand under a bench-top machine; `--height` stays the machine's own height |
 | `--hang 0.5` | Hangs a ceiling item on two cables |
 | `--glow <material>` | Makes the lit part of a lamp shine |
 | `--height`, `--width`, `--scale` | Resize evenly, metres |
