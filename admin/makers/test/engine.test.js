@@ -394,5 +394,8 @@ console.log('OK12');
   const kept = E.stagePrefs({ extras: ['A1'], removed: { K1: 1 }, roundTables: 2 }, 'high'); assert.deepStrictEqual([kept.extras, kept.removed, kept.roundTables, kept.age], [['A1'], { K1: 1 }, null, 'teen']);
   // כלים לבוגרים רק בתיכון
   const kit = age => E.toolsKit({ tier: 'age', age }).rows.filter(r => r.qty > 0).map(r => r.id); assert.ok(kit('teen').includes('jigsaw')); assert.ok(!kit('young').includes('jigsaw') && !kit('older').includes('solder'));
+  // מחירי הנגרות של יאשה תקפים בכל גובה (אייל 29.12)
+  const cost = age => E.pricing([{ id: 'b', code: '1.1', x: 1, y: 1, rot: 0, h: age === 'teen' ? 0.85 : 0.6 }], { age }).rows.find(r => r.code === '1.1').cost; assert.strictEqual(cost('teen'), cost('young'));
+  assert.ok(!lay('high', R).notes.some(t => /מחיר.*גובה/.test(t)));
   console.log('OK26 age stages');
 }

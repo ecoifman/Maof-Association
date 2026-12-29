@@ -729,7 +729,6 @@
     var zones = prefs && (prefs.seating === 'zones' || prefs.seating === 'young');
     var r0 = (zones && zoneLayout(room, prefs)) || autoLayout0(room, zones ? Object.assign({}, prefs, { seating: 'young', extras: (prefs.extras || []).slice() }) : prefs);
     applyAge(r0.items, (prefs && prefs.age) || 'young');
-    if (prefs && prefs.age === 'teen') r0.notes.push('גובה לתיכון: מחירי הנגרות במחירון הם לגובה 60 ס״מ, וצריך לקבל מהנגר מחיר לגובה של בוגרים');
     return r0;
   }
   function autoLayout0(room, prefs) {
