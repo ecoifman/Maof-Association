@@ -1319,30 +1319,33 @@
   /* חבילת כלים (אייל 20.12): שורה אחת בהצעה, עם פירוק לכל פריט. price = המחיר כפי שהמקור נתן אותו; vat = האם הוא כולל מע״מ.
      est = הערכה ולא מחיר מאומת. ה-CNC יצא מהחבילה לתוספת נפרדת (TOOL_ADDONS, 20.12). עלות החבילה = סכום הפריטים ללא מע״מ.
      לפני 20.12 החבילה הייתה סכום אחד של ~5,000 ללא מע״מ (אייל 13.12). */
+  /* מחירי הכלים: בראנד אספקה טכנית (brandtools.co.il), מחירי אתר כולל מע״מ, נסרקו 29.12.2026 (אייל: זו העלות האמיתית שלנו).
+     oldPrice = העלות עד 29.12. מחיר המכירה לכל כלי הוא לפי הגבוה מבין השניים, כך שהוא עולה כשהעלות עלתה ולא יורד כשירדה.
+     מחירי חיסול זמניים (סוף שנה) לא נלקחו. הנגרות והאביזרים של יאשה, המדפסות, ה-CNC ועגלת הכלים לא נמכרים שם ולא השתנו. */
   var USD_ILS = 3.32; // שער יציג אחרון שפורסם בביזפורטל, 1.12.2026. הערכה, לעדכן ביום ההזמנה
   var TOOLS_KIT = {
     name: 'חבילת כלים לחדר מייקרים',
     items: [
-      { id: 'drill', age: [1, 4], g: 'power', name: 'מברגה/מקדחה 18V עם סוללה ומטען (מקיטה DHP490 או מקביל)', qty: 4, basicQty: 2, price: 649.9, vat: true, src: 'הום סנטר, מחיר אתר, אוקטובר 2026 (בסניף 699.90). גוף בלבד DDF484 בזאפ מ-476' },
-      { id: 'press', age: [0, 1], g: 'power', name: 'מקדחת עמוד שולחנית 13 מ״מ 350W (INGCO)', qty: 1, tier: 'ext', price: 499.9, vat: true, src: 'הום סנטר, מחיר אתר, דצמבר 2026 (בסניף 599.90)' },
-      { id: 'clamp', age: [10, 10], g: 'hand', name: 'קליבת נגרים', qty: 10, price: 10, vat: true, src: 'מקסטוק לפי אייל, אוקטובר 2026' },
-      { id: 'hammer', age: [6, 8], g: 'hand', name: 'פטיש תפסן', qty: 8, price: 25, vat: true, est: true, src: 'הערכה בטווח מקסטוק 10–30 (אייל, אוקטובר 2026)' },
-      { id: 'file', age: [6, 6], g: 'hand', name: 'שופין / פצירה', qty: 6, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'saw', age: [0, 3], g: 'hand', name: 'מסור יד 500 מ״מ', qty: 3, price: 30, vat: true, est: true, src: 'מקסטוק כ-30; הום סנטר 44.90–49.90' },
-      { id: 'minisaw', age: [3, 3], g: 'hand', name: 'מסור ברזל יונקי', qty: 3, price: 15, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'tape', age: [3, 3], g: 'hand', name: 'מטר מתקפל 3 מ׳', qty: 3, price: 15, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'square', age: [2, 4], g: 'hand', name: 'זוויתן משולב', qty: 4, price: 25, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'magnet', age: [4, 4], g: 'hand', name: 'פס מגנטי 60 ס״מ לתליית כלים', qty: 4, price: 30, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'scraper', age: [0, 2], g: 'hand', name: 'מגרדת / שפכטל', qty: 2, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'pliers', age: [0, 12], g: 'hand', name: 'פלאייר, שפיץ, קאטר, חותך כבלים', qty: 12, price: 20, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'scissors', age: [12, 6], g: 'hand', name: 'מספריים', qty: 6, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'driver', age: [8, 12], g: 'hand', name: 'מברג', qty: 12, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'ruler', age: [1, 2], g: 'hand', name: 'סרגל פלדה 1 מ׳', qty: 2, price: 15, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'ears', age: [2, 2], g: 'safety', name: 'אוזניות מגן', qty: 2, price: 30, vat: true, est: true, src: 'מקסטוק כ-30; הום סנטר SIGNET 59.90' },
-      { id: 'goggles', age: [18, 18], g: 'safety', name: 'משקפי מגן', qty: 10, price: 10, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'gloves', age: [18, 20], g: 'safety', name: 'כפפות עבודה (זוג)', qty: 20, price: 5, vat: true, est: true, src: 'הערכה בטווח מקסטוק' },
-      { id: 'bins', age: [4, 4], g: 'store', name: 'ארונית תאים לברגים', qty: 4, price: 40, vat: true, src: 'הום סנטר K-30/K-40: 29.90–59.90' },
-      { id: 'screws', age: [1, 1], g: 'store', name: 'מילוי ברגים, אומים ומסמרים', qty: 1, price: 150, vat: true, est: true, src: 'הום סנטר: מארז 400 ברגים 59.90, × 2–3' }
+      { id: 'drill', age: [1, 4], g: 'power', name: 'מברגה/מקדחה 18V עם סוללה ומטען (CAT DX1010 או מקביל)', qty: 4, basicQty: 2, price: 499, oldPrice: 649.9, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: CAT DX1010 ללא פחמים 50Nm עם סוללה 2Ah ומטען. מקיטה DHP490X2 עם סוללה 5Ah: 799' },
+      { id: 'press', age: [0, 1], g: 'power', name: 'מקדחת עמוד שולחנית 13 מ״מ 400W (HUNTER)', qty: 1, tier: 'ext', price: 399, oldPrice: 499.9, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: HUNTER 13 מ״מ 400W (מק״ט 100210-001)' },
+      { id: 'clamp', age: [10, 10], g: 'hand', name: 'קליבת נגרים', qty: 10, price: 36, oldPrice: 10, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: ROHER 50×150 מ״מ (מק״ט 1127344)' },
+      { id: 'hammer', age: [6, 8], g: 'hand', name: 'פטיש תפסן', qty: 8, price: 29, oldPrice: 25, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: ROHER 240 גרם, ידית פיבר (מק״ט 1127102)' },
+      { id: 'file', age: [6, 6], g: 'hand', name: 'שופין / פצירה', qty: 6, price: 45, oldPrice: 10, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: שופין ROHER 300 מ״מ עם ידית (מק״ט 1125318)' },
+      { id: 'saw', age: [0, 3], g: 'hand', name: 'מסור יד 500 מ״מ', qty: 3, price: 51, oldPrice: 30, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: STANLEY 20 אינץ׳ (מק״ט TRADECUT)' },
+      { id: 'minisaw', age: [3, 3], g: 'hand', name: 'מסור ברזל יונקי', qty: 3, price: 49, oldPrice: 15, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: ROHER מסור קשת 6 אינץ׳ (מק״ט 1126105)' },
+      { id: 'tape', age: [3, 3], g: 'hand', name: 'מטר מתקפל 3 מ׳', qty: 3, price: 15, oldPrice: 15, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: SIGNET 3 מ׳ (מק״ט 075323)' },
+      { id: 'square', age: [2, 4], g: 'hand', name: 'זוויתן משולב', qty: 4, price: 56, oldPrice: 25, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: ROHER זווית נעה 300 מ״מ (מק״ט 1126548)' },
+      { id: 'magnet', age: [4, 4], g: 'hand', name: 'פס מגנטי 60 ס״מ לתליית כלים', qty: 4, price: 72, oldPrice: 30, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: ROHER 630 מ״מ (מק״ט 1093655)' },
+      { id: 'scraper', age: [0, 2], g: 'hand', name: 'מגרדת / שפכטל', qty: 2, price: 18, oldPrice: 10, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: ROHER שפכטל נירוסטה 2.5 אינץ׳ (מק״ט 1126169)' },
+      { id: 'pliers', age: [0, 12], g: 'hand', name: 'פלאייר, שפיץ, קאטר, חותך כבלים', qty: 12, price: 40.25, oldPrice: 20, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: ממוצע: פלאייר 34, שפיץ 37, קטר 41 (KENDO), חותך כבלים 49 (ROHER)' },
+      { id: 'scissors', age: [12, 6], g: 'hand', name: 'מספריים', qty: 6, price: 19, oldPrice: 10, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: KENDO נירוסטה 8.25 אינץ׳ (מק״ט 830731)' },
+      { id: 'driver', age: [8, 12], g: 'hand', name: 'מברג', qty: 12, price: 82 / 6, oldPrice: 10, pack: 6, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: KENDO, סט 6 מברגים ב-82 (מק״ט 885114)' },
+      { id: 'ruler', age: [1, 2], g: 'hand', name: 'סרגל פלדה 1 מ׳', qty: 2, price: 69, oldPrice: 15, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: ROHER נירוסטה 1000 מ״מ (מק״ט 1126458)' },
+      { id: 'ears', age: [2, 2], g: 'safety', name: 'אוזניות מגן', qty: 2, price: 39, oldPrice: 30, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: HUNTER (מק״ט 130410-001)' },
+      { id: 'goggles', age: [18, 18], g: 'safety', name: 'משקפי מגן', qty: 10, price: 19, oldPrice: 10, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: WORKER TEXAS, תקן EN 166 (מק״ט 3394-00-OS)' },
+      { id: 'gloves', age: [18, 20], g: 'safety', name: 'כפפות עבודה (זוג)', qty: 20, price: 7, oldPrice: 5, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: SIGNET PU, מידה M ומעלה (מק״ט 049017)' },
+      { id: 'bins', age: [4, 4], g: 'store', name: 'ארונית תאים לברגים', qty: 4, price: 103, oldPrice: 40, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: SUPER BAG 20 מגירות (מק״ט 170125-005)' },
+      { id: 'screws', age: [1, 1], g: 'store', name: 'מילוי ברגים, אומים ומסמרים', qty: 1, price: 178, oldPrice: 150, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: 2 סטים של 270 חלקים, 89 לסט' }
     ]
   };
   /* רמות חבילת הכלים (אייל 20.12): בסיסית = כלי יד, בטיחות ואחסון + 2 מברגות; מורחבת = 4 מברגות + מקדחת עמוד;
@@ -1376,11 +1379,12 @@
       if (q !== base) edited = true;
       var net = it.vat ? it.price / (1 + vat) : it.price, unit = Math.round((exempt ? net * (1 + vat) : net) * 100) / 100;
       if (e.cost != null) { unit = Math.max(0, +e.cost || 0); net = exempt ? unit / (1 + vat) : unit; }
-      return Object.assign({}, it, e.cost != null ? { est: false, src: 'עלות שהוזנה ידנית' } : {}, { qty: q, baseQty: base, group: TOOL_GROUPS[it.g], net: Math.round(net * 100) / 100, unit: unit, total: Math.round(unit * q * 100) / 100 });
+      var buy = it.pack && e.cost == null ? Math.ceil(q / it.pack) * it.pack : q, total = Math.round(unit * buy * 100) / 100; // נמכר במארז: משלמים על מארז שלם
+      return Object.assign({}, it, e.cost != null ? { est: false, src: 'עלות שהוזנה ידנית' } : {}, { qty: q, baseQty: base, group: TOOL_GROUPS[it.g], net: Math.round(net * 100) / 100, unit: unit, buy: buy, total: total, sellBase: e.cost != null || it.oldPrice == null ? total : Math.max(total, Math.round((it.vat && !exempt ? it.oldPrice / (1 + vat) : it.oldPrice) * q * 100) / 100) });
     });
     var rows = all.filter(function (r) { return r.qty > 0; });
-    var total = Math.round(rows.reduce(function (a, r) { return a + r.total; }, 0)), net = Math.round(rows.reduce(function (a, r) { return a + r.net * r.qty; }, 0));
-    return { rows: rows, off: all.filter(function (r) { return !r.qty; }), edited: edited, cost: total, net: net, tier: tier, tierName: TOOL_TIERS[tier], est: rows.filter(function (r) { return r.est; }).length };
+    var total = Math.round(rows.reduce(function (a, r) { return a + r.total; }, 0)), net = Math.round(rows.reduce(function (a, r) { return a + r.net * r.buy; }, 0));
+    return { rows: rows, off: all.filter(function (r) { return !r.qty; }), edited: edited, cost: total, sellBase: Math.round(rows.reduce(function (a, r) { return a + r.sellBase; }, 0)), net: net, tier: tier, tierName: TOOL_TIERS[tier], est: rows.filter(function (r) { return r.est; }).length };
   }
   function isPurchased(code) { var c = CATALOG[code]; return !!c && (!!c.supplier || c.type === 'cart' || c.type === 'chair'); }
   function hasMaterial(code) { var c = CATALOG[code]; return !!c && !!RFQ_COSTS[c.type]; }
@@ -1446,8 +1450,8 @@
     var pm = Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX);
     if (opts.tools !== false) {
       var tk = toolsKit({ vat: vat, vatExempt: exempt, tier: opts.toolsTier, age: opts.age, edits: opts.toolsEdits });
-      var tc = opts.toolsCost != null ? Number(opts.toolsCost) : tk.cost, tu = Math.round(tc * (1 + pm / 100));
-      if (tk.rows.length) rows.push({ key: 'TLS', code: 'TLS', kitName: tk.edited ? 'חבילת כלים' : tk.tier === 'age' ? 'חבילת כלים ל' + AGE_GROUPS[opts.age === 'older' ? 'older' : 'young'].name.replace(/'/g, '׳') : 'חבילת כלים ' + TOOL_TIERS[tk.tier === 'full' ? 'ext' : tk.tier], name: TOOLS_KIT.name + ' · ' + TOOL_TIERS[tk.tier === 'full' ? 'ext' : tk.tier], qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: true, markup: pm, cost: tc, costSrc: opts.toolsCost != null ? 'manual' : 'std', unit: tu, total: tu, costTotal: tc, breakdown: tk.rows, tier: tk.tier });
+      var tc = opts.toolsCost != null ? Number(opts.toolsCost) : tk.cost, tu = Math.round((opts.toolsCost != null ? tc : tk.sellBase) * (1 + pm / 100)); // אייל 29.12: מחיר המכירה עולה כשהעלות עולה, ולא יורד כשהיא יורדת (oldPrice = העלות הקודמת)
+      if (tk.rows.length) rows.push({ key: 'TLS', code: 'TLS', kitName: tk.edited ? 'חבילת כלים' : tk.tier === 'age' ? 'חבילת כלים ל' + AGE_GROUPS[opts.age === 'older' ? 'older' : 'young'].name.replace(/'/g, '׳') : 'חבילת כלים ' + TOOL_TIERS[tk.tier === 'full' ? 'ext' : tk.tier], name: TOOLS_KIT.name + ' · ' + TOOL_TIERS[tk.tier === 'full' ? 'ext' : tk.tier], qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: true, markup: tc ? Math.round((tu / tc - 1) * 100) : pm, cost: tc, costSrc: opts.toolsCost != null ? 'manual' : 'std', unit: tu, total: tu, costTotal: tc, breakdown: tk.rows, tier: tk.tier });
     }
     // מדפסת: שורה לפי רמה (מדפסת + פילמנט). חבילה מלאה בלי רמה שנבחרה = מתקדמת
     var ptier = PRINTER_TIERS[opts.printerTier] ? opts.printerTier : opts.tools !== false && opts.toolsTier === 'full' ? 'adv' : null;
