@@ -94,6 +94,19 @@ assert.strictEqual(E.pricing(L.items, { toolsTier: 'basic' }).rows.find(r => r.c
 assert.strictEqual(E.pricing(L.items, { toolsCost: 6000 }).rows.find(r => r.code === 'TLS').cost, 6000, 'manual override');
 assert.ok(E.toolsKit({ vatExempt: false }).cost < tk.cost, 'business model: ex-VAT cost');
 assert.ok(!E.pricing(L.items, { tools: false }).rows.some(r => r.code === 'TLS'));
+{ // מקדחת עמוד כתוספת נפרדת (אייל 29.12), בלי כפל עם הערכה
+  const P = o => E.pricing(L.items, Object.assign({ toolsTier: 'ext' }, o)), row = (p, c) => p.rows.find(r => r.code === c), inKit = p => row(p, 'TLS').breakdown.some(b => b.id === 'press');
+  const off = P({}), on = P({ toolsPress: true });
+  assert.ok(!row(off, 'PRS') && inKit(off), 'default: unchanged, in the kit'); assert.ok(row(on, 'PRS') && !inKit(on), 'add-on: out of the kit');
+  assert.deepStrictEqual([row(on, 'PRS').cost, row(on, 'PRS').total], [399, 650]); assert.ok(Math.abs(on.subtotal - off.subtotal) <= 1, 'moved out of the kit, not charged twice');
+  assert.strictEqual(row(P({ toolsPress: true, tools: false }), 'PRS').total, 650, 'without a kit too'); assert.strictEqual(row(P({ toolsPress: true, costs: { PRS: 1000 } }), 'PRS').total, 1300);
+  const cq = E.clientQuote(E.quotePackages(on, L.items, {})), pk = cq.packages.find(p => p.key === 'press');
+  assert.strictEqual(pk.price, 650); assert.strictEqual(pk.lines.length, 1); assert.ok(!/HUNTER|KARNAF|בראנד/.test(JSON.stringify(cq)));
+  const gone = P({ toolsPress: true, qty: { PRS: 0 } }); assert.ok(!row(gone, 'PRS') && !inKit(gone) && gone.removed.some(r => r.code === 'PRS'), 'removed from the quote');
+  const had = E.CATALOG.M01; E.CATALOG.M01 = had || { type: 'model', name: 'מקדחת עמוד', w: 0.53, d: 0.61, h: 1.75, extra: true, unpriced: true };
+  const m = E.pricing(L.items.concat([1, 2].map(n => ({ id: 'dp' + n, code: 'M01', x: n, y: 1, rot: 0 }))), { toolsTier: 'ext' }); if (!had) delete E.CATALOG.M01;
+  assert.ok(row(m, 'PRS').qty === 2 && row(m, 'PRS').total === 1300 && !row(m, 'M01') && !inKit(m) && !m.missing, 'the 3D model is priced as the add-on');
+}
 console.log('OK10');
 // ספריית CNC
 const L6 = E.autoLayout(room, { extras: ['T01', 'L01', 'Z01', 'Z02', 'Z06', 'D01', 'D02', 'D03'], sizes: { D02: 'S' } });

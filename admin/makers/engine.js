@@ -1364,16 +1364,24 @@
   };
   function printerCost(tier) { var t = PRINTER_TIERS[tier]; return t ? t.price + t.rolls * FILAMENT.price : null; }
   var TOOL_ADDONS = {
+    // שולחנית, לפי בחירת אייל 29.12 (דגם עומד KARNAF ZJQ5116 עולה בבראנד 1,404). oldPrice = רצפה למחיר המכירה, כמו בערכה
+    PRS: { code: 'PRS', name: 'מקדחת עמוד שולחנית 13 מ״מ 400W (HUNTER)', qty: 1, price: 399, oldPrice: 499.9, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: HUNTER 13 מ״מ 400W (מק״ט 100210-001)' },
     CNC: { code: 'CNC', name: 'מכונת CNC שולחנית סגורה (Makera Carvera Air, 30×20×13 ס״מ)', qty: 1, price: Math.round(2699 * USD_ILS), vat: false, usd: 2699, est: true, src: 'makera.com: 2,699$ מחיר רגיל (2,199$ במבצע), דצמבר 2026, לפי 3.32 ₪ לדולר. בלי משלוח ומכס, לא נבדקו' }
   };
   var TOOL_GROUPS = { power: 'כלי חשמל ומקדחות', hand: 'כלי יד', safety: 'בטיחות', store: 'אחסון וחומרי חיבור' };
   /* פירוק החבילה: עלות ליחידה וסה״כ, ללא מע״מ (net) ובפועל (gross: כולל מע״מ כשמעוף פטורה) */
   function addonCost(a, vat, exempt) { var net = a.vat ? a.price / (1 + vat) : a.price; return Math.round((exempt ? net * (1 + vat) : net) * 100) / 100; }
+  /* מקדחת עמוד כתוספת בתמחור נפרד (אייל 29.12, לתיכון). כשהיא נבחרת, המקדחה יוצאת מהערכה, כדי שלא תיספר פעמיים.
+     M01 = המודל התלת-ממדי של מקדחת העמוד: כשהוא בחדר, התוספת נכנסת להצעה לפי מספר המקדחות שהוצבו */
+  var PRESS_MODEL = 'M01';
+  function pressModels(items) { return CATALOG[PRESS_MODEL] ? (items || []).filter(function (i) { return i.code === PRESS_MODEL; }).length : 0; }
+  function pressCount(items, on) { return pressModels(items) || (on === true ? 1 : 0); }
   function toolsKit(opts) {
     opts = opts || {};
     var vat = opts.vat != null ? opts.vat : VAT, exempt = opts.vatExempt !== false, tier = TOOL_TIERS[opts.tier] ? opts.tier : 'ext', edits = opts.edits || {}, edited = false;
     // edits = { מזהה כלי: { qty, cost } }: שינויים של החדר הזה מעל ערכת ההתחלה. cost = עלות ליחידה בפועל
-    var all = TOOLS_KIT.items.map(function (it) {
+    // press = מקדחת העמוד מתומחרת כתוספת נפרדת, ולכן לא נספרת גם בערכה
+    var all = TOOLS_KIT.items.filter(function (it) { return !(opts.press && it.id === 'press'); }).map(function (it) {
       var base = tier === 'age' ? it.age[opts.age === 'older' ? 1 : 0] : tier === 'basic' ? (it.tier === 'ext' ? 0 : it.basicQty || it.qty) : it.qty;
       var e = edits[it.id] || {}, q = e.qty != null ? Math.max(0, Math.round(+e.qty) || 0) : base;
       if (q !== base) edited = true;
@@ -1408,7 +1416,8 @@
   function pricing(items, opts) {
     opts = opts || {};
     var markup = opts.markup != null ? opts.markup : 80, costs = opts.costs || {}, vat = opts.vat != null ? opts.vat : VAT, exempt = opts.vatExempt !== false, gross = exempt ? 1 + vat : 1;
-    var rows = bom(items, opts.material).filter(function (r) { return (!r.comfort || costs[r.code] != null) && !(CATALOG[r.code].inPaint && opts.paint !== false); }).map(function (r) {
+    var nPress = pressCount(items, opts.toolsPress);
+    var rows = bom(items, opts.material).filter(function (r) { return r.code !== PRESS_MODEL && (!r.comfort || costs[r.code] != null) && !(CATALOG[r.code].inPaint && opts.paint !== false); }).map(function (r) {
       var key = r.key, manual = costs[key] != null ? costs[key] : costs[r.code], std = stdCost(r, vat, exempt);
       var cost = manual != null && manual !== '' ? Number(manual) : std != null ? std : r.price ? siteCost(r.price, r.supplier, vat, exempt) : null;
       var mk = isPurchased(r.code) ? Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX) : markup;
@@ -1449,7 +1458,7 @@
     // אבזור וכלים: שורה אחת לפי רמה, רכש (פער 30% לכל היותר); מדפסת ו-CNC בשורות נפרדות
     var pm = Math.min(opts.purchaseMarkup != null ? opts.purchaseMarkup : PURCHASE_MARKUP_MAX, PURCHASE_MARKUP_MAX);
     if (opts.tools !== false) {
-      var tk = toolsKit({ vat: vat, vatExempt: exempt, tier: opts.toolsTier, age: opts.age, edits: opts.toolsEdits });
+      var tk = toolsKit({ vat: vat, vatExempt: exempt, tier: opts.toolsTier, age: opts.age, edits: opts.toolsEdits, press: nPress > 0 });
       var tc = opts.toolsCost != null ? Number(opts.toolsCost) : tk.cost, tu = Math.round((opts.toolsCost != null ? tc : tk.sellBase) * (1 + pm / 100)); // אייל 29.12: מחיר המכירה עולה כשהעלות עולה, ולא יורד כשהיא יורדת (oldPrice = העלות הקודמת)
       if (tk.rows.length) rows.push({ key: 'TLS', code: 'TLS', kitName: tk.edited ? 'חבילת כלים' : tk.tier === 'age' ? 'חבילת כלים ל' + AGE_GROUPS[opts.age === 'older' ? 'older' : 'young'].name.replace(/'/g, '׳') : 'חבילת כלים ' + TOOL_TIERS[tk.tier === 'full' ? 'ext' : tk.tier], name: TOOLS_KIT.name + ' · ' + TOOL_TIERS[tk.tier === 'full' ? 'ext' : tk.tier], qty: 1, w: 0, d: 0, h: 0, kit: true, purchased: true, markup: tc ? Math.round((tu / tc - 1) * 100) : pm, cost: tc, costSrc: opts.toolsCost != null ? 'manual' : 'std', unit: tu, total: tu, costTotal: tc, breakdown: tk.rows, tier: tk.tier });
     }
@@ -1459,6 +1468,11 @@
       var pt = PRINTER_TIERS[ptier], pman = costs.PRN != null && costs.PRN !== '', pc = pman ? Number(costs.PRN) : addonCost({ price: printerCost(ptier), vat: true }, vat, exempt), pu = Math.round(pc * (1 + pm / 100));
       rows.push({ key: 'PRN', code: 'PRN', name: 'מדפסת תלת-ממד · ' + pt.name + ': ' + pt.model + ' + ' + pt.rolls + ' גלילי PLA', qty: 1, w: 0, d: 0, h: 0, addon: true, purchased: true, markup: pm, cost: pc, costSrc: pman ? 'manual' : 'std', unit: pu, total: pu, costTotal: pc, est: !!pt.est, src: pt.src, tier: ptier,
         breakdown: [{ name: pt.model, qty: 1, unit: pt.price, total: pt.price, src: pt.src, est: !!pt.est }, { name: FILAMENT.name, qty: pt.rolls, unit: FILAMENT.price, total: FILAMENT.price * pt.rolls, src: FILAMENT.src }] });
+    }
+    if (nPress) {
+      var pi = TOOL_ADDONS.PRS, xman = costs.PRS != null && costs.PRS !== '', xc = xman ? Number(costs.PRS) : addonCost(pi, vat, exempt);
+      var xu = Math.round((xman ? xc : Math.max(xc, addonCost({ price: pi.oldPrice || 0, vat: pi.vat }, vat, exempt))) * (1 + pm / 100));
+      rows.push({ key: 'PRS', code: 'PRS', name: pi.name, qty: nPress, w: 0, d: 0, h: 0, addon: true, purchased: true, markup: xc ? Math.round((xu / xc - 1) * 100) : pm, cost: xc, costSrc: xman ? 'manual' : 'std', unit: xu, total: xu * nPress, costTotal: xc * nPress, src: pi.src });
     }
     if (opts.toolsCnc === true) {
       var a = TOOL_ADDONS.CNC, man = costs.CNC != null && costs.CNC !== '', ac = man ? Number(costs.CNC) : addonCost(a, vat, exempt), au = Math.round(ac * (1 + pm / 100));
@@ -1502,7 +1516,7 @@
     var f = function (v) { return Math.round(v * 100); };
     return c.type === 'rug' ? f(r.w) + '×' + f(r.d) + ' ס״מ' : c.type === 'round' ? 'קוטר ' + f(r.w) + ', גובה ' + f(r.h) + ' ס״מ' : c.wallMount || c.type === 'panel' ? f(r.w) + '×' + f(r.h) + ' ס״מ' : f(r.w) + '×' + f(r.d) + '×' + f(r.h) + ' ס״מ';
   }
-  var PACKAGES = { carpentry: 'חבילת נגרות וריהוט', paint: 'צביעה והכנה', signs: 'שילוט וקישוטי קיר', soft: 'פינה רכה', tools: 'חבילת כלים', tech: 'טכנולוגיה', install: 'הובלה והתקנה' };
+  var PACKAGES = { carpentry: 'חבילת נגרות וריהוט', paint: 'צביעה והכנה', signs: 'שילוט וקישוטי קיר', soft: 'פינה רכה', tools: 'חבילת כלים', tech: 'טכנולוגיה', press: 'תוספת: מקדחת עמוד', install: 'הובלה והתקנה' };
   function packageOf(r) {
     var c = CATALOG[r.code];
     if (r.custom) return PACKAGES[r.pkg] ? r.pkg : 'carpentry';
@@ -1510,6 +1524,7 @@
     if (r.code === 'SFT') return 'soft';
     if (r.code === 'TLS' || (c && c.type === 'cart')) return 'tools';
     if (r.code === 'PRN' || r.code === 'CNC') return 'tech';
+    if (r.code === 'PRS') return 'press';
     if (r.code === 'INS' || r.code === 'DLV') return 'install';
     if (c && (c.type === 'cnc' || c.type === 'sign')) return 'signs';
     return 'carpentry';
@@ -2075,7 +2090,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
 
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
-    PACKAGES: PACKAGES, cleanName: cleanName, labelText: labelText, THEMES: THEMES, themeOf: themeOf, zoneLayout: zoneLayout, tightSpots: tightSpots, autoLayout: autoLayout, AGE_GROUPS: AGE_GROUPS, applyAge: applyAge, YOUNG_SET: YOUNG_SET, PAINT: PAINT, validate: validate, bom: bom, pricing: pricing, quotePackages: quotePackages, clientQuote: clientQuote, clientName: clientName, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, LOOK_OLD_DEFAULT: LOOK_OLD_DEFAULT, accentWallOf: accentWallOf, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_TIERS: TOOL_TIERS, TOOL_ADDONS: TOOL_ADDONS, PRINTER_TIERS: PRINTER_TIERS, FILAMENT: FILAMENT, printerCost: printerCost, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
+    PACKAGES: PACKAGES, pressModels: pressModels, pressCount: pressCount, cleanName: cleanName, labelText: labelText, THEMES: THEMES, themeOf: themeOf, zoneLayout: zoneLayout, tightSpots: tightSpots, autoLayout: autoLayout, AGE_GROUPS: AGE_GROUPS, applyAge: applyAge, YOUNG_SET: YOUNG_SET, PAINT: PAINT, validate: validate, bom: bom, pricing: pricing, quotePackages: quotePackages, clientQuote: clientQuote, clientName: clientName, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, LOOK_OLD_DEFAULT: LOOK_OLD_DEFAULT, accentWallOf: accentWallOf, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_TIERS: TOOL_TIERS, TOOL_ADDONS: TOOL_ADDONS, PRINTER_TIERS: PRINTER_TIERS, FILAMENT: FILAMENT, printerCost: printerCost, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
     footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace, attachedGroup: attachedGroup, wallOfFloorItem: wallOfFloorItem, wallCaps: wallCaps, emptyCanvas: emptyCanvas, labelPoints: labelPoints, LABELS: LABELS
   };
