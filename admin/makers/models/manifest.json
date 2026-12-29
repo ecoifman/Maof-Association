@@ -28,7 +28,8 @@
   "title": "Tool Cart",
   "license": "CC0",
   "author": "Savva Zakharov",
-  "url": "https://polyhaven.com/a/tool_cart"
+  "url": "https://polyhaven.com/a/tool_cart",
+  "base": true
  },
  {
   "code": "M03",
@@ -44,7 +45,8 @@
   "title": "Metal Tool Chest",
   "license": "CC0",
   "author": "Yann Kervran, John Hutcheson",
-  "url": "https://polyhaven.com/a/metal_tool_chest"
+  "url": "https://polyhaven.com/a/metal_tool_chest",
+  "base": true
  },
  {
   "code": "M04",
@@ -59,7 +61,8 @@
   "title": "Steel Frame Shelves 01",
   "license": "CC0",
   "author": "James Ray Cock",
-  "url": "https://polyhaven.com/a/steel_frame_shelves_01"
+  "url": "https://polyhaven.com/a/steel_frame_shelves_01",
+  "base": true
  },
  {
   "code": "M05",
@@ -74,7 +77,8 @@
   "title": "Steel Frame Shelves 03",
   "license": "CC0",
   "author": "Ulan Cabanilla",
-  "url": "https://polyhaven.com/a/steel_frame_shelves_03"
+  "url": "https://polyhaven.com/a/steel_frame_shelves_03",
+  "base": true
  },
  {
   "code": "M06",
@@ -89,7 +93,8 @@
   "title": "Drawer Cabinet",
   "license": "CC0",
   "author": "Ulan Cabanilla",
-  "url": "https://polyhaven.com/a/drawer_cabinet"
+  "url": "https://polyhaven.com/a/drawer_cabinet",
+  "base": true
  },
  {
   "code": "M07",
@@ -231,7 +236,8 @@
   "title": "Potted Plant 01",
   "license": "CC0",
   "author": "Rico Cilliers",
-  "url": "https://polyhaven.com/a/potted_plant_01"
+  "url": "https://polyhaven.com/a/potted_plant_01",
+  "base": true
  },
  {
   "code": "M16",
@@ -246,7 +252,8 @@
   "title": "Potted Plant 02",
   "license": "CC0",
   "author": "Rico Cilliers",
-  "url": "https://polyhaven.com/a/potted_plant_02"
+  "url": "https://polyhaven.com/a/potted_plant_02",
+  "base": true
  },
  {
   "code": "M17",
@@ -261,7 +268,8 @@
   "title": "Planter Box 01",
   "license": "CC0",
   "author": "James Ray Cock",
-  "url": "https://polyhaven.com/a/planter_box_01"
+  "url": "https://polyhaven.com/a/planter_box_01",
+  "base": true
  },
  {
   "code": "M18",

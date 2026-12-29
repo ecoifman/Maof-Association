@@ -866,10 +866,19 @@ export function createScene(host) {
         sk.position.copy(c); sk.lookAt(c.clone().add(new THREE.Vector3(f.n[0], 0, -f.n[1]))); sk.receiveShadow = true; roomGroup.add(sk);
       });
     });
+    if (theme.neutral) { // תיכון: פסי תאורה כהים וצרים, כמו בהדמיה שאייל אהב (29.12)
+      const lx = L >= W, len = Math.min(1.5, (lx ? L : W) / 3), n1 = Math.max(1, Math.round((lx ? L : W) / 2.6)), n2 = Math.max(1, Math.round((lx ? W : L) / 2.2));
+      for (let i = 0; i < n1; i++) for (let j = 0; j < n2; j++) {
+        const x = lx ? L * (i + 0.5) / n1 : L * (j + 0.5) / n2, y = lx ? W * (j + 0.5) / n2 : W * (i + 0.5) / n1, sz = (a, h, b) => lx ? new THREE.BoxGeometry(a, h, b) : new THREE.BoxGeometry(b, h, a);
+        const hs = new THREE.Mesh(sz(len, 0.07, 0.09), mat(0x3b3937)), lt = new THREE.Mesh(sz(len - 0.03, 0.012, 0.07), mat(0xffffff, { emissive: 0xfffaf0, emissiveIntensity: 1.4 }));
+        hs.position.set(x, H - 0.035, -y); lt.position.set(x, H - 0.074, -y); roomGroup.add(hs); roomGroup.add(lt);
+      }
+    } else {
     const nx = Math.max(1, Math.round(L / 2.2)), ny = Math.max(1, Math.round(W / 2.2));
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
       const lp = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), mat(0xffffff, { emissive: 0xfffaf0, emissiveIntensity: 1.4 }));
       lp.rotation.x = Math.PI / 2; lp.position.set(L * (i + 0.5) / nx, H - 0.004, -W * (j + 0.5) / ny); roomGroup.add(lp);
+    }
     }
     // רהיטים
     awaitModels(items);
@@ -919,7 +928,8 @@ export function createScene(host) {
   }
   /* opts.hideSigns: שלטי CNC (כותרת, שלטי אזור, לוגו) מוסתרים רק בצילום הזה, כדי שמודל ההדמיה יקבל קיר נקי ולא ימציא עברית.
      השלטים האמיתיים מודבקים אחר כך מעל ההדמיה (signFix), מתוך צילום רגיל שבו הם גלויים */
-  function snapshot(maxW, opts) {
+  function snapshot(maxW, opts) { return shoot(maxW, opts).toDataURL('image/jpeg', 0.9); }
+  function shoot(maxW, opts) {
     const hid = opts && opts.hideSigns ? Object.values(groups).filter(g => g.userData.sign && g.visible) : [];
     hid.forEach(g => { g.visible = false; });
     try { setLow(false); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); if (composer !== false) hqRender(); }
@@ -927,7 +937,36 @@ export function createScene(host) {
     const src = renderer.domElement, s = Math.min(1, (maxW || 1600) / src.width);
     const c = document.createElement('canvas'); c.width = Math.round(src.width * s); c.height = Math.round(src.height * s);
     c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
-    return c.toDataURL('image/jpeg', 0.9);
+    return c;
+  }
+  /* השלטים בלבד, על רקע שקוף: ההפרש בין צילום עם שלטים לצילום בלעדיהם. כך האותיות מונחות על הקיר שבהדמיה עצמה, בלי מלבן בצבע אחר,
+     ומה שעומד לפני השלט (מנורה, ארון) מסתיר אותו גם כאן */
+  function signLayer(maxW) {
+    const A = shoot(maxW), B = shoot(maxW, { hideSigns: true }), w = A.width, h = A.height, ga = A.getContext('2d'), a = ga.getImageData(0, 0, w, h), b = B.getContext('2d').getImageData(0, 0, w, h).data, d = a.data;
+    let any = false;
+    for (let i = 0; i < d.length; i += 4) {
+      const df = Math.max(Math.abs(d[i] - b[i]), Math.abs(d[i + 1] - b[i + 1]), Math.abs(d[i + 2] - b[i + 2])), al = Math.min(1, Math.max(0, (df - 5) / 22));
+      if (al > 0) { any = true; for (let k = 0; k < 3; k++) d[i + k] = Math.max(0, Math.min(255, (d[i + k] - b[i + k] * (1 - al)) / al)); }
+      d[i + 3] = Math.round(al * 255);
+    }
+    if (!any) return null; ga.putImageData(a, 0, 0); return A.toDataURL('image/png');
+  }
+  /* מה המצלמה רואה: כל פריט וכל קיר נצבעים בצבע משלהם וסופרים פיקסלים. u = מיקום אופקי בתמונה (0 שמאל, 1 ימין) */
+  function view() {
+    const w = 320, h = Math.max(1, Math.round(w / camera.aspect)), rt = new THREE.WebGLRenderTarget(w, h), ids = [null], undo = [], bg = scene.background, tm = renderer.toneMapping;
+    const flat = (n, side) => new THREE.MeshBasicMaterial({ color: new THREE.Color().setRGB((n & 255) / 255, (n >> 8) / 255, 0, THREE.LinearSRGBColorSpace), side, toneMapped: false, fog: false });
+    const black = flat(0, THREE.DoubleSide), own = new Map(), mats = [black];
+    const reg = (key, side) => { ids.push(key); const m = flat(ids.length - 1, side); mats.push(m); return m; };
+    Object.entries(groups).forEach(([id, g]) => { const m = reg(['items', id], THREE.DoubleSide); g.traverse(o => own.set(o, m)); });
+    wallMeshes.forEach(o => own.set(o, reg(['walls', o.userData.wall], THREE.FrontSide)));
+    scene.traverse(o => { if (!o.isMesh && !o.isLine && !o.isPoints && !o.isSprite) return; if (o.isMesh) { undo.push([o, o.material]); if (o.material.transparent && !own.has(o)) { undo.push([o, o.material, o.visible]); o.visible = false; } o.material = own.get(o) || black; } });
+    const out = { items: {}, walls: {} }, px = new Uint8Array(w * h * 4);
+    try { scene.background = null; renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 1); renderer.clear(); renderer.render(scene, camera); renderer.readRenderTargetPixels(rt, 0, 0, w, h, px); }
+    finally { renderer.setRenderTarget(null); renderer.toneMapping = tm; scene.background = bg; undo.reverse().forEach(([o, m, v]) => { o.material = m; if (v != null) o.visible = v; }); rt.dispose(); mats.forEach(m => m.dispose()); invalidate(); }
+    const n = new Uint32Array(ids.length), sx = new Float64Array(ids.length);
+    for (let i = 0; i < w * h; i++) { const k = px[i * 4] + (px[i * 4 + 1] << 8); if (k && k < ids.length) { n[k]++; sx[k] += i % w; } }
+    ids.forEach((q, k) => { if (q && n[k] >= w * h * (q[0] === 'walls' ? 0.004 : 0.0006)) out[q[0]][q[1]] = { share: n[k] / (w * h), u: sx[k] / n[k] / w }; });
+    return out;
   }
   /* ---------- בחירה וגרירה בתלת-ממד ---------- */
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -984,7 +1023,7 @@ export function createScene(host) {
     Object.entries(groups).forEach(([k, g]) => g.traverse(o => { if (o.isMesh && o.material && o.material.emissive) { if (!o.userData.m0) o.userData.m0 = o.material; o.material = k === id ? o.userData.m0.clone() : o.userData.m0; if (k === id) { o.material.emissive = new THREE.Color(0x2563eb); o.material.emissiveIntensity = 0.35; } } }));
   }
   function setOrbitEnabled(v) { if (mode === 'orbit') controls.enabled = v; }
-  return { update, setCamera, setOrbit, setTop, snapshot, resize, dispose, pick, pickWall, project, setOnFrame, floorAt, moveItem, placeItem, highlight, ready, setOrbitEnabled, canvas: el, scene, camera, get mode() { return mode; } };
+  return { update, setCamera, setOrbit, setTop, snapshot, signLayer, view, resize, dispose, pick, pickWall, project, setOnFrame, floorAt, moveItem, placeItem, highlight, ready, setOrbitEnabled, canvas: el, scene, camera, get mode() { return mode; } };
 }
 
 /* תמונה ממוזערת של פריט מהקטלוג (לגלריה). renderer אחד משותף, תוצאות נשמרות */

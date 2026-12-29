@@ -26,6 +26,7 @@ function makersRoute(body, user) {
       case 'mk_design_feedback': return mkDesignFeedback_(body, user);
       case 'mk_render': return mkRender_(body);
       case 'mk_render_status': return mkRenderStatus_(body);
+      case 'mk_render_image': return mkRenderImage_(body);
       case 'mk_config': return mkConfig_();
       default: return { ok: false, error: 'unknown action' };
     }
@@ -259,4 +260,15 @@ function mkRenderStatus_(body) {
   var j = JSON.parse(r.getContentText());
   var url = (j.images && j.images[0] && j.images[0].url) || (j.image && j.image.url) || (j.output && j.output[0] && (j.output[0].url || j.output[0]));
   return { ok: true, status: j.status, url: url || null };
+}
+
+/* קובץ ההדמיה עצמו כ-data URL, כדי שהכלי יצייר עליו את השלטים ויאפשר הורדה. רק מכתובות התוצאה של Higgsfield */
+function mkRenderImage_(body) {
+  var url = String(body.url || '');
+  if (!/^https:\/\/[a-z0-9]+\.cloudfront\.net\/[\w\/.-]+\.(png|jpe?g|webp)$/i.test(url)) return { ok: false, error: 'input', message: 'כתובת תמונה לא מוכרת' };
+  var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: false });
+  if (r.getResponseCode() !== 200) return { ok: false, error: 'ai', message: 'התמונה לא זמינה (' + r.getResponseCode() + ')' };
+  var b = r.getBlob(), t = String(b.getContentType());
+  if (!/^image\//.test(t)) return { ok: false, error: 'ai', message: 'הקובץ אינו תמונה' };
+  return { ok: true, data: 'data:' + t + ';base64,' + Utilities.base64Encode(b.getBytes()) };
 }
