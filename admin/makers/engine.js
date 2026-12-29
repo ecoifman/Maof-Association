@@ -1364,14 +1364,14 @@
   };
   function printerCost(tier) { var t = PRINTER_TIERS[tier]; return t ? t.price + t.rolls * FILAMENT.price : null; }
   var TOOL_ADDONS = {
-    // עומדת ולא שולחנית: פירוש שלנו ל"מכונות נייחות" בתיכון, לא אושר. להחלפת דגם משנים כאן name, price, src
-    PRS: { code: 'PRS', name: 'מקדחת עמוד עומדת 16 מ״מ, גובה 158 ס״מ (KARNAF ZJQ5116)', qty: 1, price: 1404, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: KARNAF ZJQ5116, 550W, 60 ק״ג. שולחנית HUNTER 13 מ״מ: 399' },
+    // שולחנית, לפי בחירת אייל 29.12 (דגם עומד KARNAF ZJQ5116 עולה בבראנד 1,404). oldPrice = רצפה למחיר המכירה, כמו בערכה
+    PRS: { code: 'PRS', name: 'מקדחת עמוד שולחנית 13 מ״מ 400W (HUNTER)', qty: 1, price: 399, oldPrice: 499.9, vat: true, src: 'בראנד אספקה טכנית, מחיר אתר 29.12.2026: HUNTER 13 מ״מ 400W (מק״ט 100210-001)' },
     CNC: { code: 'CNC', name: 'מכונת CNC שולחנית סגורה (Makera Carvera Air, 30×20×13 ס״מ)', qty: 1, price: Math.round(2699 * USD_ILS), vat: false, usd: 2699, est: true, src: 'makera.com: 2,699$ מחיר רגיל (2,199$ במבצע), דצמבר 2026, לפי 3.32 ₪ לדולר. בלי משלוח ומכס, לא נבדקו' }
   };
   var TOOL_GROUPS = { power: 'כלי חשמל ומקדחות', hand: 'כלי יד', safety: 'בטיחות', store: 'אחסון וחומרי חיבור' };
   /* פירוק החבילה: עלות ליחידה וסה״כ, ללא מע״מ (net) ובפועל (gross: כולל מע״מ כשמעוף פטורה) */
   function addonCost(a, vat, exempt) { var net = a.vat ? a.price / (1 + vat) : a.price; return Math.round((exempt ? net * (1 + vat) : net) * 100) / 100; }
-  /* מקדחת עמוד כתוספת בתמחור נפרד (אייל 29.12, לתיכון). מחליפה את המקדחה השולחנית שבערכה, כדי שלא יהיו שתיים בהצעה.
+  /* מקדחת עמוד כתוספת בתמחור נפרד (אייל 29.12, לתיכון). כשהיא נבחרת, המקדחה יוצאת מהערכה, כדי שלא תיספר פעמיים.
      M01 = המודל התלת-ממדי של מקדחת העמוד: כשהוא בחדר, התוספת נכנסת להצעה לפי מספר המקדחות שהוצבו */
   var PRESS_MODEL = 'M01';
   function pressModels(items) { return CATALOG[PRESS_MODEL] ? (items || []).filter(function (i) { return i.code === PRESS_MODEL; }).length : 0; }
@@ -1471,8 +1471,8 @@
     }
     if (nPress) {
       var pi = TOOL_ADDONS.PRS, xman = costs.PRS != null && costs.PRS !== '', xc = xman ? Number(costs.PRS) : addonCost(pi, vat, exempt);
-      var xu = Math.round(xc * (1 + pm / 100));
-      rows.push({ key: 'PRS', code: 'PRS', name: pi.name, qty: nPress, w: 0, d: 0, h: 0, addon: true, purchased: true, markup: pm, cost: xc, costSrc: xman ? 'manual' : 'std', unit: xu, total: xu * nPress, costTotal: xc * nPress, src: pi.src });
+      var xu = Math.round((xman ? xc : Math.max(xc, addonCost({ price: pi.oldPrice || 0, vat: pi.vat }, vat, exempt))) * (1 + pm / 100));
+      rows.push({ key: 'PRS', code: 'PRS', name: pi.name, qty: nPress, w: 0, d: 0, h: 0, addon: true, purchased: true, markup: xc ? Math.round((xu / xc - 1) * 100) : pm, cost: xc, costSrc: xman ? 'manual' : 'std', unit: xu, total: xu * nPress, costTotal: xc * nPress, src: pi.src });
     }
     if (opts.toolsCnc === true) {
       var a = TOOL_ADDONS.CNC, man = costs.CNC != null && costs.CNC !== '', ac = man ? Number(costs.CNC) : addonCost(a, vat, exempt), au = Math.round(ac * (1 + pm / 100));
