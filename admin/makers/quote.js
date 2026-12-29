@@ -10,11 +10,14 @@ export const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.s
 
 /* מה כל שכבה עושה: מתוך חוברת הבנייה של מעוף. המלצה שלנו ולא תקן */
 const AGES = [
-  { g: 'young', name: 'גן', kids: 'דופקים מסמרים בפטיש קל, מלטשים, מדביקים וגוזרים', adult: 'כל חיתוך וקידוח', ratio: 4, make: 'מכונית על גלגלים, סירה שצפה, מלון לחרקים' },
-  { g: 'young', name: 'כיתות א׳ וב׳', kids: 'מודדים ומסמנים, מבריגים בחורים מוכנים, ומנסרים בליווי צמוד של מבוגר', adult: 'קידוח ודבק חם', ratio: 5, make: 'מסלול גולות, מאזניים, קסילופון עץ' },
-  { g: 'older', name: 'כיתות ג׳ וד׳', kids: 'קודחים ביד, מנסרים בתחנה מסומנת ובונים מנגנונים שזזים', adult: 'כלי חשמל', ratio: 6, make: 'קטפולטה, בית קינון, מנוף עם גלגלת' },
-  { g: 'older', name: 'כיתות ה׳ וו׳', kids: 'מתכננים על נייר, חותכים צורות עקומות ומבריגים בהשגחה', adult: 'ניסור במכונות', ratio: 8, make: 'גשר מסבכים, מנורת לילה עם מעגל חשמלי, אב טיפוס יזמי' }
+  { s: 'gan', g: 'young', name: 'גן', kids: 'דופקים מסמרים בפטיש קל, מלטשים, מדביקים וגוזרים', adult: 'כל חיתוך וקידוח', ratio: 4, make: 'מכונית על גלגלים, סירה שצפה, מלון לחרקים' },
+  { s: 'elementary', g: 'young', name: 'כיתות א׳ וב׳', kids: 'מודדים ומסמנים, מבריגים בחורים מוכנים, ומנסרים בליווי צמוד של מבוגר', adult: 'קידוח ודבק חם', ratio: 5, make: 'מסלול גולות, מאזניים, קסילופון עץ' },
+  { s: 'elementary', g: 'older', name: 'כיתות ג׳ וד׳', kids: 'קודחים ביד, מנסרים בתחנה מסומנת ובונים מנגנונים שזזים', adult: 'כלי חשמל', ratio: 6, make: 'קטפולטה, בית קינון, מנוף עם גלגלת' },
+  { s: 'elementary', g: 'older', name: 'כיתות ה׳ וו׳', kids: 'מתכננים על נייר, חותכים צורות עקומות ומבריגים בהשגחה', adult: 'ניסור במכונות', ratio: 8, make: 'גשר מסבכים, מנורת לילה עם מעגל חשמלי, אב טיפוס יזמי' },
+  { s: 'high', g: 'teen', name: 'תיכון', kids: 'קודחים, מנסרים, מלטשים ומלחימים אחרי הדרכה, ומדפיסים דגמים שתכננו', adult: 'אישור הפעלה לכל כלי חשמלי, והשגחה צמודה במקדחת העמוד', ratio: 10, make: 'אב טיפוס למיזם, רהיט קטן, מעגל אלקטרוני בקופסה מודפסת' }
 ];
+// בתיכון כותבים "תלמידים" ולא "ילדים"
+const forTeens = t => t.replace(/לילדי /g, 'לתלמידי ').replace(/ילדים/g, 'תלמידים').replace(/ילדה/g, 'תלמידה');
 
 /* נוסח ברירת מחדל, נבנה ממה שבאמת נמצא בחדר ובהצעה. uses ו-addons: שורה לכל סעיף, "כותרת: הסבר" */
 // הסתייגויות (אייל 26-27.12): כוכבית אחת להדמיות ולתכנון, שתיים למחיר
@@ -27,16 +30,18 @@ export function quoteDefaults(P, E, r2, quote) {
   const pk = quote && quote.packages || [], inside = (re, keys) => pk.some(p => keys.includes(p.key) && [p.name].concat(p.lines.map(l => l.name)).some(n => re.test(n) && !/לא כלולה/.test(n)));
   const printer = inside(/מדפסת/, ['tech', 'extra']), cnc = inside(/CNC|חריטה/, ['tech', 'extra']);
   const seats = E.chairCount(P.items), cm = (k, ...t) => { const i = find(...t); return i ? Math.round((i[k] != null ? i[k] : C[i.code][k]) * 100) : null; };
-  const age = P.prefs && P.prefs.age, who = age === 'older' ? 'כיתות ג׳ עד ו׳' : age === 'young' ? 'גן עד כיתה ב׳' : '';
+  const age = P.prefs && P.prefs.age, stage = P.prefs && P.prefs.stage, high = stage === 'high' || age === 'teen';
+  const who = high ? 'התיכון' : stage === 'gan' ? 'הגן' : age === 'older' ? 'כיתות ג׳ עד ו׳' : stage === 'elementary' ? 'כיתות א׳ וב׳' : age === 'young' ? 'גן עד כיתה ב׳' : '';
   const heights = [[cm('h', 'round', 'square'), 'שולחנות היצירה'], [cm('h', 'bench', 'heavy'), 'שולחן הנגרים'], [cm('seat', 'chair'), 'מושב הכיסא']].filter(x => x[0]).map(x => `${x[1]} בגובה ${x[0]} ס״מ`);
   const and = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' ו' + l[l.length - 1] : l[0] || '';
-  return {
+  const out = {
     intro: ['דמיינו ילדה שנכנסת לחדר עם שאלה, ויוצאת ממנו עם משהו שבנתה בעצמה. בדרך היא תכננה, ניסתה, טעתה, תיקנה וביקשה עזרה מחבר.',
       'זה מרחב מייקרים: חדר שבו ילדים מפסיקים רק לשמוע איך דברים עובדים, ומתחילים לבנות אותם. מדע, הנדסה ועבודת צוות נלמדים שם דרך הידיים.',
       `את המרחב הזה תכננו במיוחד עבורכם: ${r2(P.room.L)} על ${r2(P.room.W)} מטר${seats ? `, ${seats} מקומות ישיבה` : ''}${who ? `, לילדי ${who}` : ''}. בעמודים הבאים תראו איך הוא ייראה ומה יהיה בו.`].join('\n\n'),
-    uses: [has('bench', 'panel', 'heavy') && 'בונים בעץ: מודדים, מחברים ומלטשים ליד שולחן הנגרים, כשלכל כלי יש מקום קבוע.',
+    uses: [has('bench', 'panel', 'heavy', 'beechbench') && 'בונים בעץ: מודדים, מחברים ומלטשים ליד שולחן הנגרים, כשלכל כלי יש מקום קבוע.',
       has('round', 'square') && 'יוצרים בקבוצה: פותרים אתגר סביב שולחן משותף, מחלקים תפקידים ומציגים פתרון.',
       has('shelf', 'bins') && 'ממציאים מחומרים: בוחרים לבד חומרים מהספרייה והופכים רעיון לדגם.',
+      has('shade') && 'נרגעים בצל: יושבים על הפופים מתחת לסוכך, קוראים וממציאים סיפור.',
       has('legotable') && 'בונים בלגו: מנסים מבנים ומנגנונים, מפרקים ובונים שוב.',
       printer && 'מתכננים ומדפיסים: מציירים דגם במחשב ורואים אותו יוצא מהמדפסת.',
       has('gallery', 'dshelf') && 'מציגים: היצירות נשארות בגלריה, והילדים מספרים איך בנו אותן.',
@@ -50,6 +55,8 @@ export function quoteDefaults(P, E, r2, quote) {
     excluded: ['עבודות חשמל, תקשורת ואינסטלציה', 'עבודות בנייה ותשתית', 'כל פריט או עבודה שלא מפורטים בהצעה'].join('\n'),
     terms: 'העבודה מתחילה לאחר החתימה והתשלום הראשון.'
   };
+  if (high) TEXTS.forEach(k => { out[k] = forTeens(out[k]); });
+  return out;
 }
 
 /* חדרים ועיצובים שנשמרו לפני 27.12: שורות שהיו בנוסח הקודם ועברו לכוכביות או השתנו יורדות, ושורות שנוספו ביד נשארות.
@@ -82,13 +89,13 @@ export function quoteDoc(d) {
   const kind = k => d.pics.filter(p => p.kind === k), hero = kind('render')[0] || kind('shot')[0];
   const fig = p => `<figure class="${p.kind}">${p.html}<figcaption>${esc(p.caption)}${p.kind === 'today' ? '' : ' *'}</figcaption></figure>`;
   const group = (title, list, cls) => list.length ? `<section class="${cls}"><h2>${title}</h2><div class="${list.length > 1 && cls !== 'qr' ? 'qg2' : ''}">${list.map(fig).join('')}</div></section>` : '';
-  const ages = AGES.filter(a => !d.ageGroup || a.g === d.ageGroup), uses = cards(d.uses), change = d.pics.some(p => p.kind !== 'today');
+  const teens = d.stage === 'high' || d.ageGroup === 'teen', ages = AGES.filter(a => d.stage === 'gan' || teens ? a.s === (d.stage || 'high') : d.stage ? a.s === d.stage && a.g === d.ageGroup : a.s !== 'high' && (!d.ageGroup || a.g === d.ageGroup)), uses = cards(d.uses), change = d.pics.some(p => p.kind !== 'today');
   const tr = d.training || {}, more = (tr.hours ? cards(`חבילת הדרכה לצוות: ${tr.hours} שעות הדרכה על עבודה במרחב, מעבר להדרכה הבסיסית.`) : '') + cards(d.addons);
   const basic = tr.free ? { name: 'הדרכה בסיסית לצוות', lines: ['תקני בטיחות', 'הוראות שימוש והפעלה'].map(name => ({ name })) } : null;
   const row = p => `<tr><td><b>${esc(p.name)}</b>${p.lines.length ? `<small>${p.lines.map(l => esc(l.name) + (l.qty > 1 ? ` (${l.qty})` : '')).join(' · ')}</small>` : ''}</td><td>${ils(p.price)}</td></tr>`;
   const sub = (name, list) => `<tr class="sub"><td>${name}</td><td>${ils(list.reduce((a, p) => a + p.price, 0))}</td></tr>`;
   return `<header class="qh"><div><div class="qorg">עמותת מעוף לחינוך</div><div>הקמת מרחבי מייקרים בגנים ובבתי ספר · ע״ר ${c.reg}</div></div><span class="qlogo"><img src="assets/maof-logo.png" alt="מעוף לחינוך"></span></header>
-  <h1>מרחב שבו ילדים בונים, ממציאים ויוצרים</h1>
+  <h1>מרחב שבו ${teens ? 'תלמידים' : 'ילדים'} בונים, ממציאים ויוצרים</h1>
   ${hero && hero.plain ? `<div class="qhero">${hero.plain}</div><p class="qnote qhn">* הדמיה להמחשה</p>` : ''}
   <div class="qmeta"><div><span>לכבוד</span><b>${esc(d.to) || blank}</b>${d.role ? `<small>${esc(d.role)}</small>` : ''}</div><div><span>בית ספר / מוסד</span><b>${esc(d.school) || blank}</b></div><div><span>תאריך</span><b>${esc(d.date)}</b></div></div>
   <section class="qintro">${paras(d.intro)}</section>
@@ -97,7 +104,7 @@ export function quoteDoc(d) {
   ${base.length ? `<h2 class="qbreak">חבילת הבסיס: מה כלול</h2>${base.map(pkg).join('')}${basic ? pkg(Object.assign({}, basic, { name: `${basic.name}: ${tr.free} שעות, ללא חיוב` })) : ''}` : ''}
   ${added.length || more ? `<section class="qadd"><h2>תוספות אפשריות</h2>${added.length ? `<h4>כבר כלולות בהצעה הזו</h4>${added.map(pkg).join('')}` : ''}${more ? `${added.length ? '<h4>אפשר להוסיף, עכשיו או בהמשך</h4>' : '<p>המרחב עובד גם בלעדיהן, ואפשר להוסיף אותן עכשיו או בהמשך.</p>'}<ul class="qcards">${more}</ul>` : ''}</section>` : ''}
   <section class="qage"><h2>התאמה לשכבת הגיל</h2>${paras(d.age)}
-    <table class="t"><thead><tr><th>שכבה</th><th>מה הילדים עושים</th><th>נשאר למבוגר</th><th>ילדים לכל מבוגר</th><th>פעילויות לדוגמה</th></tr></thead><tbody>${ages.map(a => `<tr><td><b>${a.name}</b></td><td>${a.kids}</td><td>${a.adult}</td><td>עד ${a.ratio}</td><td>${a.make}</td></tr>`).join('')}</tbody></table>
+    <table class="t"><thead><tr><th>שכבה</th><th>מה ${teens ? 'התלמידים' : 'הילדים'} עושים</th><th>נשאר למבוגר</th><th>${teens ? 'תלמידים' : 'ילדים'} לכל מבוגר</th><th>פעילויות לדוגמה</th></tr></thead><tbody>${ages.map(a => `<tr><td><b>${a.name}</b></td><td>${a.kids}</td><td>${a.adult}</td><td>עד ${a.ratio}</td><td>${a.make}</td></tr>`).join('')}</tbody></table>
     <p class="qnote">זו ההמלצה שלנו. לפני ההפעלה מתאימים אותה להנחיות הבטיחות של משרד החינוך ושל המוסד.</p></section>
   <section class="qsum"><h2>הצעת המחיר המפורטת **</h2><p>ההצעה בתוקף עד <b>${esc(d.until)}</b>${d.days ? ` (${esc(d.days)} ימים)` : ''}, כי מחירי הציוד משתנים.</p><table class="t"><tbody>${base.map(row).join('')}${basic ? `<tr><td><b>${basic.name}, ${tr.free} שעות</b><small>תקני בטיחות · הוראות שימוש והפעלה</small></td><td>כלול, ללא חיוב</td></tr>` : ''}${added.length && base.length ? sub('סה״כ חבילת הבסיס', base) : ''}${added.map(row).join('')}</tbody><tfoot><tr><td>סה״כ משוער **</td><td>${ils(d.quote.total)}</td></tr></tfoot></table><div class="qnote">${notes('**', change ? NOTE_PRICE : NOTE_PRICE.concat(NOTE_PLAN))}</div>${tr.hours ? `<h4 class="qopt">תוספת לבחירה, לא כלולה בסכום</h4><table class="t"><tbody><tr><td><b>חבילת הדרכה על עבודה במרחב</b><small>${tr.hours} שעות × ${ils(tr.rate)} לשעה</small></td><td>${ils(tr.hours * tr.rate)}</td></tr></tbody></table>` : ''}${d.addons && d.addons.trim() ? '<p class="qnote">שאר התוספות האפשריות יתומחרו בנפרד, לפי בחירתכם.</p>' : ''}</section>
   <div class="qtwo"><section class="qterms"><h2>תנאים</h2><ul>${d.pay ? `<li>תנאי תשלום:${/\n/.test(d.pay.trim()) ? '<br>' : ' '}${fill(d.pay.trim())}</li>` : ''}<li>לוח זמנים: ${d.time ? fill(d.time) : blank}</li>${terms.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>
