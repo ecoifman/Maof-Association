@@ -78,7 +78,15 @@ assert.strictEqual(pc.rows.find(r => r.code === '4.1').markup, 30, 'chair purcha
 console.log('OK9');
 const tk = E.toolsKit(), tkNo = E.toolsKit({ tier: 'basic' }), tls = pd.rows.find(r => r.code === 'TLS');
 assert.strictEqual(tls.cost, tk.cost, 'tools kit cost = sum of breakdown');
-assert.strictEqual(tls.total, Math.round(tk.cost * 1.3), 'tools kit + 30%');
+assert.strictEqual(tls.total, Math.round(tk.sellBase * 1.3), 'tools kit + 30%');
+{ // מחירי בראנד (אייל 29.12): מחיר המכירה עולה כשהעלות עולה, ולא יורד כשהיא יורדת
+  const only = (id, e) => E.pricing([], { paint: false, toolsEdits: Object.fromEntries(E.TOOLS_KIT.items.map(i => [i.id, i.id === id ? Object.assign({ qty: 1 }, e) : { qty: 0 }])) }).rows.find(r => r.code === 'TLS');
+  assert.strictEqual(only('press').cost, 399); assert.strictEqual(only('press').total, 650, 'cheaper cost keeps the old client price');
+  assert.strictEqual(only('clamp').cost, 36); assert.strictEqual(only('clamp').total, Math.round(36 * 1.3), 'higher cost raises the client price');
+  assert.strictEqual(only('press', { cost: 300 }).total, 390, 'a manual cost is priced as typed');
+  assert.strictEqual(only('driver').cost, 82, 'sold in sets of 6: one screwdriver costs a whole set');
+  assert.ok(E.toolsKit({ vatExempt: false }).sellBase < tk.sellBase, 'ex-VAT floor too');
+}
 assert.strictEqual(tls.breakdown.length, E.TOOLS_KIT.items.length, 'breakdown has every item');
 assert.ok(!tk.rows.some(r => r.g === 'cnc') && tkNo.cost < tk.cost, 'no CNC in kit; basic cheaper');
 assert.strictEqual(Math.round(tkNo.rows.reduce((a, r) => a + r.total, 0)), tkNo.cost, 'kit total');
@@ -246,7 +254,7 @@ console.log('OK12');
   assert.strictEqual(q1.packages.find(p => p.key === 'install').moved, inst.calc - 100, 'warns that the calculated price moved');
   assert.strictEqual(E.quotePackages(pr, items, { prices: { install: 0 } }).packages.find(p => p.key === 'install').price, 0, 'zero is a price');
   const out = JSON.stringify(E.clientQuote(q1));
-  assert.ok(!/cost|profit|calc|markup|moved/.test(out), 'no internal fields'); assert.ok(!/יאשה|עלות|הערכה|מחיר לפי|₪|מקסטוק|הום סנטר/.test(out), 'no supplier or cost text');
+  assert.ok(!/cost|profit|calc|markup|moved/.test(out), 'no internal fields'); assert.ok(!/יאשה|עלות|הערכה|מחיר לפי|₪|מקסטוק|הום סנטר|בראנד|HUNTER/.test(out), 'no supplier or cost text');
   Object.keys(E.CATALOG).forEach(code => assert.ok(!/יאשה|עלות|מחיר|הערכה/.test(E.clientName({ code, name: '' })), code + ' client name is clean'));
   console.log('OK20 client quote packages');
   // מבנה ההצעה (אייל 26.12): חזון ושימושים, הדמיות, בסיס, תוספות, גיל, ורק בסוף כסף
@@ -306,7 +314,7 @@ console.log('OK12');
   assert.ok(!y.rows.some(r => ['press', 'saw', 'pliers'].includes(r.id)) && o.rows.some(r => r.id === 'press'), 'no drill press for the young');
   assert.strictEqual(new Set(E.TOOLS_KIT.items.map(i => i.id)).size, E.TOOLS_KIT.items.length, 'unique tool ids');
   const a = T({ toolsTier: 'ext' }), b = T({ toolsTier: 'ext', toolsEdits: { press: { qty: 0 }, clamp: { qty: 4, cost: 20 } } }), tls = p => p.rows.find(r => r.code === 'TLS');
-  assert.strictEqual(tls(b).cost, Math.round(tls(a).cost - 499.9 - 100 + 80)); assert.strictEqual(Q(b).packages.find(p => p.key === 'tools').name, 'חבילת כלים');
+  assert.strictEqual(tls(b).cost, Math.round(tls(a).cost - 399 - 360 + 80)); assert.strictEqual(Q(b).packages.find(p => p.key === 'tools').name, 'חבילת כלים');
   assert.ok(!/מקדחת עמוד/.test(JSON.stringify(E.clientQuote(Q(b)))));
   const c = T({ qty: { G1: 0, DLV: 0 }, custom: [{ id: 'q1', pkg: 'soft', name: 'וילון', qty: 2, cost: 100 }, { id: 'q2', pkg: 'tools', name: 'אקדח דבק', qty: 3, cost: null }] }), qc = Q(c, { text: { C2: 1, 'paint:art': 0 } });
   const g = a.rows.find(r => r.code === 'G1'), base = T({});
