@@ -161,7 +161,7 @@
   // שולחן ישיבה: עגול/מרובע או שולחן ספק עם כיסאות סביבו; פריט קיר: נצמד לקיר עם 0.7 מ׳ פנויים מלפניו
   function isTable(code) { var c = CATALOG[code]; return !!c && (c.type === 'round' || c.type === 'square' || !!c.table); }
   function isWallItem(code) { var c = CATALOG[code]; return !!c && (['cabinet', 'shelf', 'printer', 'cart', 'bins'].indexOf(c.type) >= 0 || !!c.wallItem); }
-  function onFloor(code) { var c = CATALOG[code]; return !!c && c.type !== 'panel' && !c.wallMount; }
+  function onFloor(code) { var c = CATALOG[code]; return !!c && c.type !== 'panel' && !c.wallMount && !c.ceiling; } // מנורה מהתקרה לא תופסת מקום על הרצפה
   function itemSize(it) { var c = CATALOG[it.code]; return { w: it.w || c.w, d: it.d || c.d, h: it.h || c.h }; }
   /* טביעת רגל במבט על: מלבן מיושר לצירים [x0,y0,x1,y1] או עיגול */
   function footprint(it) {
@@ -1768,7 +1768,8 @@
       has('bins') ? 'the tall birch cubby unit with transparent clear-plastic pull-out boxes' : '',
       has('shelf') ? 'the cubby bins exactly in the colours drawn, and clear plastic' : '',
       has('rug') ? 'a soft round wool rug (' + th.rug[0] + ' with a ' + th.rug[1] + ' inner circle)' + (has('pouf') ? ' with fabric poufs (round and cube) in ' + th.poufs.join(', ') + ', in the colours and places drawn' : '') + '; on the wall behind it a painted mural of three overlapping arches in ' + th.mural.join(', ') : '',
-      'warm, inviting colour scheme: matte painted walls exactly in the colours given, warm white light from simple cream pendant lamps',
+      'warm, inviting colour scheme: matte painted walls exactly in the colours given, warm white light from ' + (items.some(function (i) { return (CATALOG[i.code] || {}).ceiling; }) ? 'the ceiling lamps drawn' : 'simple cream pendant lamps'),
+      has('model') ? 'these items exactly in the shape, size, colour and place drawn: ' + items.map(function (i) { var c = CATALOG[i.code]; return c && c.type === 'model' ? c.look : ''; }).filter(function (t, i, a) { return t && a.indexOf(t) === i; }).join(', ') : '',
       has('cnc') ? (noSigns ? 'CNC-cut birch plywood wall decor (gears, tools) exactly as drawn. There are NO signs, plaques, letters, words or logos anywhere in the room: the wall areas around the decor stay plain painted wall (the real signs are added afterwards)' : 'CNC-cut birch plywood title letters and wall decor, and zone signs as birch plywood plaques with laser-engraved dark Hebrew text, same shapes, sizes and colours as drawn') : '',
       has('dshelf') ? 'birch wall display shelves with students\' maker projects on them (cardboard models, small robots, clay figures, colourful 3D prints), exactly where drawn' : '',
       has('openshelf') ? 'a tall narrow open birch shelf unit (slim square posts, five open shelves, no back) with materials boxes, books and small projects on it' : '',
@@ -1921,6 +1922,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
     opts = opts || {};
     var it = items.filter(function (i) { return i.id === id; })[0]; if (!it || !CATALOG[it.code]) return { moved: false };
     var c = CATALOG[it.code], cw = opts.centralWall || room.centralWall || 'N';
+    if (c.ceiling) return { moved: false }; // נשארת איפה ששחררו
     if (c.wallMount || c.type === 'panel') return placeDecor(room, items, it);
     if (isWallItem(it.code)) return placeWallFloor(room, items, it);
     if (c.type === 'rug') return { moved: false };
