@@ -397,5 +397,10 @@ console.log('OK12');
   // מחירי הנגרות של יאשה תקפים בכל גובה (אייל 29.12)
   const cost = age => E.pricing([{ id: 'b', code: '1.1', x: 1, y: 1, rot: 0, h: age === 'teen' ? 0.85 : 0.6 }], { age }).rows.find(r => r.code === '1.1').cost; assert.strictEqual(cost('teen'), cost('young'));
   assert.ok(!lay('high', R).notes.some(t => /מחיר.*גובה/.test(t)));
+  // ארונות לפי מחירי יאשה (אייל 29.12): הערכה, רווח נגרות 80%, והארון הנמוך יורד יחד עם המקדחה
+  const it = (code, h) => ({ id: code, code, x: 1, y: 1, rot: 0 }), pr = (codes, o) => E.pricing(codes.map(c => it(c)), Object.assign({ stage: 'high', age: 'teen', toolsTier: 'age' }, o)), rw = (p, c) => p.rows.find(x => x.code === c);
+  const cab = pr(['K1', 'K2', 'M01']); assert.strictEqual(cab.missing, 0); assert.deepStrictEqual(['K1', 'K2', 'PST'].map(c => [rw(cab, c).cost, rw(cab, c).markup, rw(cab, c).unit]), [[2183, 80, 3929], [1091.5, 80, 1965], [519.2, 80, 935]]);
+  assert.ok(!rw(pr(['K1'], { toolsPress: true }), 'PST'), 'only when the press stands in the room'); assert.ok(!rw(pr(['M01'], { qty: { PRS: 0 } }), 'PST')); assert.ok(!rw(pr(['M01'], { qty: { PST: 0 } }), 'PST'));
+  const pk = E.quotePackages(cab, ['K1', 'K2', 'M01'].map(c => it(c)), {}), names = JSON.stringify(E.clientQuote(pk)); assert.ok(names.includes('ארון בירץ׳ נמוך למקדחה') && !/משוער|יאשה/.test(names), 'client text is clean'); assert.strictEqual(pk.packages.find(p => p.key === 'press').price, 650 + 935);
   console.log('OK26 age stages');
 }
