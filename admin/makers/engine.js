@@ -50,8 +50,10 @@
     // ארון בסיס למדפסת Bambu Lab P2S Combo: מדפסת 392×406×478 + AMS 2 Pro מעליה (368×283×224) ≈ 702 מ"מ.
     // בסיס בירץ' סגור 600×600×750: 10 ס"מ מרווח בכל צד, ~15 ס"מ מאחור לאוורור, גובה שמרחיק את המדפסת מהילדים.
     'P1': { type: 'printer', name: 'ארון מדפסת תלת-ממד (בסיס בירץ׳ סגור + Bambu Lab P2S Combo)', w: 0.6, d: 0.6, h: 1.45, deskH: 0.75, extra: true },
-    'K1': { type: 'cabinet', name: 'ארון בירץ׳ סגור עם דלתות וחריטה, גבוה', w: 1.0, d: 0.45, h: 2.0, extra: true },
-    'K2': { type: 'cabinet', name: 'ארון בירץ׳ סגור עם דלתות וחריטה, חצי גובה', w: 1.0, d: 0.45, h: 1.0, extra: true },
+    /* ארונות ביצוע יאשה (אייל 29.12: "הוא יכול לבנות, תתבסס על מחירי ארוניות שיש לך"). הערכה שלנו, לא הצעה של יאשה, ללא מע״מ:
+       כוורת הלוקרים הסגורה Y3 (120×120, 2,419 באתר פחות 35%) = 1,332 נטו = כ-925 למ״ר חזית סגורה. K1 = 2 מ״ר, K2 = 1 מ״ר */
+    'K1': { type: 'cabinet', name: 'ארון בירץ׳ סגור עם דלתות וחריטה, גבוה (מחיר משוער)', w: 1.0, d: 0.45, h: 2.0, extra: true, costNet: 1850 },
+    'K2': { type: 'cabinet', name: 'ארון בירץ׳ סגור עם דלתות וחריטה, חצי גובה (מחיר משוער)', w: 1.0, d: 0.45, h: 1.0, extra: true, costNet: 925 },
     // כוורת נגרות עם קופסאות שקופות נשלפות (אייל 13.12): כמו הכוורת שאנחנו בונים, 160×200, בפנים קופסאות שקופות. עלות: כמו כוורת (הנחה שלי, לאישור)
     'K3': { type: 'bins', name: 'כוורת 1600×2000 עם קופסאות שקופות נשלפות', w: 1.6, d: 0.4, h: 2.0, extra: true, cols: 4, rows: 6, dimGuess: '4×6 קופסאות משוער. עלות לפי הכוורת בהצעת יאשה (160×200×40)' },
     'A1': { type: 'cart', name: 'עגלת כלים Enduro YS-277', w: 0.84, d: 0.46, h: 0.96, optional: true },
@@ -1462,6 +1464,8 @@
   /* מקדחת עמוד כתוספת בתמחור נפרד (אייל 29.12, לתיכון). כשהיא נבחרת, המקדחה יוצאת מהערכה, כדי שלא תיספר פעמיים.
      M01 = המודל התלת-ממדי של מקדחת העמוד: כשהוא בחדר, התוספת נכנסת להצעה לפי מספר המקדחות שהוצבו */
   var PRESS_MODEL = 'M01';
+  /* הארון הנמוך שמתחת למקדחה (50×45×80), ביצוע יאשה, רווח נגרות. הערכה שלנו: הארונית Y2 באותו גודל (43×30×112), 799 באתר פחות 35% = 440 ללא מע״מ */
+  var PRESS_STAND = { code: 'PST', name: 'ארון בירץ׳ נמוך למקדחה (מחיר משוער)', cost: 440, w: 0.5, d: 0.45, h: 0.8, src: 'הערכה לפי ארונית Y2 של יאשה (799 באתר פחות 35%), לא הצעה' };
   function pressModels(items) { return CATALOG[PRESS_MODEL] ? (items || []).filter(function (i) { return i.code === PRESS_MODEL; }).length : 0; }
   function pressCount(items, on) { return pressModels(items) || (on === true ? 1 : 0); }
   function toolsKit(opts) {
@@ -1562,6 +1566,12 @@
       var pi = TOOL_ADDONS.PRS, xman = costs.PRS != null && costs.PRS !== '', xc = xman ? Number(costs.PRS) : addonCost(pi, vat, exempt);
       var xu = Math.round((xman ? xc : Math.max(xc, addonCost({ price: pi.oldPrice || 0, vat: pi.vat }, vat, exempt))) * (1 + pm / 100));
       rows.push({ key: 'PRS', code: 'PRS', name: pi.name, qty: nPress, w: 0, d: 0, h: 0, addon: true, purchased: true, markup: xc ? Math.round((xu / xc - 1) * 100) : pm, cost: xc, costSrc: xman ? 'manual' : 'std', unit: xu, total: xu * nPress, costTotal: xc * nPress, src: pi.src });
+      // הארון מופיע רק כשהמקדחה עומדת בחדר, ויורד יחד איתה
+      var nStand = pressModels(items), so = opts.qty || {}, sq = so.PRS != null ? Math.max(0, Math.round(+so.PRS) || 0) : 1;
+      if (nStand && sq) {
+        var sm2 = costs.PST != null && costs.PST !== '', sc2 = sm2 ? Number(costs.PST) : Math.round(PRESS_STAND.cost * gross * 100) / 100, su2 = Math.round(sc2 * (1 + markup / 100));
+        rows.push({ key: 'PST', code: 'PST', name: PRESS_STAND.name, qty: nStand, w: PRESS_STAND.w, d: PRESS_STAND.d, h: PRESS_STAND.h, addon: true, purchased: false, markup: markup, cost: sc2, costSrc: sm2 ? 'manual' : 'std', unit: su2, total: su2 * nStand, costTotal: sc2 * nStand, est: true, src: PRESS_STAND.src });
+      }
     }
     if (opts.toolsCnc === true) {
       var a = TOOL_ADDONS.CNC, man = costs.CNC != null && costs.CNC !== '', ac = man ? Number(costs.CNC) : addonCost(a, vat, exempt), au = Math.round(ac * (1 + pm / 100));
@@ -1613,7 +1623,7 @@
     if (r.code === 'SFT') return 'soft';
     if (r.code === 'TLS' || (c && c.type === 'cart')) return 'tools';
     if (r.code === 'PRN' || r.code === 'CNC') return 'tech';
-    if (r.code === 'PRS') return 'press';
+    if (r.code === 'PRS' || r.code === 'PST') return 'press';
     if (r.code === 'INS' || r.code === 'DLV') return 'install';
     if (c && (c.type === 'cnc' || c.type === 'sign')) return 'signs';
     return 'carpentry';
