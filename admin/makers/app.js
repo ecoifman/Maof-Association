@@ -250,7 +250,7 @@ function layoutFor(room, prefs) {
 function placeNew(room, centralWall, items, code, prefs, k) {
   const c = C[code], id = E.uid('n'), rm = Object.assign({}, room, { centralWall });
   let add;
-  if (c.wallMount || c.type === 'panel' || !E.onFloor(code)) {
+  if (c.wallMount || c.type === 'panel') {
     const walls = E.WALLS.filter(w => w !== centralWall), w = walls[k % walls.length], len = E.wallLen(room, w);
     const it = { id, code, x: 0, y: 0, rot: 0, wall: w, z: c.zc != null ? r2(c.zc - c.h / 2) : (c.z != null ? c.z : 1.2) };
     if (c.scales) Object.assign(it, { size: 'M', w: c.w, h: c.h });
@@ -287,7 +287,7 @@ function incrementalOps(room, centralWall, items0, ops, prefs) {
 }
 function forceRequested(room, prefs, res) {
   const want = {};
-  (prefs.extras || []).forEach(c => { if (C[c] && E.onFloor(c) && !C[c].wallMount) want[c] = (want[c] || 0) + 1; });
+  (prefs.extras || []).forEach(c => { if (C[c] && (E.onFloor(c) && !C[c].wallMount || C[c].ceiling)) want[c] = (want[c] || 0) + 1; });
   if (prefs.roundTables) { const rc = prefs.roundCode || '3.1'; want[rc] = Math.max(want[rc] || 0, prefs.roundTables - res.items.filter(i => C[i.code] && C[i.code].type === 'round' && i.code !== rc).length); }
   const forced = [];
   Object.keys(want).forEach((code, gi) => {
@@ -339,7 +339,7 @@ async function shots3d(list, w, cam) {
   const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + (w || 640) + 'px;height:' + Math.round((w || 640) * 0.66) + 'px';
   document.body.appendChild(host);
   const sc = createScene(host); sc.resize(); const out = [];
-  try { for (const r of list) { sc.update(r.room, r.items, r.centralWall, r.look); if (cam) sc.setCamera(cam); else sc.setOrbit(); for (let i = 0; i < 4; i++) await nextFrame(); out.push(sc.snapshot(w || 640)); } }
+  try { for (const r of list) { sc.update(r.room, r.items, r.centralWall, r.look); await sc.ready(); if (cam) sc.setCamera(cam); else sc.setOrbit(); for (let i = 0; i < 4; i++) await nextFrame(); out.push(sc.snapshot(w || 640)); } }
   finally { sc.dispose(); host.remove(); }
   return out;
 }
@@ -802,7 +802,7 @@ function bindPalette(refresh) {
     // שני מבטים לכל פלטה: קיר הכוח, וקיר ההשראה עם השטיח והפופים
     const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-10000px;top:0;width:480px;height:320px'; document.body.appendChild(host);
     const s = createScene(host); s.resize();
-    try { for (const t of E.THEMES) { s.update(P.room, P.items, P.centralWall, Object.assign({}, P.look, t.look, { theme: t.id })); out[t.id] = []; for (const c of viewCams()) { s.setCamera(c); for (let i = 0; i < 2; i++) await nextFrame(); out[t.id].push(s.snapshot(480)); } } themeShots = out; }
+    try { for (const t of E.THEMES) { s.update(P.room, P.items, P.centralWall, Object.assign({}, P.look, t.look, { theme: t.id })); await s.ready(); out[t.id] = []; for (const c of viewCams()) { s.setCamera(c); for (let i = 0; i < 2; i++) await nextFrame(); out[t.id].push(s.snapshot(480)); } } themeShots = out; }
     catch (e) { toast('לא הצלחתי לצייר את הפלטות: ' + e.message); } finally { s.dispose(); host.remove(); }
     if (scene3 === sc && step === '3d') refresh();
   };
@@ -871,7 +871,7 @@ function bindDesigner(refresh) {
 }
 /* עיצוב בטקסט: מה שנשלח ל-AI ואיך מציגים את התוצאה */
 const bulkable = k => { const c = C[k]; return !c.comfort && c.type !== 'chair' && c.type !== 'bench' && !(c.type === 'panel' && !c.extra); };
-function designCatalog() { return Object.keys(C).map(k => { const c = C[k]; return { code: k, name: c.name, type: c.type, w: c.w, d: c.d, h: c.h, sizes: c.scales ? Object.keys(c.scales) : undefined, group: c.group, supplier: c.supplier, fixedBySpec: c.type === 'bench' || (c.type === 'panel' && !c.extra) || undefined }; }); }
+function designCatalog() { return Object.keys(C).filter(k => !C[k].base).map(k => { const c = C[k]; return { code: k, name: c.name, type: c.type, w: c.w, d: c.d, h: c.h, sizes: c.scales ? Object.keys(c.scales) : undefined, group: c.group, supplier: c.supplier, ages: c.ages, noPriceYet: c.unpriced, fixedBySpec: c.type === 'bench' || (c.type === 'panel' && !c.extra) || undefined }; }); }
 function designState() {
   return { room: { L: P.room.L, W: P.room.W, H: P.room.H, openings: (P.room.openings || []).map(o => ({ wall: o.wall, type: o.type, label: o.label, offset: o.offset, width: o.width })) }, centralWall: P.centralWall,
     items: E.bom(P.items, P.material).map(r => ({ code: r.code, name: r.name, qty: r.qty, size: r.size || undefined })), prefs: P.prefs, look: E.lookOf(P.look), material: P.material || 'birch', notes: P.style || '' };
@@ -905,7 +905,7 @@ function collectExtras(proj, cartOn) {
   return out;
 }
 /* סיבוב רהיט (אייל 24.12: "אני רוצה אפשרות לסובב רהיטים"): כל פריט רצפה, יחד עם הכיסאות הצמודים אליו, סביב המרכז שלו */
-const canRotate = it => !!(it && C[it.code] && !C[it.code].wallMount && C[it.code].type !== 'panel' && E.onFloor(it.code));
+const canRotate = it => !!(it && C[it.code] && !C[it.code].wallMount && C[it.code].type !== 'panel' && (E.onFloor(it.code) || C[it.code].ceiling));
 function rotateItem(it, deg) {
   if (!canRotate(it)) return false;
   const a = deg * Math.PI / 180, ca = Math.round(Math.cos(a) * 1e6) / 1e6, sa = Math.round(Math.sin(a) * 1e6) / 1e6;
@@ -1264,6 +1264,7 @@ function view3d() {
     // הדמיה תמיד מגובה עין: מהתמונה הנבחרת, ואם מסתכלים מבחוץ, מהתמונה המכוילת הראשונה (או מהכניסה)
     let ph = P.photos.find(p => p.id === photoSel);
     if (scene3.mode !== 'photo') { ph = P.photos.find(p => p.cam); scene3.setCamera(ph ? ph.cam : defaultCam()); await new Promise(r => setTimeout(r, 300)); toast(ph ? 'ההדמיה נוצרת מהזווית של תמונה מכוילת, לא מהמבט מבחוץ' : 'ההדמיה נוצרת מגובה עין מהכניסה, לא מהמבט מבחוץ', 5000); }
+    await scene3.ready();
     const shot = scene3.snapshot(1280), labels = labelsFor(scene3, P.items), signs = signsFor(scene3, P.items), aiShot = signs.length && signFixOn() ? scene3.snapshot(1280, { hideSigns: true }) : shot;
     go('render');
     await renderShot(shot, ph && ph.cam ? ph : (ph || null), labels, signs, aiShot);
@@ -1291,7 +1292,7 @@ async function realistic3d(host) {
   try {
     sel3 = null; sc.highlight(null); // בלי סימון הבחירה בתמונה
     const labels = labelsFor(sc, P.items), r = host.getBoundingClientRect(), W = 1200, H = Math.round(W * r.height / r.width);
-    const { traceScene } = await import('./realistic.js' + VQ); if (dead) return;
+    await sc.ready(); const { traceScene } = await import('./realistic.js' + VQ); if (dead) return;
     const job = await traceScene(sc.scene, sc.camera, { width: W, height: H, onProgress: (p, n) => { bar.value = p; if (n >= 1) { msg.textContent = `מצייר אור… ${Math.round(p * 100)}%`; btn('finish').disabled = false; } } });
     if (dead) { job.cancel(); return; }
     realJob = job; box.prepend(job.canvas); btn('finish').onclick = job.finish;
@@ -1303,12 +1304,16 @@ async function realistic3d(host) {
 }
 
 /* ---------- גלריה וגרירה בתלת-ממד ---------- */
+const forAge = (c, a) => c.type === 'model' && (c.ages === 'all' || c.ages.split(',').includes(a)); // פריטים שהורדו ממאגר, עוד בלי ספק ומחיר
 const GAL_CATS = [
   ['הכל', () => true],
   ['ריהוט ונגרות', c => c.supplier !== 'העץ של יאשה' && !c.wallMount && c.type !== 'cnc' && !['chair', 'pouf', 'rug', 'panel'].includes(c.type)],
   ['ישיבה ופינה רכה', c => ['chair', 'pouf', 'rug'].includes(c.type)],
   ['קיר, לוחות ושילוט', c => c.type === 'panel' || c.wallMount || c.type === 'cnc'],
-  ['העץ של יאשה', c => c.supplier === 'העץ של יאשה']
+  ['העץ של יאשה', c => c.supplier === 'העץ של יאשה'],
+  ['מודלים להדמיה: גנים', c => forAge(c, 'kinder')],
+  ['מודלים להדמיה: יסודי', c => forAge(c, 'elementary')],
+  ['מודלים להדמיה: חטיבה ותיכון', c => forAge(c, 'high')]
 ];
 let galCat = 0, sel3 = null;
 function galleryItems() {
@@ -1325,7 +1330,7 @@ function paintGallery() {
   let busy = false;
   const next = () => { const im = queue.shift(); if (!im || !im.isConnected) { if (queue.length && im) return next(); busy = false; return; } im.src = thumbnail(im.dataset.th); idle(next); };
   const io = new IntersectionObserver(es => { es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); queue.push(e.target); } }); if (queue.length && !busy) { busy = true; idle(next); } }, { root: g, rootMargin: '150px' });
-  g.querySelectorAll('img[data-th]').forEach(im => { const c = C[im.dataset.th]; if (c.type === 'cnc' && c.img) { im.loading = 'lazy'; im.src = c.img; } else io.observe(im); });
+  g.querySelectorAll('img[data-th]').forEach(im => { const c = C[im.dataset.th]; if (c.thumb || c.type === 'cnc' && c.img) { im.loading = 'lazy'; im.src = c.thumb || c.img; } else io.observe(im); });
 }
 function bind3dEditing(host) {
   galCat = galCat || 0;
@@ -1385,7 +1390,7 @@ function bind3dEditing(host) {
     sel3 = it.id; P.sel = it.id; scene3.highlight(sel3); paintSel3();
     const grp = E.attachedGroup(P.items, it);
     // רק שלטים, קישוטים ולוחות נצמדים לקיר. פריטי רצפה (גם שולחן נגרים וארונות) נגררים חופשי על הרצפה
-    drag = { it, grp, f0: hit.floor, orig: grp.map(i => ({ i, x: i.x, y: i.y })), moved: false, wallish: !!(C[it.code].wallMount || C[it.code].type === 'panel' || !E.onFloor(it.code)) };
+    drag = { it, grp, f0: hit.floor, orig: grp.map(i => ({ i, x: i.x, y: i.y })), moved: false, wallish: !!(C[it.code].wallMount || C[it.code].type === 'panel') };
     scene3.setOrbitEnabled(false); cv.setPointerCapture(ev.pointerId); ev.preventDefault();
   }, true);
   // גרירה מהירה: אירוע אחד לכל פריים, ורק הפריט הנגרר מתעדכן. בדיקת חוקים, הצמדה ושמירה רק בשחרור
@@ -1582,7 +1587,7 @@ async function startRenders() {
   for (const ph of targets) {
     if (P !== p0) { toast('ההדמיות שעוד לא התחילו נעצרו, כי נפתח עיצוב אחר', 6000); break; }
     sc.setCamera((ph && ph.cam) || defaultCam());
-    await new Promise(r => setTimeout(r, 400));
+    await new Promise(r => setTimeout(r, 400)); await sc.ready();
     const signs = signsFor(sc, P.items);
     await renderShot(sc.snapshot(1280), ph && ph.cam ? ph : (ph || null), labelsFor(sc, P.items), signs, signs.length && signFixOn() ? sc.snapshot(1280, { hideSigns: true }) : null);
   }
@@ -1667,6 +1672,7 @@ async function shoot(both) {
   const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1'; document.body.appendChild(d);
   const sc = createScene(d), ph = P.photos.find(p => p.cam), out = [];
   sc.update(P.room, P.items, P.centralWall, P.look);
+  await sc.ready();
   const opp = { N: 'S', S: 'N', E: 'W', W: 'E' };
   for (const cam of both ? [defaultCam(), defaultCam(opp[P.centralWall || 'N']), ...cornerCams()] : [ph ? ph.cam : defaultCam()]) {
     sc.setCamera(cam); await new Promise(r => setTimeout(r, 500));

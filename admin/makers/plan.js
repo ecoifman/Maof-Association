@@ -16,6 +16,8 @@ function openingRect(room, o, t) {
   return [room.L - t / 2, sy(room, o.offset + o.width), t, o.width];
 }
 
+// שם קצר למודל שהורד, אם הוא נכנס ברוחב הפריט
+function shortName(c, len) { const n = c.type === 'model' ? c.name.split(/[,(]/)[0].trim() : ''; return n.length * 0.075 < len + 0.1 ? n : ''; }
 function itemShape(room, it) {
   const c = C[it.code], col = COLORS[c.type] || '#ccc';
   const w = it.w || c.w, d = it.d || c.d;
@@ -25,6 +27,8 @@ function itemShape(room, it) {
   else if (c.wallMount) { // תלוי על הקיר: פס דק בצד הפנימי של הקיר
     const t = 0.06;
     inner = `<rect x="${-w / 2}" y="${d / 2 - t}" width="${w}" height="${t}" fill="${col}" stroke="#7c2d12" stroke-width="0.008" stroke-dasharray="0.03 0.02"/>`;
+  } else if (c.ceiling) { // מנורת תקרה: קו מתאר מקווקו מעל הרהיטים
+    inner = `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}" rx="${Math.min(w, d) / 2}" fill="#fef08a" fill-opacity="0.7" stroke="#a16207" stroke-width="0.012" stroke-dasharray="0.05 0.03"/>`;
   } else {
     inner = `<rect x="${-w / 2}" y="${-d / 2}" width="${w}" height="${d}" rx="0.02" fill="${col}" stroke="#7c5a2e" stroke-width="0.015" ${c.type === 'rug' ? 'fill-opacity="0.6" stroke-dasharray="0.05 0.04"' : ''}/>`;
     if (c.type === 'chair') inner += `<rect x="${-w / 2}" y="${d / 2 - 0.06}" width="${w}" height="0.06" fill="#7c5a2e"/>`; // משענת מאחור
@@ -44,7 +48,7 @@ function itemShape(room, it) {
   // ב-SVG ציר y הפוך: rot 0 = פונה צפונה (+y בתוכנית) = למעלה במסך
   const rot = it.rot || 0; // rot 0 = פונה צפונה = למעלה במסך; SVG מסובב עם כיוון השעון
   const up = c.type !== 'round' && c.type !== 'rug' && Math.abs(Math.sin(rot * Math.PI / 180)) > 0.7 && w > 1; // רהיט ארוך שעומד לאורך: הטקסט לאורכו
-  const lbl = c.type === 'chair' || c.type === 'pouf' || c.type === 'panel' || c.wallMount ? '' : `<text x="0" y="0.04" font-size="0.14" text-anchor="middle" fill="#3b2a12" transform="rotate(${(up ? -90 : 0) - rot})" style="pointer-events:none">${E.labelText(it) || it.code}</text>`;
+  const lbl = c.ceiling || c.type === 'model' && Math.max(w, d) < 0.4 || c.type === 'chair' || c.type === 'pouf' || c.type === 'panel' || c.wallMount ? '' : `<text x="0" y="0.04" font-size="0.14" text-anchor="middle" fill="#3b2a12" transform="rotate(${(up ? -90 : 0) - rot})" style="pointer-events:none">${E.labelText(it) || shortName(c, Math.max(w, d)) || it.code}</text>`;
   return `<g transform="translate(${it.x},${sy(room, it.y)}) rotate(${rot})">${inner}${lbl}</g>`;
 }
 
@@ -107,7 +111,7 @@ export function drawPlan(host, room, items, opts) {
   s += dimLine(0, room.W, room.L, room.W, fmt(room.L) + ' מ׳', 0.35);
   s += dimLine(0, room.W, 0, 0, fmt(room.W) + ' מ׳', -0.35);
   // פריטים
-  items.filter(it => C[it.code]).sort((a, b) => ((C[a.code].type === 'rug' ? -1 : 0) + (C[a.code].wallMount ? 1 : 0)) - ((C[b.code].type === 'rug' ? -1 : 0) + (C[b.code].wallMount ? 1 : 0))).forEach(it => {
+  items.filter(it => C[it.code]).sort((a, b) => ((C[a.code].type === 'rug' ? -1 : 0) + (C[a.code].wallMount || C[a.code].ceiling ? 1 : 0)) - ((C[b.code].type === 'rug' ? -1 : 0) + (C[b.code].wallMount || C[b.code].ceiling ? 1 : 0))).forEach(it => {
     s += `<g class="it${it.id === opts.selected ? ' sel' : ''}${bad.has(it.id) ? ' bad' : ''}" data-id="${it.id}">${itemShape(room, it)}</g>`;
   });
   // מעברים צרים: קו מקווקו עם המרחק, בין שני האזורים

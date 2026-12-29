@@ -68,7 +68,7 @@
   const q = '?v=' + encodeURIComponent(v);
   // כל הקבצים יורדים במקביל; הסקריפטים הרגילים רצים לפי הסדר (async = false), ו-app.js אחריהם
   for (const f of ['app.js', 'plan.js', 'quote.js', 'designs.js', 'scene.js']) { const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = f + q; document.head.appendChild(l); }
-  await Promise.all(['engine.js', 'layout-score.js', 'design-rules.js'].map(f => new Promise(res => { const s = document.createElement('script'); s.async = false; s.src = f + q; s.onload = s.onerror = res; document.body.appendChild(s); })));
+  await Promise.all(['engine.js', 'models/catalog.js', 'layout-score.js', 'design-rules.js'].map(f => new Promise(res => { const s = document.createElement('script'); s.async = false; s.src = f + q; s.onload = s.onerror = res; document.body.appendChild(s); })));
   const m = document.createElement('script'); m.type = 'module'; m.src = 'app.js' + q; document.body.appendChild(m);
 })();
 </script>

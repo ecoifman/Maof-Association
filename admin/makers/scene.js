@@ -72,6 +72,18 @@ function cyl(r, h, color, x, y, z, seg, opts) {
 }
 function wheels(g, pts) { pts.forEach(p => g.add(cyl(0.035, 0.05, 0x333333, p[0], 0, p[1], 12))); }
 
+/* מודלים שהורדו (models/, נוצרים בסקיל render-models): כל קובץ נטען פעם אחת, ורק כשפריט כזה נמצא בחדר */
+const glbs = new Map();
+function loadModel(file) {
+  if (!glbs.has(file)) {
+    const e = { g: null, p: null }; glbs.set(file, e);
+    e.p = import('three/addons/loaders/GLTFLoader.js').then(({ GLTFLoader }) => new GLTFLoader().loadAsync(file + new URL(import.meta.url).search)).then(r => {
+      r.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; [].concat(o.material).forEach(m => { if (m.map) m.map.anisotropy = 8; }); } }); e.g = r.scene;
+    }).catch(err => { glbs.delete(file); console.warn('model', file, err); }); // כישלון לא נשמר, כדי שהכניסה הבאה תנסה שוב
+  }
+  return glbs.get(file);
+}
+
 let logoTex = null;
 function getLogoTex() {
   if (!logoTex) { logoTex = new THREE.TextureLoader().load('assets/maof-logo.png', redrawAll); logoTex.colorSpace = THREE.SRGBColorSpace; }
@@ -256,7 +268,16 @@ function floorTex(tile, L, W, base) {
 const isSign = it => { const c = C[it.code]; return !!(c && c.type === 'cnc' && ['T', 'Z', 'L', 'Q'].indexOf(c.group) >= 0); };
 function buildItem(it, room) {
   const c = C[it.code], g = new THREE.Group(), w = it.w || c.w, d = it.d || c.d, h = it.h || c.h;
-  if (c.type === 'bench') {
+  if (c.type === 'model') { // מודל שהורד ממאגר (models/). עד שהקובץ מגיע מוצג נפח שקוף במידה הנכונה
+    const m = glbs.get(c.glb), st = c.stand || 0, y0 = it.z != null ? it.z : c.wallMount ? c.z || 1.2 : c.ceiling ? (room && room.H || 2.8) - h : 0;
+    if (st) { // עמדה מבירץ׳ למכונה שולחנית
+      [-1, 1].forEach(i => [-1, 1].forEach(j => g.add(box(0.06, st - 0.03, 0.06, PINE, i * (w / 2 - 0.03), y0, j * (d / 2 - 0.03)))));
+      g.add(box(w, 0.03, d, BIRCH, 0, y0 + st - 0.03, 0)); g.add(box(w - 0.06, 0.02, d - 0.06, BIRCH, 0, y0 + 0.15, 0));
+    }
+    if (c.hang) [-1, 1].forEach(i => g.add(box(0.006, c.hang, 0.006, 0x333333, i * w * 0.4, y0 + h - c.hang, 0))); // כבלים לתקרה
+    if (m && m.g) { const o = m.g.clone(); o.position.y = y0 + st; g.add(o); }
+    else g.add(box(w, h - st - (c.hang || 0), d, 0xcbd5e1, 0, y0 + st, 0, { transparent: true, opacity: 0.35 }));
+  } else if (c.type === 'bench') {
     g.add(box(w, 0.018, d, BIRCH, 0, h - 0.018, 0));
     g.add(box(w, 0.12, 0.018, BIRCH, 0, h - 0.138, d / 2 - 0.009)); g.add(box(w, 0.12, 0.018, BIRCH, 0, h - 0.138, -d / 2 + 0.009));
     g.add(box(0.018, 0.12, d, BIRCH, w / 2 - 0.009, h - 0.138, 0)); g.add(box(0.018, 0.12, d, BIRCH, -w / 2 + 0.009, h - 0.138, 0));
@@ -607,7 +628,7 @@ const THEMED = { rug: 1, pouf: 1, legotable: 1 }; // צבעים מהפלטה. ש
 function itemKey(it, room) {
   const { id, x, y, rot, wall, group, z, ...rest } = it;
   const type = C[it.code].type;
-  return JSON.stringify([LOOKS_BY_ID[type] ? id : 0, THEMED[type] ? theme : 0, type === 'legotable' && room ? [x, y, rot || 0, room.L, room.W] : 0, z == null, Object.keys(rest).sort().map(k => [k, rest[k]])]);
+  return JSON.stringify([type === 'model' ? [!!(glbs.get(C[it.code].glb) || {}).g, room && room.H] : 0, LOOKS_BY_ID[type] ? id : 0, THEMED[type] ? theme : 0, type === 'legotable' && room ? [x, y, rot || 0, room.L, room.W] : 0, z == null, Object.keys(rest).sort().map(k => [k, rest[k]])]);
 }
 function itemMesh(it, room) {
   const key = itemKey(it, room); let t = templates.get(key);
@@ -826,6 +847,7 @@ export function createScene(host) {
       lp.rotation.x = Math.PI / 2; lp.position.set(L * (i + 0.5) / nx, H - 0.004, -W * (j + 0.5) / ny); roomGroup.add(lp);
     }
     // רהיטים
+    awaitModels(items);
     items.forEach(it => {
       if (!C[it.code]) return;
       const g = placeMesh(itemMesh(it.id === 'panel' && items.some(o => o.code === 'T01') ? Object.assign({}, it, { hasT01: true }) : it, room), it); groups[it.id] = g; roomGroup.add(g);
@@ -884,6 +906,14 @@ export function createScene(host) {
   }
   /* ---------- בחירה וגרירה בתלת-ממד ---------- */
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  /* מודלים שעוד לא ירדו: כשהקובץ מגיע מחליפים רק את הפריטים שלו. לפני צילום מחכים ל-ready() */
+  let pending = Promise.resolve(), itemsNow = [];
+  function awaitModels(items) {
+    itemsNow = items;
+    const wait = [...new Set(items.map(it => (C[it.code] || {}).glb).filter(Boolean))].map(loadModel).filter(m => !m.g);
+    pending = Promise.all(wait.map(m => m.p)).then(() => { if (alive && wait.length && itemsNow === items) items.forEach(it => { if ((C[it.code] || {}).glb) placeItem(it, items); }); });
+  }
+  function ready() { return Promise.race([pending, new Promise(r => setTimeout(r, 15000))]).then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); }
   function setRay(cx, cy) {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
@@ -929,7 +959,7 @@ export function createScene(host) {
     Object.entries(groups).forEach(([k, g]) => g.traverse(o => { if (o.isMesh && o.material && o.material.emissive) { if (!o.userData.m0) o.userData.m0 = o.material; o.material = k === id ? o.userData.m0.clone() : o.userData.m0; if (k === id) { o.material.emissive = new THREE.Color(0x2563eb); o.material.emissiveIntensity = 0.35; } } }));
   }
   function setOrbitEnabled(v) { if (mode === 'orbit') controls.enabled = v; }
-  return { update, setCamera, setOrbit, setTop, snapshot, resize, dispose, pick, pickWall, project, setOnFrame, floorAt, moveItem, placeItem, highlight, setOrbitEnabled, canvas: el, scene, camera, get mode() { return mode; } };
+  return { update, setCamera, setOrbit, setTop, snapshot, resize, dispose, pick, pickWall, project, setOnFrame, floorAt, moveItem, placeItem, highlight, ready, setOrbitEnabled, canvas: el, scene, camera, get mode() { return mode; } };
 }
 
 /* תמונה ממוזערת של פריט מהקטלוג (לגלריה). renderer אחד משותף, תוצאות נשמרות */
