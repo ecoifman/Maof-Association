@@ -126,7 +126,6 @@
     titleMotifs: [['D01', 'S', -1], ['D03', 'S', 1], ['L02', 'S', 1]], // שלט קבוע: גלגלי שיניים משמאל לכותרת, פטיש מימין (אייל 13.12), ולוגו מעוף קטן אחרי הפטיש (קיר כוח, 23.12)
     panelBottom: 0.8,    // גובה תחתית לוח התלייה מהרצפה
     adultRow: 1.6,       // שורה עליונה (רק למבוגר) מעל גובה זה
-    cornerBench: 3,      // רוחב מרבי של שולחן הנגרים והלוח בפינה פתוחה
     freeWallMin: 0.2, freeWallMax: 0.5
   };
 
@@ -327,13 +326,9 @@
       brief: 'HIGH SCHOOL (ages 15-18): an inviting, grown-up professional workshop: a restrained neutral base (warm greys, white, natural wood) with ONE pleasant accent colour (orange, olive or dusty blue), few colours, never dominated by black. Real beech joiner benches (R1), electronics table, drill press, 3D printers. Advanced inventor quotes only (QH1-QH3). Never add rugs, poufs, LEGO, gear walls or childish decor.' }
   };
   // מה שנוסף לחדר גן אחרי חבילת הבסיס, לפי הסדר. מסך תיאטרון הצללים (Y1) לא כאן: הוא תוספת לבחירה בהצעה
-  var GAN_FILL = [
-    { code: 'G1', name: 'גלריה ליצירות הילדים', opp: true },
-    { code: 'K1', name: 'ארון סגור גבוה לכלים ולחומרים', power: true },
-    { code: 'K2', name: 'ארון סגור נמוך לכלים ולחומרים', power: true, unless: 'K1' },
-    { code: 'K3', name: 'כוורת קופסאות שקופות', power: true },
-    { code: 'Y4', name: 'שולחן אור' },
-    { code: 'Y2', name: 'ארונית מגשים' }
+  var GAN_FILL = [ // ספרייה אחת בלבד: ארונות, קופסאות ומגשים נוספים רק מרשימת המוצרים (אייל 30.12: "חדר צפוף, עם 3 ספריות")
+    { code: 'G1', name: 'גלריה ליצירות הילדים', opp: true, min: 45 },
+    { code: 'Y4', name: 'שולחן אור', min: 28 }
   ];
   var CORNERS = { both: 'פינת צל ושולחן לגו', shade: 'פינת צל', lego: 'שולחן לגו', none: 'בלי שטיח ופינה' };
   function stagePrinters(p) { var s = STAGES[(p || {}).stage]; return !s ? 0 : p.printers != null ? p.printers : p.basic ? 0 : s.printers; }
@@ -428,7 +423,7 @@
         segs(w, 0, 0.65, 0.6 + 0.475).forEach(function (f) {
           freeSegmentsZ(room, w, RULES.panelBottom, RULES.panelBottom + ph).forEach(function (q) {
             var s = [Math.max(f[0], q[0]), Math.min(f[1], q[1])], bw = Math.floor((s[1] - s[0] - 0.04) * 100 + 1e-6) / 100; if (bw < 1.2) return;
-            if (isCorner(room)) bw = Math.min(bw, RULES.cornerBench, room.open.length === 3 ? Math.max(1.8, bw - CATALOG['5.3'].w) : 9); // בפינה פתוחה אין נישה שקובעת רוחב: עד 3 מ׳, ונשאר קיר לצבע ולפינה הרכה
+            if (isCorner(room)) bw = room.open.length === 3 ? Math.min(bw, Math.max(1.8, bw - CATALOG['5.3'].w)) : bw; // קיר הכוח תמיד מקצה לקצה (אייל 30.12). רק כשיש קיר אחד נשאר בו מקום לספרייה
             var sc = Math.min(bw, 3.6) * 8 + ph * 3;
             if (!best || sc > best.score) best = { score: sc, wall: w, seg: s, n: 1, drawers: false, bc: '1.4', bw: bw, pc: 'X6', ph: ph, v: 0.02, need: bw + 0.04, fit: true };
           });
@@ -502,7 +497,7 @@
         }
       });
     });
-    if (pw.fit) notes.push('קיר כוח ב' + WALL_NAMES[cw].split(' (')[0] + ': שולחן נגרים ולוח כלים מעליו, שניהם ברוחב ' + Math.round(pw.bw * 100) + ' ס״מ' + (isCorner(room) ? '' : ', לכל רוחב הקטע הפנוי'));
+    if (pw.fit) notes.push('קיר כוח ב' + WALL_NAMES[cw].split(' (')[0] + ': שולחן נגרים ולוח כלים מעליו, שניהם ברוחב ' + Math.round(pw.bw * 100) + ' ס״מ' + (isCorner(room) && room.open.length === 3 ? ', והספרייה לידם' : ', מקצה לקצה'));
     else notes.push('קיר כוח ב' + WALL_NAMES[cw].split(' (')[0] + ': ' + (pw.n === 2 ? '2 שולחנות נגרים צמודים' : 'שולחן נגרים') + (pw.drawers ? (pw.n === 2 ? ', ספריית מגירות' : ' וצמודה אליו ספריית מגירות') : '') + ', ולוחות כלים לאורך הקיר');
 
     // 2. ספריית חומרים: קיר צמוד, הכי קרוב לקיר הכוח; אם אין, בכל קיר אחר
@@ -709,16 +704,33 @@
     if (basic && pick && prefs.softCorner !== false && p.corner !== 'none') {
       var wantLego = p.corner !== 'shade' && !ex.some(function (c) { return CATALOG[c].type === 'legotable'; }), big = null;
       p.softCorner = true;
-      var oppRugs = rugSpots(rugC.w, rugC.d).filter(function (q) { return q.wall === opp; }), more = wantLego ? [lego] : null; // קודם ליד קיר ההשראה (מהיר יותר בחדר גדול), ואז בכל קיר
-      (isCorner(room) ? [0.6] : [0.6, 0]).some(function (d) { // השטיח ושולחן הלגו הם פינה אחת; רק אם אי אפשר, הלגו רחוק יותר
-        legoNear = d; big = (oppRugs.length && solve(pick.kind || 'round', more, d ? 0.7 : 0.8, oppRugs)) || solve(pick.kind || 'round', more, 0.6); return big;
-      });
-      legoNear = 0; smallRug = true;
-      legoNear = 0.6;
-      if (!(big && big.rug)) big = wantLego && solve(pick.kind || 'round', more, 0.5) || solve(pick.kind || 'round', null, 0.5); // חלל קטן: שטיח קטן, ואם צריך בלי לגו. הפינה הרכה היא מה שעושה את המקום מזמין (אייל 30.12)
-      smallRug = false; legoNear = 0;
-      if (big && big.rug && wantLego && !big.objs.some(function (o) { return o.pre === 'lg'; })) notes.push('נכנסו שטיח ופופים, בלי שולחן לגו: לא נשאר לו מקום');
-      if (big && big.rug) pick = big; else notes.push(wantLego ? 'שטיח ושולחן לגו לא נכנסו: אחרי חבילת הבסיס לא נשאר להם מקום עם מעברים של 50 ס״מ' : 'השטיח והפופים לא נכנסו: אחרי חבילת הבסיס לא נשאר להם מקום');
+      var oppRugs = rugSpots(rugC.w, rugC.d).filter(function (q) { return q.wall === opp; }), more = wantLego ? [lego] : null, kd = pick.kind || 'round', nBase = nWanted, codeBase = p.roundCode; // קודם ליד קיר ההשראה (מהיר יותר בחדר גדול), ואז בכל קיר
+      var corner = function () { // השטיח ושולחן הלגו הם פינה אחת; רק אם אי אפשר, הלגו רחוק יותר. חלל קטן: שטיח קטן
+        var b = null;
+        (isCorner(room) ? [0.6] : [0.6, 0]).some(function (d) { legoNear = d; b = (oppRugs.length && solve(kd, more, d ? 0.7 : 0.8, oppRugs)) || solve(kd, more, 0.6); return b; });
+        if (!(b && b.rug)) { smallRug = true; legoNear = wantLego ? 0.6 : 0; b = solve(kd, more, 0.5); if (!b && wantLego && !isCorner(room)) { legoNear = 0; b = solve(kd, more, 0.5); } }
+        smallRug = false; legoNear = 0; return b && b.rug ? b : null;
+      };
+      /* סדר העדיפויות של אייל (30.12: "לא שולחן לגו שביקשתי ראשון"): הלגו והשטיח קודמים לשולחן עגול שני. מספר שולחנות שביקשת במפורש לא יורד */
+      var tries = [[nBase, codeBase]], free = kd === 'round' && p.midTables == null && p.roundTables == null, small = kd === 'round' && user110 === '3.1' && codeBase !== '3.3';
+      if (small) tries.push([nBase, '3.3']);
+      if (wantLego && free && nBase > 1) { tries.push([1, user110]); if (user110 === '3.1') tries.push([1, '3.3']); }
+      tries.some(function (t) { nWanted = t[0]; p.roundCode = t[1]; big = corner(); return big; });
+      if (!big && wantLego) { // בלי שטיח: שולחן הלגו לבדו
+        p.softCorner = false; tries.some(function (t) { nWanted = t[0]; p.roundCode = t[1]; big = solve(kd, more, 0.5); return big; });
+        if (!big && free && p.chairsPerRound > 4) { // חלל קטן: 4 כיסאות סביב השולחן העגול, כדי שהלגו ייכנס
+          var ch0 = p.chairsPerRound; p.chairsPerRound = 4; nWanted = 1; p.roundCode = user110 === '3.1' ? '3.3' : user110; big = solve(kd, more, 0.45);
+          if (big) notes.push('סביב השולחן העגול 4 כיסאות במקום 6, כדי ששולחן הלגו ייכנס'); else p.chairsPerRound = ch0;
+        }
+        if (big) pick = big;
+      }
+      if (!big) { // גם הלגו לבדו לא נכנס
+        nWanted = nBase; p.roundCode = codeBase; p.softCorner = true; smallRug = true; big = solve(kd, null, 0.5); smallRug = false;
+        if (big && !big.rug) big = null;
+        if (big && wantLego) notes.push('נכנסו שטיח ופופים, בלי שולחן לגו: לא נשאר לו מקום');
+      }
+      if (big && wantLego && nWanted < nBase) { notes.push('שולחן עגול שני לא נכנס: שולחן הלגו קודם לו, וביחד היו נשארים מעברים של פחות מ-50 ס״מ'); askedN = nWanted; }
+      if (big) pick = big; else notes.push(wantLego ? 'שטיח ושולחן לגו לא נכנסו: אחרי חבילת הבסיס לא נשאר להם מקום עם מעברים של 50 ס״מ' : 'השטיח והפופים לא נכנסו: אחרי חבילת הבסיס לא נשאר להם מקום');
     }
     // מילוי החדר (אייל 30.12: "לדחוף כמה שיותר מהפריטים במרחב"): שולחן עגול שלישי, רק בחדר גדול ובמעברים של 90 ס״מ
     if (full && pick && pick.kind === 'round' && nWanted === 2 && askedN === 2 && p.midTables == null && p.roundTables == null && room.L * room.W >= RULES.thirdTable) {
@@ -740,16 +752,28 @@
         }
         [[-0.5, -0.3], [0.5, -0.3], [0, 0.35]].forEach(function (o, k) { auto({ id: 'pf' + k, code: 'C2', x: round2(rg.x + (rg.rot ? o[1] : o[0]) * f), y: round2(rg.y + (rg.rot ? o[0] : o[1]) * f), rot: 0, group: 'rug' }); });
       }
+      /* אין מקום לשטיח נפרד: השטיח נפרס מתחת לשולחן הלגו, והפופים סביבו איפה שפנוי (אייל 30.12: "שטיח עם שולחן לגו") */
+      var lg = !pick.rug && basic && prefs.softCorner !== false && items.filter(function (o) { return o.id === 'lego'; })[0];
+      if (lg) {
+        var side = lg.rot % 180 !== 0, cl = function (v, h, len) { return round2(Math.max(h + 0.03, Math.min(len - h - 0.03, v))); };
+        auto({ id: 'rug', code: 'C1', x: cl(lg.x, side ? 0.7 : 1, room.L), y: cl(lg.y, side ? 1 : 0.7, room.W), rot: side ? 90 : 0, group: 'rug', under: true }); lg.under = true;
+        var busy = items.filter(function (o) { return onFloor(o.code) && o.code !== 'C1'; }).map(function (o) { return inflate(bbox(footprint(o)), o === lg ? 0.03 : o.wall ? 0.45 : 0.1); }).concat(solid), np0 = 0;
+        [[-0.35, -0.62], [0.35, 0.62], [0.9, 0], [-0.9, 0], [0.35, -0.62], [-0.35, 0.62], [0, 0.62], [0, -0.62]].forEach(function (o) {
+          var x = round2(lg.x + (side ? o[1] : o[0])), y = round2(lg.y + (side ? o[0] : o[1])), h = CATALOG.C2.w / 2, q = { x0: x - h, x1: x + h, y0: y - h, y1: y + h };
+          if (np0 >= 3 || q.x0 < 0.05 || q.y0 < 0.05 || q.x1 > room.L - 0.05 || q.y1 > room.W - 0.05 || hits(q, busy)) return;
+          auto({ id: 'pf' + np0++, code: 'C2', x: x, y: y, rot: 0, group: 'rug' }); busy.push(inflate(q, 0.05));
+        });
+      }
       var seats = items.filter(function (o) { return /^r[tb]\d+c/.test(o.id); }).length;
       if (pick.kind === 'pro') notes.push('באמצע: ' + [nWanted && (nWanted === 1 ? 'שולחן נגרים מקצועי אחד מעץ בוק, לעבודה בעמידה' : nWanted + ' שולחנות נגרים מקצועיים מעץ בוק, לעבודה בעמידה'), nDesk && ((nDesk === 1 ? 'שולחן ארוך' : nDesk + ' שולחנות ארוכים') + ' לתכנון ולאלקטרוניקה עם ' + seats + ' כיסאות')].filter(Boolean).join(', ו').replace(/ו(?=\d)/, 'ו-'));
-      else if (nWanted) notes.push('באמצע: ' + nWanted + ' ' + middle + (basic && pick.kind === 'round' ? ' בקוטר ' + Math.round(CATALOG[p.roundCode].w * 100) + ' ס״מ' : '') + ' עם ' + items.filter(function (o) { return (pick.kind === 'heavy' ? /^st\d+c/ : /^r[tb]\d+c/).test(o.id); }).length + ' כיסאות');
+      else if (nWanted) notes.push('באמצע: ' + (nWanted === 1 && pick.kind === 'round' ? 'שולחן עגול אחד' : nWanted + ' ' + middle) + (basic && pick.kind === 'round' ? ' בקוטר ' + Math.round(CATALOG[p.roundCode].w * 100) + ' ס״מ' : '') + ' עם ' + items.filter(function (o) { return (pick.kind === 'heavy' ? /^st\d+c/ : /^r[tb]\d+c/).test(o.id); }).length + ' כיסאות');
       if (heavyN) notes.push('החלל גדול (' + Math.round(room.L * room.W) + ' מ״ר), ולכן ' + (heavyN === 2 ? 'נוספו 2 שולחנות נגרים כבדים' : 'נוסף שולחן נגרים כבד') + ' 200×100, עם 6 מקומות סביב כל אחד');
-      if (items.some(function (o) { return o.id === 'lego'; })) notes.push('שולחן לגו ליד השטיח והפופים');
+      if (items.some(function (o) { return o.id === 'lego'; })) notes.push(lg ? 'שולחן לגו על שטיח' + (np0 ? ', עם ' + (np0 === 1 ? 'פוף אחד' : np0 + ' פופים') : '') : 'שולחן לגו ליד השטיח והפופים');
       var tight = tightSpots(items)[0];
       if (tight && tight.gap < 0.75) notes.push('המעבר הצר ביותר בין השולחנות הוא ' + Math.round(tight.gap * 100) + ' ס״מ: צמצמנו מרווחים ולא הורדנו שולחנות. פחות מ-90 ס״מ לא מתאים לכיסא גלגלים');
     }
     if (nWanted < askedN) notes.push('נכנסו רק ' + nWanted + ' שולחנות ישיבה מתוך ' + askedN + ': גם עם מרווח של 10 ס״מ אין רצפה פנויה לעוד שולחן עם הכיסאות שלו');
-    if (askedRug && !(pick && pick.rug)) notes.push('השטיח והפופים לא נכנסו, כדי לא לוותר על שולחנות');
+    if (askedRug && !(pick && pick.rug) && !basic) notes.push('השטיח והפופים לא נכנסו, כדי לא לוותר על שולחנות');
 
     // מדפסות לפי השכבה (29.12): אחרי השולחנות, זו ליד זו, רק איפה שנשארת רצפה פנויה לעמוד לפניהן
     if (stage && stagePrinters(p)) {
@@ -777,7 +801,7 @@
         });
       };
       GAN_FILL.forEach(function (f) {
-        if (f.unless && put.indexOf(f.unless) >= 0 || ex.indexOf(f.code) >= 0) return;
+        if (room.L * room.W < f.min || ex.indexOf(f.code) >= 0) return; // חדר קטן נשאר מאוורר
         if (1 - (usedWall() + CATALOG[f.code].w) / wallSum < RULES.freeWallMin) return;
         var fs = wallSpot(f.code, WALLS, function (w, t) { return (f.opp ? (w === opp ? 0 : 5) : w === opp ? 5 : 0) + (w === cw ? 9 : 0) + (f.power ? fromPower(w, t) * 0.5 : cornerNear(w, t)); }, 0.7, fits);
         if (!fs) return; delete fs.sc; fs.id = 'fill-' + f.code; auto(fs); put.push(f.code);
@@ -826,7 +850,7 @@
       auto(qi); insp++;
     });
     placeGears();
-    notes.push((isOpen(room, opp) ? 'השראה על הקירות: ' : 'קיר השראה ב' + WALL_NAMES[opp].split(' (')[0] + ', מול קיר הכוח: ') + (insp === 1 ? 'משפט אחד' : insp + ' משפטים') + ' באותיות עץ' + (find('inventors') ? ', תמונות של ממציאים' : '') + ((find('gallery') || {}).wall === opp ? ' וגלריית עבודות הילדים' : ''));
+    notes.push((isOpen(room, opp) ? 'השראה על הקירות: ' : 'קיר השראה ב' + WALL_NAMES[opp].split(' (')[0] + ', מול קיר הכוח: ') + (!insp ? 'אין קיר פנוי למשפטים' : (insp === 1 ? 'משפט אחד' : insp + ' משפטים') + ' באותיות עץ') + (find('inventors') ? ', תמונות של ממציאים' : '') + ((find('gallery') || {}).wall === opp ? ' וגלריית עבודות הילדים' : ''));
     if (p.zoneSigns !== false) {
       var few = !!basic; // בגן שלט רק לספרייה ולפינה הרכה: פחות עומס על הקירות (אייל 30.12)
       var zone = function (code, walls, aim, o) { return !(p.sizes || {})[code] && hang(code, walls, aim, Object.assign({ size: 'L' }, o)) || hang(code, walls, aim, o); }; // שלט גדול, שיהיה קריא מהכניסה. במקום צר: רגיל
@@ -2328,6 +2352,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
     items.forEach(function (it) {
       var c = CATALOG[it.code]; if (!c) return;
       var key = LABELS[c.type] ? c.type : c.table ? 'table' : c.type, text = labelText(it); if (!text) return;
+      if (it.code === 'C1' && it.under) return; // השטיח שמתחת ללגו: התווית של הלגו מספיקה
       if (key === 'panel' && it.id !== 'panel') return; // לוח אחד מקבל תווית, לא כל לוח משלים
       var s = itemSize(it), z = key === 'panel' ? (it.z != null ? it.z : RULES.panelBottom) + s.h * 0.55 : key === 'rug' ? 0.55 : key === 'gearwall' ? (it.z != null ? it.z : c.z) + s.h + 0.08 : s.h + 0.12;
       out.push({ id: it.id, key: key, text: text, x: it.x, y: it.y, z: round2(z) });
