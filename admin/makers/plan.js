@@ -88,9 +88,15 @@ export function drawPlan(host, room, items, opts) {
   (room.openings || []).forEach(o => { const r = E.obstacleRect(room, o); if (r) s += `<rect x="${r.x0}" y="${sy(room, r.y1)}" width="${r.x1 - r.x0}" height="${r.y1 - r.y0}" fill="#cbd5e1" stroke="#94a3b8" stroke-width="0.01"/><text x="${(r.x0 + r.x1) / 2}" y="${sy(room, (r.y0 + r.y1) / 2)}" font-size="0.11" text-anchor="middle" fill="#475569">${o.label || ''}</text>`; });
   // קירות
   const cw = opts.centralWall;
-  s += `<rect x="0" y="0" width="${room.L}" height="${room.W}" fill="none" stroke="#0f1f2e" stroke-width="0.1"/>`;
+  const segOf = w => ({ S: [0, room.W, room.L, room.W], N: [0, 0, room.L, 0], W: [0, 0, 0, room.W], E: [room.L, 0, room.L, room.W] }[w]);
+  if (!E.isCorner(room)) s += `<rect x="0" y="0" width="${room.L}" height="${room.W}" fill="none" stroke="#0f1f2e" stroke-width="0.1"/>`;
+  else E.WALLS.forEach(w => { // צד פתוח: קו מקווקו דק, בלי קיר
+    const q = segOf(w), op = E.isOpen(room, w), mx = (q[0] + q[2]) / 2, my = (q[1] + q[3]) / 2, v = w === 'W' || w === 'E', d = 0.13;
+    s += `<line x1="${q[0]}" y1="${q[1]}" x2="${q[2]}" y2="${q[3]}" ${op ? 'stroke="#94a3b8" stroke-width="0.025" stroke-dasharray="0.1 0.08"' : 'stroke="#0f1f2e" stroke-width="0.1" stroke-linecap="square"'}/>`;
+    if (op) { const tx = mx + (w === 'E' ? d : w === 'W' ? -d : 0), ty = my + (w === 'S' ? d + 0.04 : w === 'N' ? -d + 0.05 : 0); s += `<text x="${tx}" y="${ty}" font-size="0.12" text-anchor="middle" fill="#64748b"${v ? ` transform="rotate(-90 ${tx} ${ty})"` : ''}>פתוח לגן</text>`; }
+  });
   if (cw) {
-    const seg = { S: [0, room.W, room.L, room.W], N: [0, 0, room.L, 0], W: [0, 0, 0, room.W], E: [room.L, 0, room.L, room.W] }[cw];
+    const seg = segOf(cw);
     s += `<line x1="${seg[0]}" y1="${seg[1]}" x2="${seg[2]}" y2="${seg[3]}" stroke="#5eada3" stroke-width="0.1"/>`;
   }
   // פתחים

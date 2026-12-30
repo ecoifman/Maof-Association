@@ -126,6 +126,10 @@
       if (o.wall === 'S') b.y1 = s; else if (o.wall === 'N') b.y0 = room.W - s; else if (o.wall === 'W') b.x1 = s; else b.x0 = room.L - s;
       out = out.concat(cellsIn(g, b));
     });
+    // פינה בתוך חלל גדול: נכנסים מכל צד פתוח
+    (room.open || []).forEach(function (w) {
+      var s = 0.3; out = out.concat(cellsIn(g, w === 'S' ? { x0: 0, x1: room.L, y0: 0, y1: s } : w === 'N' ? { x0: 0, x1: room.L, y0: room.W - s, y1: room.W } : w === 'W' ? { x0: 0, x1: s, y0: 0, y1: room.W } : { x0: room.L - s, x1: room.L, y0: 0, y1: room.W }));
+    });
     return out;
   }
   /* רצועת גישה מול פריט קיר (בכיוון פנים החדר) */
@@ -327,7 +331,7 @@
       var lk = E.lookOf(opts.look), H = room.H || 2.8, cwall = (panel && panel.wall) || opts.centralWall;
       var wallArea = function (w) { return E.wallLen(room, w) * H - (room.openings || []).filter(function (o) { return o.wall === w && o.type !== 'obstacle'; }).reduce(function (a, o) { return a + o.width * (o.height || 2.1); }, 0); };
       var total = room.L * room.W, colored = FLOOR_NEUTRAL[lk.floor] ? 0 : room.L * room.W, wallCols = {};
-      E.WALLS.forEach(function (w) { var a = wallArea(w), k = w === cwall ? lk.central : w === lk.accentWall ? lk.accent : lk.wall; total += a; wallCols[w] = k; if (CFG.neutrals.indexOf(k) < 0) colored += a; });
+      E.WALLS.forEach(function (w) { if (E.isOpen(room, w)) return; var a = wallArea(w), k = w === cwall ? lk.central : w === lk.accentWall ? lk.accent : lk.wall; total += a; wallCols[w] = k; if (CFG.neutrals.indexOf(k) < 0) colored += a; });
       var share = colored / total, doorWalls = (room.openings || []).filter(function (o) { return o.type === 'door'; }).map(function (o) { return o.wall; });
       var badAccent = lk.accentWall && (lk.accentWall === cwall || doorWalls.indexOf(lk.accentWall) >= 0);
       if (badAccent) tips.push('קיר ההדגשה צריך להיות קיר צד, לא הקיר המרכזי ולא קיר הדלת');
