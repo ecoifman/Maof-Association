@@ -117,7 +117,7 @@
 
   var RULES = {
     aisle: 1.0,          // מעבר מינימלי בין אזור שולחן הנגרים לשולחנות (מ')
-    hugeRoom: 60, hugeRoom2: 80, // מ״ר: מ-60 הכלי מוסיף לבד שולחן נגרים כבד, מ-80 שניים (הצעה, אייל לא נתן מספר)
+    thirdTable: 45, hugeRoom: 60, hugeRoom2: 80, // מ״ר: מ-60 הכלי מוסיף לבד שולחן נגרים כבד, מ-80 שניים (הצעה, אייל לא נתן מספר)
     tableGap: 0.8,       // מרחק בין קבוצות שולחן+כיסאות (מעבר בין כיסאות)
     wallGapChairs: 0.15, // מרווח בין כיסא לקיר
     chairDepth: 0.45,    // עומק אזור הכיסא מקצה השולחן
@@ -294,7 +294,7 @@
      חדר בלי stage (נשמר לפני 29.12) מסודר בדיוק כמו קודם. printers = כמה ארונות מדפסת הכלי מנסה להציב; press = מקדחת עמוד (M01, מתומחרת כתוספת) */
   var STAGES = {
     gan: { name: 'גן', age: 'young', theme: 'sky', middle: ['round', 'bench'], quotes: ['QK1', 'QK3', 'QK2'], lego: true, soft: true, gallery: true, gears: true, plans: false, ideas: true, printers: 1, corner: 'lego', basic: true, /* חבילת בסיס (אייל 30.12): שולחן נגרים ולוח כלים ברוחב הקיר, 2 עגולים, ספריית חומרים. שטיח ולגו רק אם יש מקום */
-      desc: 'חבילת בסיס: שולחן נגרים ולוח כלים ברוחב הקיר, 2 שולחנות עגולים נמוכים וספריית חומרים. שטיח ושולחן לגו אם יש מקום',
+      desc: 'חבילת בסיס: שולחן נגרים ולוח כלים ברוחב הקיר, 2 שולחנות עגולים נמוכים וספריית חומרים. אחריה הכלי ממלא את החדר לפי המקום: שטיח ולגו, גלריה, ארון, גלגלי שיניים ועוד',
       brief: 'KINDERGARTEN (ages 3-6): playful, childlike and colourful; short playful lines, never long inventor quotes; round low tables, LEGO table and/or a shade corner (SH1 fabric canopy over rug and poufs). No power tools for children.' },
     elementary: { name: 'יסודי', age: 'older', theme: 'haze', middle: ['square', 'bench'], quotes: ['QW2', 'QW3', 'QW1', 'QW5', 'QW4'], lego: false, soft: true, gallery: true, gears: true, plans: true, ideas: true, printers: 2,
       desc: 'גוונים רכים ורגועים, שולחנות מרובעים לעבודה בצוות, ממציאים, שרטוטים וגלגלי שיניים',
@@ -303,13 +303,22 @@
       desc: 'בסיס מאופק עם צבע אחד נעים ועץ טבעי, שולחנות נגרים מקצועיים מעץ בוק, מקדחת עמוד וכלים לבוגרים, ציטוטים של ממציאים',
       brief: 'HIGH SCHOOL (ages 15-18): an inviting, grown-up professional workshop: a restrained neutral base (warm greys, white, natural wood) with ONE pleasant accent colour (orange, olive or dusty blue), few colours, never dominated by black. Real beech joiner benches (R1), electronics table, drill press, 3D printers. Advanced inventor quotes only (QH1-QH3). Never add rugs, poufs, LEGO, gear walls or childish decor.' }
   };
+  // מה שנוסף לחדר גן אחרי חבילת הבסיס, לפי הסדר. מסך תיאטרון הצללים (Y1) לא כאן: הוא תוספת לבחירה בהצעה
+  var GAN_FILL = [
+    { code: 'G1', name: 'גלריה ליצירות הילדים', opp: true },
+    { code: 'K1', name: 'ארון סגור גבוה לכלים ולחומרים', power: true },
+    { code: 'K2', name: 'ארון סגור נמוך לכלים ולחומרים', power: true, unless: 'K1' },
+    { code: 'K3', name: 'כוורת קופסאות שקופות', power: true },
+    { code: 'Y4', name: 'שולחן אור' },
+    { code: 'Y2', name: 'ארונית מגשים' }
+  ];
   var CORNERS = { both: 'פינת צל ושולחן לגו', shade: 'פינת צל', lego: 'שולחן לגו', none: 'בלי שטיח ופינה' };
   function stagePrinters(p) { var s = STAGES[(p || {}).stage]; return !s ? 0 : p.printers != null ? p.printers : p.basic ? 0 : s.printers; }
   /* ההגדרות שנגזרות מהשכבה. מה שהמשתמש הוסיף או הסיר (extras, sizes, removed, cart) נשאר */
   function stagePrefs(prefs, stage) {
     var s = STAGES[stage]; if (!s) return prefs;
     var q = Object.assign({}, prefs, { stage: stage, seating: 'zones', age: s.age, middle: 'auto', softCorner: s.soft, roundTables: null, midTables: null, benchChairsSet: false, corner: s.corner || null });
-    if (s.basic) q.basic = true; else delete q.basic; // חדרי גן שסודרו לפני 30.12 נשארים בלי basic, ולכן לא משתנים
+    if (s.basic) q.basic = q.fill = true; else { delete q.basic; delete q.fill; } // חדרי גן שסודרו לפני 30.12 נשארים בלי basic, ולכן לא משתנים
     delete q.powerRows; return q;
   }
   function stageLook(look, stage) { // הפלטה מתחלפת רק אם הנוכחית לא מתאימה לשכבה; הרצפה נשארת
@@ -363,7 +372,7 @@
   var ZONE_GAPS = [1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1];
   var QUOTES = ['QW1', 'QW2', 'QW4', 'QW3', 'QW5'];
   function zoneLayout(room, prefs) {
-    var p = Object.assign({ chairCode: '4.1', roundCode: '3.1', chairsPerRound: 6, roundTables: null, middle: 'auto', softCorner: true, extras: [], sizes: {} }, prefs || {}), stage = STAGES[p.stage] || null, basic = !!(stage && p.basic);
+    var p = Object.assign({ chairCode: '4.1', roundCode: '3.1', chairsPerRound: 6, roundTables: null, middle: 'auto', softCorner: true, extras: [], sizes: {} }, prefs || {}), stage = STAGES[p.stage] || null, basic = !!(stage && p.basic), full = basic && !!p.fill;
     var nBench = p.benchChairsSet ? p.benchChairs : stage && stage.age === 'teen' ? 0 : 6, // בתיכון עובדים בקיר הכוח בעמידה
       H = room.H || 2.8, items = [], notes = [];
     var doors = (room.openings || []).filter(function (o) { return o.type === 'door'; }).map(function (o) { return doorZone(room, o); });
@@ -473,7 +482,7 @@
     // 2. ספריית חומרים: קיר צמוד, הכי קרוב לקיר הכוח; אם אין, בכל קיר אחר
     var occupied = function (r, m) { return hits(inflate(r, m || 0), boxes()) || hits(r, solid); };
     var hidesPanel = function (w, a, b, h) { return items.some(function (o) { var ty = CATALOG[o.code].type; if (o.wall !== w || onFloor(o.code)) return false; var s = itemSize(o), tt = w === 'S' || w === 'N' ? o.x : o.y, z = o.z != null ? o.z : 1.2; return h > z && Math.min(b, tt + s.w / 2) - Math.max(a, tt - s.w / 2) > 0.01 && (ty === 'panel' || ty === 'cnc' || CATALOG[o.code].wallMount); }); };
-    function wallSpot(code, walls, near, front) { // המקום הטוב ביותר לפריט צמוד קיר; near(w, t) = מרחק מהיעד
+    function wallSpot(code, walls, near, front, ok) { // המקום הטוב ביותר לפריט צמוד קיר; near(w, t) = מרחק מהיעד
       var cc = CATALOG[code], best = null;
       walls.forEach(function (w) {
         freeSegments(room, w, cc.h).forEach(function (s) {
@@ -481,6 +490,7 @@
             var r = band(w, t - cc.w / 2, t + cc.w / 2, cc.d);
             if (occupied(r, -0.001) || hidesPanel(w, t - cc.w / 2, t + cc.w / 2, cc.h)) continue;
             if (front && occupied(band(w, t - cc.w / 2, t + cc.w / 2, cc.d + front), -0.001)) continue;
+            if (ok && !ok(r)) continue;
             var sc = near(w, t); if (!best || sc < best.sc) best = { sc: sc, w: w, t: t };
           }
         });
@@ -670,6 +680,12 @@
       legoNear = 0;
       if (big && big.rug) pick = big; else notes.push(wantLego ? 'שטיח ושולחן לגו לא נכנסו: אחרי חבילת הבסיס לא נשאר להם מקום עם מעברים של 60 ס״מ' : 'השטיח והפופים לא נכנסו: אחרי חבילת הבסיס לא נשאר להם מקום');
     }
+    // מילוי החדר (אייל 30.12: "לדחוף כמה שיותר מהפריטים במרחב"): שולחן עגול שלישי, רק בחדר גדול ובמעברים של 90 ס״מ
+    if (full && pick && pick.kind === 'round' && nWanted === 2 && askedN === 2 && p.midTables == null && p.roundTables == null && room.L * room.W >= RULES.thirdTable) {
+      nWanted = askedN = 3;
+      var had = pick.objs.some(function (o) { return o.pre === 'lg'; }), third = solve('round', had ? [lego] : null, 0.9, [pick.rug]);
+      if (third) pick = third; else nWanted = askedN = 2;
+    }
     if (pick) {
       pick.pl.forEach(function (c, k) {
         var o = pick.objs[k], id = o.pre === 'lg' ? 'lego' : o.pre + (o.user && pick.kind !== 'heavy' ? k - nWanted : k);
@@ -707,6 +723,28 @@
       if (got.length < np) notes.push('מדפסות: יש מקום ל-' + got.length + ' מתוך ' + np + ' בלי לחסום מעבר');
     }
 
+    /* מילוי החדר בגן: ריהוט קיר אחרי השולחנות, לפי התאמה לגן ואז לפי רווח. פריט נכנס רק אם נשארים לפניו 70 ס״מ פנויים,
+       ורק אם אחריו נשארים 20% מהקירות נקיים (RULES.freeWallMin). הסדר הוא הצעה שלנו, אייל לא קבע פריטים */
+    if (full) {
+      var put = [], wallSum = 2 * (room.L + room.W), usedWall = function () { return items.reduce(function (a, o) { var s = itemSize(o); return a + (o.wall && s.h >= 0.9 ? s.w : 0); }, 0) + (room.openings || []).reduce(function (a, o) { return a + o.width; }, 0); };
+      var side = adjacent(cw), cornerNear = function (w, t) { return Math.min(t, wallLen(room, w) - t); };
+      // לא חוסמים את הגישה לפריטי קיר אחרים (60 ס״מ לפניהם), ולא מתקרבים לשולחנות ולכיסאות שלהם מכל צד
+      var fits = function (r) {
+        return !items.some(function (o) {
+          var ty = CATALOG[o.code].type; if (!onFloor(o.code) || ty === 'rug' || ty === 'pouf' || ty === 'shade') return false;
+          var b = bbox(footprint(o)); if (!o.wall) return rectGap(r, b) < 0.6;
+          return hits(r, [{ x0: b.x0 - (o.wall === 'E' ? 0.6 : 0), x1: b.x1 + (o.wall === 'W' ? 0.6 : 0), y0: b.y0 - (o.wall === 'N' ? 0.6 : 0), y1: b.y1 + (o.wall === 'S' ? 0.6 : 0) }]);
+        });
+      };
+      GAN_FILL.forEach(function (f) {
+        if (f.unless && put.indexOf(f.unless) >= 0 || ex.indexOf(f.code) >= 0) return;
+        if (1 - (usedWall() + CATALOG[f.code].w) / wallSum < RULES.freeWallMin) return;
+        var fs = wallSpot(f.code, WALLS, function (w, t) { return (f.opp ? (w === opp ? 0 : 5) : w === opp ? 5 : 0) + (w === cw ? 9 : 0) + (f.power ? fromPower(w, t) * 0.5 : cornerNear(w, t)); }, 0.7, fits);
+        if (!fs) return; delete fs.sc; fs.id = 'fill-' + f.code; auto(fs); put.push(f.code);
+      });
+      if (put.length) notes.push('נוספו לפי המקום: ' + GAN_FILL.filter(function (f) { return put.indexOf(f.code) >= 0; }).map(function (f) { return f.name; }).join(', '));
+    }
+
     // 5. שילוט וקיר השראה
     ensureTitleSign(room, items).forEach(function (o) { o.auto = true; });
     // תולה פריט במקום הפנוי הקרוב ביותר ל-(t, z) הרצויים, לפי סדר הקירות
@@ -719,6 +757,7 @@
           .concat((room.openings || []).filter(function (i) { return i.wall === wl; }).map(function (i) { var z = i.sill || 0; return [i.offset - 0.05, i.offset + i.width + 0.05, z - 0.05, z + (i.height || 2.1) + 0.05]; }));
         // o.clear: פריט שהילדים מפעילים, ולכן צריך רצפה פנויה לפניו (שטיח ופופים לא מפריעים)
         if (o.clear) items.forEach(function (i) { var ty = CATALOG[i.code].type; if (!onFloor(i.code) || ty === 'rug' || ty === 'pouf' || ty === 'shade') return; var b = bbox(footprint(i)); if (nearWallDist(room, b, wl) < o.clear) on.push(wl === 'S' || wl === 'N' ? [b.x0, b.x1, 0, 9] : [b.y0, b.y1, 0, 9]); });
+        if (o.clear && full) doors.forEach(function (b) { if (nearWallDist(room, b, wl) < o.clear) on.push(wl === 'S' || wl === 'N' ? [b.x0, b.x1, 0, 9] : [b.y0, b.y1, 0, 9]); }); // ילדים לא משחקים בתוך פתח הדלת
         for (var z = o.z0 != null ? o.z0 : 1.0; z <= Math.min(o.z1 || 9, H - 0.08) - h + 1e-9; z += 0.05) for (var t = w / 2 + 0.08; t <= len - w / 2 - 0.08 + 1e-9; t += 0.1) {
           if (on.some(function (r) { return t + w / 2 > r[0] && t - w / 2 < r[1] && z + h > r[2] && z < r[3]; })) continue;
           var sc = Math.abs(t - goal[0]) + 1.6 * Math.abs(z + h / 2 - goal[1]) + wi * 10; if (!best || sc < best.sc) best = { sc: sc, w: wl, t: t, z: z };
@@ -739,7 +778,7 @@
     // פריטי השראה: גלגלי שיניים בגובה הילדים, לוחות שרטוט וקיר רעיונות. נתלים רק במקום פנוי, אחרי 3 המשפטים הראשונים
     var decor = function (code, walls, z, o) { var d = hang(code, walls, function (wl) { return [mid(wl), z]; }, Object.assign({ id: 'insp-' + code }, o)); if (d) auto(d); return d; };
     var extraInsp = [], gearsIn = false;
-    var placeGears = function () { if (gearsIn || basic || stage && !stage.gears) return; gearsIn = true; if ([['M', 0.7], ['S', 0.7], ['S', 0.45]].some(function (s) { return decor('GW1', iWalls, 0.95, { size: s[0], clear: s[1], z0: 0.45, z1: 1.5 }); })) extraInsp.push('קיר גלגלי שיניים שהילדים מסובבים'); };
+    var placeGears = function () { if (gearsIn || basic && !full || stage && !stage.gears) return; gearsIn = true; if ([['M', 0.7], ['S', 0.7], ['S', 0.45]].some(function (s) { return decor('GW1', iWalls, 0.95, { size: s[0], clear: s[1], z0: 0.45, z1: 1.5 }); })) extraInsp.push('קיר גלגלי שיניים שהילדים מסובבים'); };
     (stage ? stage.quotes : QUOTES).forEach(function (code) {
       if (insp >= 3) placeGears();
       var qi = hang(code, iWalls, function (wl) { return [mid(wl), 1.9]; }, { z0: 1.15, id: 'quote-' + code, margin: 0.12 }); if (!qi) return;
@@ -758,7 +797,7 @@
       if (rugI) { var z5 = zone('Z05', [opp].concat(adjacent(cw)), by(rugI, 1.5), { z0: 1.0 }); if (z5) auto(z5); }
     }
     if ((!stage || stage.plans) && decor('BP1', iWalls, 1.6, { z0: 1.1, z1: 2.1 })) extraInsp.push('לוחות שרטוט של המצאות');
-    if (!basic && (!stage || stage.ideas) && [1.6, 1.1, 0.8].some(function (w) { return decor('CL1', iWalls, 1.1, { w: w, z0: 0.7, z1: 1.7 }); })) extraInsp.push('קיר רעיונות עם קליפסים לשרטוטי הילדים');
+    if ((!basic || full) && (!stage || stage.ideas) && [1.6, 1.1, 0.8].some(function (w) { return decor('CL1', iWalls, 1.1, { w: w, z0: 0.7, z1: 1.7 }); })) extraInsp.push('קיר רעיונות עם קליפסים לשרטוטי הילדים');
     if (extraInsp.length) notes.push('נוספו לקירות: ' + extraInsp.join(', '));
     // 6. קישוטים ושלטים שביקשת, ועגלה
     ex.filter(function (c) { return CATALOG[c].wallMount && c !== 'T01'; }).forEach(function (code, k) {
@@ -1816,7 +1855,7 @@
     if (themeOf(look).neutral) return ({ N: 'S', S: 'N', E: 'W', W: 'E' })[centralWall] || 'S'; // תיכון, בלי פינה רכה: קיר המשפטים שמול קיר הכוח
     return ({ N: 'W', S: 'E', E: 'N', W: 'S' })[centralWall] || 'W';
   }
-  var PREF_KEYS = { seating: ['zones', 'auto', 'power', 'round', 'benchRows', 'young'], stage: ['gan', 'elementary', 'high'], corner: ['both', 'shade', 'lego', 'none'], printers: 'int', middle: ['auto', 'round', 'square', 'bench', 'heavy', 'pro'], benchRows: 'int', benchesPerRow: 'int', chairsPerSide: 'int', roundTables: 'int', chairsPerRound: 'int', benchChairs: 'int', roundCode: ['3.1', '3.2', '3.3'], chairCode: ['4.1', '4.2', 'Y8'], age: ['young', 'older', 'teen'], softCorner: 'bool', cart: 'bool', panelFull: 'bool' };
+  var PREF_KEYS = { seating: ['zones', 'auto', 'power', 'round', 'benchRows', 'young'], stage: ['gan', 'elementary', 'high'], corner: ['both', 'shade', 'lego', 'none'], printers: 'int', middle: ['auto', 'round', 'square', 'bench', 'heavy', 'pro'], benchRows: 'int', benchesPerRow: 'int', chairsPerSide: 'int', roundTables: 'int', chairsPerRound: 'int', benchChairs: 'int', roundCode: ['3.1', '3.2', '3.3'], chairCode: ['4.1', '4.2', 'Y8'], age: ['young', 'older', 'teen'], softCorner: 'bool', cart: 'bool', panelFull: 'bool', fill: 'bool' };
   function lookOf(look) { return Object.assign({}, LOOK_DEFAULT, look || {}); }
   function applyDesignOps(state, ops) {
     // state: { items, prefs, look, material, notes }. מחזיר state חדש + מה בוצע/נדחה. סידור מחדש נעשה אחר כך בצד הלקוח
