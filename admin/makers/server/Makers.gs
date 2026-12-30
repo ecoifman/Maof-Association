@@ -230,13 +230,20 @@ function mkRender_(body) {
   var prompt = String(body.prompt || '') + (usePhoto ? '\nImage 2 is a photo of the real room from the same camera: copy only its wall finish, floor, ceiling, windows and light. All furniture comes from image 1 only.' : '');
   // תמונות ייחוס (24.12): סגנון (צבעים, אור, אווירה) ושולחן הלגו. רק מהאתר שלנו ב-GitHub Pages
   var refs = (body.refs || []).filter(function (r) { return r && /^https:\/\/ecoifman\.github\.io\/Maof-Association\/admin\/makers\/ref\/[\w-]+\.(jpg|png)$/.test(String(r.url)) && /^(style|lego)$/.test(r.kind); }).slice(0, 2);
+  // הדמיה כוללת (30.12): הדמיות גמורות של אותו חדר מהתמונות, כדי שתהיה המשך שלהן. רק מאחסון התוצאות של Higgsfield
+  var match = (body.refs || []).filter(function (r) { return r && r.kind === 'match' && /^https:\/\/[a-z0-9]+\.cloudfront\.net\/[\w\/.-]+\.(png|jpe?g|webp)$/i.test(String(r.url)); }).slice(0, 2);
+  var tail = ''; // הסבר על כל תמונת ייחוס. נשמר גם כשהפרומפט ארוך: מקצרים את גוף הפרומפט ולא את ההסבר
   refs.forEach(function (r) {
     urls.push(r.url);
-    prompt += r.kind === 'style'
+    tail += r.kind === 'style'
       ? '\nImage ' + urls.length + ' is a STYLE reference only: copy its colour palette, matte paint finish, ' + (/style-high/.test(r.url) ? 'neutral bright light and professional workshop interior-photo mood' : 'warm golden daylight, lamps, rug and pouf fabrics and cosy editorial interior-photo mood') + '. Never copy its layout, furniture, objects or camera. Image 1 is the only source of layout.'
       : '\nImage ' + urls.length + ' is a reference for the LEGO table only: the LEGO table in image 1 must look exactly like it.';
   });
-  var payload = { prompt: prompt.slice(0, 4900), aspect_ratio: body.aspect || '4:3' };
+  match.forEach(function (r) {
+    urls.push(r.url);
+    tail += '\nImage ' + urls.length + ' is a finished photograph of this same room from another angle: match its materials, wall colours, floor, fabrics and daylight exactly. Camera, layout and the number of objects come from image 1 only.';
+  });
+  var payload = { prompt: prompt.slice(0, 4900 - tail.length) + tail, aspect_ratio: body.aspect || '4:3' };
   if (/qwen-image/.test(model)) {
     payload.resolution = '2k'; payload.prompt_extend = false; payload.enable_thinking = false;
     payload.negative_prompt = 'moved furniture, extra furniture, missing furniture, duplicated furniture, resized furniture, distorted proportions, changed camera angle, zoomed in, cropped, added shelves, wall mural, posters, extra signs, plants, flowers, toys, clutter';
