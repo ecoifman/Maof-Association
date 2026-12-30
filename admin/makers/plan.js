@@ -93,7 +93,8 @@ export function drawPlan(host, room, items, opts) {
   else E.WALLS.forEach(w => { // צד פתוח: קו מקווקו דק, בלי קיר
     const q = segOf(w), op = E.isOpen(room, w), mx = (q[0] + q[2]) / 2, my = (q[1] + q[3]) / 2, v = w === 'W' || w === 'E', d = 0.13;
     s += `<line x1="${q[0]}" y1="${q[1]}" x2="${q[2]}" y2="${q[3]}" ${op ? 'stroke="#94a3b8" stroke-width="0.025" stroke-dasharray="0.1 0.08"' : 'stroke="#0f1f2e" stroke-width="0.1" stroke-linecap="square"'}/>`;
-    if (op) { const tx = mx + (w === 'E' ? d : w === 'W' ? -d : 0), ty = my + (w === 'S' ? d + 0.04 : w === 'N' ? -d + 0.05 : 0); s += `<text x="${tx}" y="${ty}" font-size="0.12" text-anchor="middle" fill="#64748b"${v ? ` transform="rotate(-90 ${tx} ${ty})"` : ''}>פתוח לגן</text>`; }
+    const gp = op ? E.openGaps(room, w).sort((a, b) => b[1] - b[0] - a[1] + a[0])[0] : null;
+    if (gp && gp[1] - gp[0] > 0.6) { const c = (gp[0] + gp[1]) / 2, mx = v ? q[0] : c, my = v ? room.W - c : q[1], tx = mx + (w === 'E' ? d : w === 'W' ? -d : 0), ty = my + (w === 'S' ? d + 0.04 : w === 'N' ? -d + 0.05 : 0); s += `<text x="${tx}" y="${ty}" font-size="0.12" text-anchor="middle" fill="#64748b"${v ? ` transform="rotate(-90 ${tx} ${ty})"` : ''}>פתוח לגן</text>`; }
   });
   if (cw) {
     const seg = segOf(cw);
@@ -104,7 +105,7 @@ export function drawPlan(host, room, items, opts) {
   const high = o => o.type === 'window' && (o.sill || 0) >= 2;
   (room.openings || []).slice().sort((a, b) => high(b) - high(a)).forEach(o => {
     const r = openingRect(room, o, high(o) ? 0.05 : undefined);
-    const col = o.type === 'door' ? '#fff' : o.type === 'window' ? '#bae6fd' : o.type === 'low' ? '#d6cfc2' : (o.sill || 0) > 1.0 || !o.depth ? '#e2e8f0' : '#94a3b8';
+    const col = o.type === 'door' ? '#fff' : o.type === 'window' ? '#bae6fd' : o.type === 'low' ? '#d6cfc2' : o.type === 'wall' ? '#0f1f2e' : (o.sill || 0) > 1.0 || !o.depth ? '#e2e8f0' : '#94a3b8';
     s += `<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" fill="${col}" stroke="#0f1f2e" stroke-width="0.012"/>`;
     if (o.type === 'door') {
       // קשת פתיחה
