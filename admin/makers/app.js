@@ -653,7 +653,7 @@ function viewRoom() {
   $('main').innerHTML = stageCardHtml() + `<div class="grid">
     <div>
       <div class="card"><h2>תמונות החדר</h2>
-        <p class="hint">העלו 3–6 תמונות (או סרטון) מכל הפינות. ה-AI מעריך מהן את המידות לפי ייחוסים קבועים: רוחב דלת (90 ס״מ), גובה משקוף (2.10 מ׳), אריחי רצפה, שקעים וחלונות.</p>
+        <p class="hint">העלו 3–6 תמונות (או סרטון) מכל הפינות. ה-AI סופר את המרצפות ומצליב עם כל מה שגודלו ידוע: דלת, משקוף, שקעים, כיסאות ושולחנות. כדאי שיראו בתמונה כמה שיותר רצפה.</p>
         ${photosHtml(false)}
         <div class="drop" id="drop">+ העלאת תמונות / סרטון</div>
         <div class="row" style="margin-top:10px"><button class="btn" id="est" ${P.photos.length ? '' : 'disabled'}>🔍 הערכת מידות מהתמונות (AI)</button><span class="hint" id="estSt"></span></div>
@@ -672,10 +672,10 @@ function viewRoom() {
           <div class="f"><label>גובה תקרה מ׳</label><input id="rH" type="number" step="0.01" value="${R.H || 2.8}"></div>
         </div>
         <div class="f3">
-          <div class="f"><label>אריח רצפה מ׳</label><input id="rT" type="number" step="0.01" value="${R.tile || 0.6}"></div>
           <div class="f"><label>קיר מרכזי</label><select id="rCW"><option value="">אוטומטי</option>${E.WALLS.filter(w => !E.isOpen(R, w)).map(w => `<option value="${w}"${R.centralWall === w ? ' selected' : ''}>${E.WALL_NAMES[w]}</option>`).join('')}</select></div>
           <div class="f"><label>&nbsp;</label><button class="btn ghost" id="addO">+ דלת / חלון</button><button class="btn ghost sm" id="addLow" style="margin-top:4px" title="קיר נמוך או מחיצה שמעליהם רואים את המשך הגן">+ מחיצה נמוכה</button></div>
         </div>
+        ${tileHtml()}
         <p class="hint">"מרחק" = מתחילת הקיר: בקירות צפון/דרום מהפינה המערבית (שמאל בתוכנית), בקירות מזרח/מערב מהפינה הדרומית (למטה).</p>
         ${doubtsHtml()}<table class="t"><thead><tr><th>קיר</th><th>סוג</th><th>תיאור</th><th>מרחק</th><th>רוחב</th><th>אדן</th><th>גובה</th><th>בולט</th><th></th></tr></thead><tbody>
         ${(R.openings || []).map((o, i) => `<tr data-o="${i}">
@@ -690,15 +690,14 @@ function viewRoom() {
       </div>
       <div class="card"><h3>תצוגה מקדימה</h3><div id="miniPlan"></div></div>
     </div></div>`;
-  bindStage(viewRoom); bindPhotos(); bindDoubts(viewRoom);
+  bindStage(viewRoom); bindPhotos(); bindDoubts(viewRoom); bindTile();
   $('drop').onclick = () => $('fileIn').click();
   const mini = () => drawPlan($('miniPlan'), P.room, [], { centralWall: E.pickCentralWall(P.room) });
   mini();
   const num = id => parseFloat($(id).value);
-  ['rL', 'rW', 'rH', 'rT'].forEach(id => $(id).oninput = () => { const v = num(id); if (v > 0) { P.room[{ rL: 'L', rW: 'W', rH: 'H', rT: 'tile' }[id]] = v; mini(); } });
+  ['rL', 'rW', 'rH'].forEach(id => $(id).oninput = () => { const v = num(id); if (v > 0) { P.room[{ rL: 'L', rW: 'W', rH: 'H' }[id]] = v; mini(); } });
   const mark = (k, v) => { P.measured = Object.assign({}, P.measured, { [k]: v }); const c = document.querySelector(`[data-ms="${k}"]`); if (c) c.checked = v; if ($('estPill')) $('estPill').innerHTML = measurePill(); save(); };
   ['rL', 'rW', 'rH'].forEach(id => $(id).onchange = () => { if (num(id) > 0) mark(id[1], true); });
-  $('rT').onchange = () => save();
   document.querySelectorAll('[data-ms]').forEach(c => c.onchange = () => mark(c.dataset.ms, c.checked));
   $('rName').oninput = () => { P.name = P.room.name = $('rName').value; };
   $('rName').onchange = () => save();
@@ -719,19 +718,51 @@ function viewRoom() {
   $('est').onclick = estimate;
 }
 
+/* גודל המרצפת (אייל 30.12: "הם בדכ 30 על 30 או 40 על 40... תנסה להשליך מזה על השאר"): הבחירה קובעת את קנה המידה של כל מה שלא נמדד בסרט */
+let tileUndo = null;
+const cm = v => Math.round(v * 100), TILE_KIND = { 0.2: 'ישן', 0.3: 'הנפוץ בטרצו', 0.4: 'טרצו חדש', 0.33: 'קרמיקה', 0.45: 'קרמיקה', 0.6: 'פורצלן' };
+const tileOf = () => P.room.tile || 0.3, tileKnown = () => !!P.estimate || P.photos.some(p => p.matched && p.tiles);
+const tileChips = (cur, attr) => { const l = CF.SIZES.slice(); if (!l.some(s => Math.abs(s - cur) < 0.004)) l.push(cur); return `<div class="tchips" role="group" aria-label="גודל מרצפת">${l.sort((a, b) => a - b).map(s => { const on = Math.abs(s - cur) < 0.004; return `<button type="button" class="tchip${on ? ' on' : ''}" aria-pressed="${on}" ${attr}="${s}"><b>${cm(s)}×${cm(s)}</b>${TILE_KIND[s] ? `<small>${TILE_KIND[s]}</small>` : ''}</button>`; }).join('')}</div>`; };
+// טבלת ההצלבה: מה יוצא לכל דבר מוכר בכל גודל מרצפת. מציגים את הגודל הנוכחי, המתאים ביותר ועוד שניים קרובים
+function tileTable(refs, cur) {
+  if (!refs.length) return ''; const all = CF.tileCheck(cur, refs, CF.SIZES.filter(s => Math.abs(s - cur) >= 0.004).concat([cur])), best = all.find(a => a.best);
+  const show = [all.find(a => a.size === cur), best].concat(all.filter(a => [0.3, 0.4].includes(a.size)), all.slice().sort((a, b) => a.miss - b.miss)).filter((a, i, l) => a && l.indexOf(a) === i).slice(0, 4).sort((a, b) => a.size - b.size);
+  return `<table class="t ttab"><thead><tr><th>מרצפת</th>${show.map(a => `<th${a.size === cur ? ' class="on"' : ''}>${cm(a.size)}</th>`).join('')}<th>מקובל</th></tr></thead><tbody>${refs.map((r, i) => `<tr><td>${esc(r.name)}</td>${show.map(a => `<td class="${a.rows[i].ok ? 'ok' : 'no'}">${cm(a.rows[i].val)} <span aria-label="${a.rows[i].ok ? 'סביר' : 'לא סביר'}">${a.rows[i].ok ? '✓' : '✗'}</span></td>`).join('')}<td>${cm(r.lo)}–${cm(r.hi)}</td></tr>`).join('')}</tbody></table>
+    <p class="hint">המספרים בס״מ. ${best.size === cur ? `${cm(cur)} ס״מ הוא הגודל הסביר ביותר.` : `<b>${cm(best.size)} ס״מ סביר יותר.</b>`}${(l => l.length ? ` גם ${l.map(a => cm(a.size)).join(' או ')} אפשרי, ומדידה של מרצפת אחת בסרט תכריע.` : '')(all.filter(a => a.ok && a !== best && a.size !== cur || a.ok && a.size === cur && a !== best))}</p>`;
+}
+const estRefs = () => ((P.estimate && P.estimate.refs) || []).map(r => ({ name: r.name, val: r.tiles * tileOf(), lo: r.lo, hi: r.hi }));
+function tileHtml() {
+  const u = tileUndo && tileUndo.p === P.id ? tileUndo : null, d = u && [['L', 'רוחב'], ['W', 'עומק']].filter(([k]) => Math.abs(u.room[k] - P.room[k]) > 0.004).map(([k, n]) => `${n} ${r2(u.room[k])} ← <b>${r2(P.room[k])}</b> מ׳`);
+  return `<div class="f tilebox"><label>גודל מרצפת ברצפה (ס״מ)</label>${tileChips(tileOf(), 'data-tile')}
+    <p class="hint">${tileKnown() ? 'המידות מהתמונות נספרו במרצפות. אם הגודל לא נכון, בוחרים את הנכון וכל מה שלא נמדד בסרט מתעדכן באותו יחס.' : 'כדאי למדוד מרצפת אחת בסרט: ממנה הכלי מחשב את שאר המידות בתמונות.'} <button class="linkb" id="tileOther">גודל אחר</button></p>
+    ${u ? `<div class="fitbox">${d.length ? `מרצפת ${cm(u.room.tile || 0.3)} ← ${cm(tileOf())}: ${d.join(', ')}` : 'גודל המרצפת עודכן. המידות של החדר לא השתנו, כי הן נמדדו בסרט.'} <button class="btn ghost sm" id="tileBack">↶ ביטול</button></div>` : ''}${tileTable(estRefs(), tileOf())}</div>`;
+}
+function setTile(v) {
+  const old = P.room.tile, ms = P.measured || {}, k = v / (old || 0.3); if (!(v >= 0.05 && v <= 1.5) || Math.abs(k - 1) < 0.001 && old) return;
+  tileUndo = { p: P.id, room: JSON.parse(JSON.stringify(P.room)), cams: P.photos.map(p => p.cam), set: P.tileSet };
+  if (tileKnown() && old && !ms.L && !ms.W) { P.room = CF.scaleRoom(P.room, k, ms); P.photos.forEach(p => { if (p.cam) p.cam = CF.scaleCam(p.cam, k); }); } // רוחב או עומק שנמדדו כבר קובעים את קנה המידה
+  P.room.tile = v; P.tileSet = true; save(); viewRoom();
+}
+function bindTile() {
+  document.querySelectorAll('[data-tile]').forEach(b => b.onclick = () => setTile(+b.dataset.tile));
+  $('tileOther').onclick = () => { const b = $('tileOther'), i = document.createElement('input'); i.type = 'number'; i.min = 5; i.max = 150; i.id = 'tileCm'; i.placeholder = 'ס״מ'; i.setAttribute('aria-label', 'גודל מרצפת בס״מ'); i.onchange = () => setTile(parseFloat(i.value) / 100); b.replaceWith(i); i.focus(); };
+  if ($('tileBack')) $('tileBack').onclick = () => { P.room = tileUndo.room; P.photos.forEach((p, i) => { if (tileUndo.cams[i]) p.cam = tileUndo.cams[i]; }); P.tileSet = tileUndo.set; tileUndo = null; save(); viewRoom(); };
+}
 const lowWall = w => ({ id: E.uid('o'), wall: w, type: 'low', offset: 0, width: E.wallLen(P.room, w), sill: 1.2, height: r2((P.room.H || 2.8) - 1.2), depth: 0, label: 'מחיצה נמוכה' });
 const addLow = w => { P.room.openings.push(lowWall(w)); if (E.isOpen(P.room, w)) { P.wallsSet = true; E.setOpen(P.room, P.room.open.filter(x => x !== w)); } };
 async function estimate() {
   $('est').disabled = true; $('estSt').textContent = 'ה-AI מנתח את התמונות (עד דקה)…';
   try {
-    const r = await api('mk_estimate', { images: P.photos.slice(0, 6).map(p => p.data) }, 150000);
+    const r = await api('mk_estimate', { images: P.photos.slice(0, 6).map(p => p.data), tile: P.tileSet ? P.room.tile : undefined }, 150000);
     const room = r.room || {};
     const kept = P.photos.some(p => p.matched && p.marks); // תמונה שהותאמה לפי נקודות מדויקת יותר מהערכה חדשה
-    const ms = P.measured || {}; // מה שנמדד בסרט מידה לא נדרס בהערכה חדשה
-    ['L', 'W', 'H', 'tile'].forEach(k => { if (room[k] > 0 && !ms[k] && !(kept && k !== 'H' && k !== 'tile')) P.room[k] = r2(room[k]); });
+    const ms = P.measured || {}, byTiles = P.photos.some(p => p.matched && p.tiles); tileUndo = null; // מה שנמדד בסרט מידה לא נדרס בהערכה חדשה
+    if (P.tileSet && room.tile > 0 && room.L > 0 && room.W > 0 && Math.abs(room.tile - P.room.tile) > 0.004) { // גודל המרצפת נבחר ביד: ההערכה עוברת אליו
+      const k = P.room.tile / room.tile; Object.assign(room, CF.scaleRoom(room, k, {}), { tile: P.room.tile }); r.cameras = (r.cameras || []).map(c => CF.scaleCam(Object.assign({}, c, { h: c.h || 1.5 }), k)); }
+    ['L', 'W', 'H', 'tile'].forEach(k => { if (room[k] > 0 && !ms[k] && !(kept && k !== 'H' && k !== 'tile') && !(k === 'tile' && byTiles)) P.room[k] = r2(room[k]); });
     if (Array.isArray(room.openings) && !(ms.door || ms.window) && !kept) { P.room.openings = room.openings.map((o, i) => Object.assign({ id: 'o' + (i + 1), sill: 0, depth: 0, height: o.type === 'door' ? 2.1 : 1.2 }, o)).map(o => o.type === 'low' && o.seen !== false ? Object.assign(o, { offset: 0, width: E.wallLen(P.room, o.wall), sill: o.sill > 0.4 ? o.sill : 1.2, height: r2((P.room.H || 2.8) - (o.sill > 0.4 ? o.sill : 1.2)) }) : o); E.emptyCanvas(P.room); delete P.room.shut; if (E.isCorner(P.room)) E.setOpen(P.room, P.room.open); }
     // קנבס ריק: הקיר המרכזי נבחר מהחלל עצמו, לא לפי מה שעומד בו היום (ה-AI נמנע מקיר הלוח)
-    P.room.centralWall = null; P.estimate = { confidence: r.confidence, notes: r.notes }; delete P.doubts; dropGuesses(P); // לפני שקובעים אילו קירות יש: ניחוש לא מוכיח קיר
+    P.room.centralWall = null; P.estimate = { confidence: r.confidence, notes: r.notes, refs: (r.refs || []).filter(x => x && x.name && x.tiles > 0 && x.lo > 0 && x.hi >= x.lo).slice(0, 8) }; delete P.doubts; dropGuesses(P); // לפני שקובעים אילו קירות יש: ניחוש לא מוכיח קיר
     (r.cameras || []).forEach(c => { const ph = P.photos[c.photo]; if (ph && !ph.matched) ph.cam = { x: c.x, y: c.y, h: c.h || 1.5, yaw: c.yaw || 0, pitch: c.pitch || 0, fov: c.fov || 60 }; });
     if (E.isCorner(P.room) && !P.wallsSet && !kept) { // אחרי המצלמות: קיר שצולם או שיש בו פתח נשאר. צד שה-AI ראה שהוא פתוח קודם לניחוש שלנו
       const seenOpen = (room.openSides || []).filter(w => E.WALLS.includes(w) && !P.room.openings.concat(P.room.shut || []).some(o => o.wall === w));
@@ -1417,11 +1448,17 @@ function view3d() {
    קווי החדר מצוירים על התמונה. גוררים נקודה למקומה, והמצלמה והמידות שלא נמדדו מתעדכנות מיד (camfit.js) */
 function matchPhoto(host, ph) {
   let marks = JSON.parse(JSON.stringify(ph.marks || {})), room = JSON.parse(JSON.stringify(P.room)), cam = Object.assign({}, ph.cam || defaultCam()), errs = 0, drag = null, raf = 0;
+  let tiles = ph.tiles ? Object.assign({}, ph.tiles) : null, tile = tileOf(), grid = null, refs = [];
   const lay = document.createElement('div'); lay.className = 'match'; host.appendChild(lay);
   const asp = () => host.clientWidth / host.clientHeight, ms = P.measured || {}, fixed = { L: ms.L, W: ms.W, window: ms.window, door: ms.door };
   const others = P.photos.filter(p => p !== ph && p.cam && p.marks && p.matched);
   let otherCams = others.map(p => p.cam);
-  const fitNow = () => { if (!Object.keys(marks).length) return; const f = CF.fit(P.room, [{ cam: ph.cam || defaultCam(), aspect: asp(), marks }].concat(others.map(p => ({ cam: p.cam, aspect: p.aspect || 4 / 3, marks: p.marks }))), { fixed }); room = f.room; cam = f.cams[0]; otherCams = f.cams.slice(1); errs = f.strain > 2.5 ? 1 : f.err[0]; scene3.setCamera(cam); };
+  const gridOn = () => !!tiles && CF.GRID.every(k => marks[k]), GRID0 = { 'g:00': [0.36, 0.95], 'g:10': [0.64, 0.95], 'g:11': [0.58, 0.76], 'g:01': [0.42, 0.76] }, GRIDN = { 'g:00': 'פינה קרובה, שמאל', 'g:10': 'פינה קרובה, ימין', 'g:11': 'פינה רחוקה, ימין', 'g:01': 'פינה רחוקה, שמאל' };
+  const fitNow = () => { if (!Object.keys(marks).length) return;
+    const k = tile / tileOf(), sc = c => CF.scaleCam(c, k), base = Object.assign(CF.scaleRoom(P.room, k, ms), { tile }), views = [{ cam: sc(ph.cam || defaultCam()), aspect: asp(), marks, tiles }].concat(others.map(p => ({ cam: sc(p.cam), aspect: p.aspect || 4 / 3, marks: p.marks, tiles: p.tiles }))), f = CF.fit(base, views, { fixed });
+    grid = f.grids[0]; refs = [];
+    if (gridOn()) { const free = ms.L || ms.W ? CF.fit(base, views, { fixed: { window: ms.window, door: ms.door } }) : f; refs = CF.references(free.room, free.cams, views.map(v => v.marks)); // מידה מהסרט היא ההצלבה הטובה ביותר
+      [['L', 'הרוחב שמדדתם'], ['W', 'העומק שמדדתם']].forEach(([d, n]) => { if (ms[d]) refs.unshift({ key: d, name: n, val: free.room[d], lo: P.room[d] * 0.97, hi: P.room[d] * 1.03 }); }); } room = f.room; cam = f.cams[0]; otherCams = f.cams.slice(1); errs = f.strain > 2.5 ? 1 : f.err[0]; scene3.setCamera(cam); };
   const yawOf = { N: 0, E: 90, S: 180, W: -90 }, facing = (w, lim) => Math.abs(((cam.yaw - yawOf[w] + 540) % 360) - 180) < (lim || 75);
   const line = (a, b) => { // קטע בחדר, חתוך למה שלפני המצלמה
     const n = 24, pts = []; for (let i = 0; i <= n; i++) { const t = i / n, q = CF.project(cam, asp(), a.map((v, k) => v + (b[k] - v) * t)); if (q) pts.push((q.u * 100).toFixed(2) + ',' + (q.v * 100).toFixed(2)); } return pts.length > 1 ? `<polyline points="${pts.join(' ')}"/>` : ''; };
@@ -1430,32 +1467,53 @@ function matchPhoto(host, ph) {
     let g = '';
     E.WALLS.filter(w => !E.isOpen(room, w)).forEach(w => { const len = E.wallLen(room, w), low = (room.openings || []).find(o => o.wall === w && o.type === 'low'), top = low ? low.sill : H; g += line(wp(w, 0, 0), wp(w, len, 0)) + line(wp(w, 0, top), wp(w, len, top)) + line(wp(w, 0, 0), wp(w, 0, top)) + line(wp(w, len, 0), wp(w, len, top)); });
     (room.openings || []).filter(o => o.type !== 'low' && !E.isOpen(room, o.wall)).forEach(o => { const a = o.offset, b = a + o.width, z = o.sill || 0, y = z + o.height; g += line(wp(o.wall, a, z), wp(o.wall, b, z)) + line(wp(o.wall, a, y), wp(o.wall, b, y)) + line(wp(o.wall, a, z), wp(o.wall, a, y)) + line(wp(o.wall, b, z), wp(o.wall, b, y)); });
+    if (tiles) { const at = k => { const m = marks[k] || { u: GRID0[k][0], v: GRID0[k][1] }; return (m.u * 100).toFixed(2) + ',' + (m.v * 100).toFixed(2); }; // רשת המרצפות: אחרי 4 הפינות מציירים את כל המישקים, וככה רואים אם הספירה נכונה
+      let t = ''; if (gridOn() && grid) { for (let i = 0; i <= tiles.nx; i++) t += line(CF.gridPoint(grid, tile, i, 0), CF.gridPoint(grid, tile, i, tiles.ny)); for (let j = 0; j <= tiles.ny; j++) t += line(CF.gridPoint(grid, tile, 0, j), CF.gridPoint(grid, tile, tiles.nx, j)); }
+      g += `<g class="tg">${t || `<polyline points="${CF.GRID.concat(CF.GRID[0]).map(at).join(' ')}"/>`}</g>`; }
     let edge = 0; const cl = v => Math.min(0.985, Math.max(0.015, v));
     const dots = CF.handles(room).map(h => {
       const m = marks[h.id]; let q = m;
-      if (!q) { q = CF.project(cam, asp(), h.at(room, h.len ? h.len(room) * h.t0 : 0)); const out = !q || q.u < 0 || q.u > 1 || q.v < 0 || q.v > 1; if (out) { if (!facing(h.wall)) return ''; q = q ? { u: cl(q.u), v: cl(q.v) } : { u: 0.03 + 0.05 * edge++, v: 0.97 }; } }
+      if (!q) { q = CF.project(cam, asp(), h.at(room, h.len ? h.len(room) * h.t0 : 0)); const out = !q || q.u < 0 || q.u > 1 || q.v < 0 || q.v > 1; if (out) { if (!facing(h.wall, h.kind === 'line' ? 100 : 75)) return ''; /* קיר צד רואים בקצה התמונה גם כשהמצלמה ישרה */ q = q ? { u: cl(q.u), v: cl(q.v) } : { u: 0.03 + 0.05 * edge++, v: 0.97 }; } }
       return `<button type="button" class="mk${m ? ' on' : ''}${h.kind === 'line' ? ' ln' : ''}${q.u > 0.86 ? ' er' : q.u < 0.14 ? ' el' : ''}" data-mk="${h.id}" style="left:${(q.u * 100).toFixed(2)}%;top:${(q.v * 100).toFixed(2)}%" aria-label="${esc(h.name)}"><span>${esc(h.name)}</span></button>`;
     }).join('');
-    lay.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none">${g}</svg>${dots}`;
+    const tdots = tiles ? CF.GRID.map(k => { const m = marks[k] || { u: GRID0[k][0], v: GRID0[k][1] }; return `<button type="button" class="mk tl${marks[k] ? ' on' : ''}" data-mk="${k}" style="left:${(m.u * 100).toFixed(2)}%;top:${(m.v * 100).toFixed(2)}%" aria-label="${GRIDN[k]}"><span>${GRIDN[k]}</span></button>`; }).join('') : '';
+    lay.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none">${g}</svg>${dots}${tdots}`;
     status();
   }
-  const dims = () => { const d = []; [['L', 'רוחב'], ['W', 'עומק']].forEach(([k, n]) => { if (Math.abs(room[k] - P.room[k]) > 0.02) d.push(`${n} ${r2(P.room[k])} → <b>${r2(room[k])}</b> מ׳`); }); return d; };
+  const dims = () => { const d = []; [['L', 'רוחב'], ['W', 'עומק']].forEach(([k, n]) => { if (Math.abs(room[k] - P.room[k]) > 0.02) d.push(`${n} ${r2(P.room[k])} ← <b>${r2(room[k])}</b> מ׳${(k === 'L' ? ['E', 'W'] : ['N', 'S']).some(w => E.isOpen(P.room, w)) ? ' (משוער: הצד שמול פתוח ולא רואים איפה הוא נגמר)' : ''}`); }); return d; };
   const lows = () => (P.room.open || []).filter(w => facing(w, 100)).map(w => { const d = ((yawOf[w] - cam.yaw + 540) % 360) - 180; return [w, d > 30 ? 'מימין' : d < -30 ? 'משמאל' : 'ממול']; });
   function status() {
     const st = CF.strength(room, marks), ok = st >= CF.NEED && errs < 0.012, d = dims(), c = $('matchCard'); if (!c) return;
     const html = `<h3>התאמה לתמונה ${ph.matched && !Object.keys(marks).length ? '<span class="pill">✓ הותאמה ידנית</span>' : ok ? '<span class="pill">✓ יושב על התמונה</span>' : ''}</h3>
       <p class="hint">${!Object.keys(marks).length ? 'גררו על התמונה נקודות לבנות למקום הנכון. מתחילים מפינות החלון ומפינת הרצפה. נקודה שלא רואים בתמונה פשוט משאירים.' : st < CF.NEED ? 'עוד נקודה או שתיים, עדיף על קיר אחר או על הרצפה.' : errs >= 0.012 ? 'הנקודות לא מסתדרות זו עם זו. כדאי לבדוק אם אחת מהן לא במקום. לחיצה כפולה מוחקת סימון.' : 'הקווים הירוקים אמורים לשבת על הקירות והחלון. אם כן, שומרים.'}</p>
       ${d.length ? `<p class="hint">לפי התמונה המידות הן: ${d.join(', ')}. ${measuredOf(P).length ? '' : 'מדידה אחת בסרט מידה בשלב 1 תדייק את כולן.'}</p>` : ''}
+      ${tileCard()}
       <div class="row"><button class="btn" id="mkSave"${st >= CF.NEED ? '' : ' disabled'}>שמירת ההתאמה</button><button class="btn ghost sm" id="mkClear"${Object.keys(marks).length ? '' : ' disabled'}>ניקוי הסימונים</button></div>
       ${lows().map(([w, n]) => `<button class="btn ghost sm" data-low="${w}" style="margin-top:6px">רואים ${n} מחיצה נמוכה? להוסיף אותה</button>`).join(' ')}`;
-    if (c._h !== html) { c._h = html; c.innerHTML = html; c.querySelectorAll('[data-low]').forEach(b => b.onclick = () => { pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room)); ph.marks = marks; addLow(b.dataset.low); relayoutToRoom(P); save(); view3d(); }); $('mkSave').onclick = keep; $('mkClear').onclick = () => { marks = {}; room = JSON.parse(JSON.stringify(P.room)); cam = Object.assign({}, ph.cam || defaultCam()); errs = 0; scene3.setCamera(cam); paint(); }; }
+    if (c._h !== html) { c._h = html; c.innerHTML = html; c.querySelectorAll('[data-low]').forEach(b => b.onclick = () => { pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room)); ph.marks = marks; addLow(b.dataset.low); relayoutToRoom(P); save(); view3d(); }); bindTiles(); $('mkSave').onclick = keep; $('mkClear').onclick = () => { marks = {}; tiles = null; tile = tileOf(); grid = null; refs = []; room = JSON.parse(JSON.stringify(P.room)); cam = Object.assign({}, ph.cam || defaultCam()); errs = 0; scene3.setCamera(cam); paint(); }; }
+  }
+  // מדידה לפי מרצפות: 4 פינות של מלבן מרצפות שלמות, כמה יש בו, ומה גודל כל אחת
+  function tileCard() {
+    if (!tiles) return `<button class="btn ghost sm" id="tgOn" style="margin-bottom:8px">מדידה לפי המרצפות ברצפה</button>`;
+    const n = (id, v, l) => `<label class="f">${l}<input type="number" id="${id}" min="1" max="20" step="1" value="${v}"></label>`, left = CF.GRID.filter(k => !marks[k]).length;
+    return `<div class="tilebox"><b>מדידה לפי המרצפות</b><p class="hint">${left ? 'גוררים את 4 הנקודות הכתומות לפינות של מלבן מרצפות שלמות, כמה שיותר גדול, וכותבים כמה מרצפות יש בו.' : 'הקווים הכתומים אמורים לשבת בדיוק על המישקים. אם לא, הספירה או אחת הפינות לא נכונות.'}</p>
+      <div class="f2">${n('tgX', tiles.nx, 'מרצפות לרוחב')}${n('tgY', tiles.ny, 'מרצפות לעומק')}</div>${tileChips(tile, 'data-mtile')}${left ? '' : tileTable(refs, tile)}<button class="linkb" id="tgOff">בלי מרצפות</button></div>`;
+  }
+  function bindTiles() {
+    const again = () => { fitNow(); paint(); };
+    if ($('tgOn')) $('tgOn').onclick = () => { tiles = { nx: 2, ny: 2 }; again(); };
+    if ($('tgOff')) $('tgOff').onclick = () => { tiles = null; CF.GRID.forEach(k => delete marks[k]); tile = tileOf(); if (Object.keys(marks).length) again(); else $('mkClear').onclick(); };
+    [['tgX', 'nx'], ['tgY', 'ny']].forEach(([id, k]) => { if ($(id)) $(id).onchange = () => { tiles[k] = Math.max(1, Math.min(20, Math.round(+$(id).value) || 1)); again(); }; });
+    document.querySelectorAll('[data-mtile]').forEach(b => b.onclick = () => { tile = +b.dataset.mtile; again(); });
   }
   function keep() {
     const rd = o => { const q = {}; for (const k in o) q[k] = typeof o[k] === 'number' ? Math.round(o[k] * 1000) / 1000 : o[k]; return q; };
-    const next = JSON.parse(JSON.stringify(P.room)); next.L = r2(room.L); next.W = r2(room.W);
+    const next = CF.scaleRoom(P.room, gridOn() ? tile / tileOf() : 1, ms); next.L = r2(room.L); next.W = r2(room.W); if (gridOn()) { next.tile = tile; P.tileSet = true; tileUndo = null; }
     next.openings = (room.openings || []).map(o => { const len = E.wallLen(next, o.wall); if (o.type === 'low') return Object.assign({}, o, Object.assign(o.width >= E.wallLen(P.room, o.wall) - 0.05 ? { offset: 0, width: len } : { offset: r2(Math.min(o.offset, len - 0.3)), width: r2(Math.min(o.width, len - Math.min(o.offset, len - 0.3))) }, { sill: r2(o.sill), height: r2((next.H || 2.8) - o.sill) })); const w = Math.min(len, r2(o.width)), sill = r2(o.sill || 0); return Object.assign({}, o, { width: w, offset: r2(Math.max(0, Math.min(len - w, o.offset))), sill, height: r2(Math.min(o.height, (next.H || 2.8) - sill)) }); });
-    const moved = roomKey(next) !== roomKey(P.room);
-    if (moved) { pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room)); P.room = next; }
+    const scale = tile / tileOf(), moved = roomKey(next) !== roomKey(P.room);
+    if (moved) { pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room)); P.room = next; } else if (gridOn()) P.room.tile = tile;
+    if (gridOn() && Math.abs(scale - 1) > 0.001) P.photos.forEach(p => { if (p !== ph && !others.includes(p) && p.cam) p.cam = CF.scaleCam(p.cam, scale); });
+    if (!gridOn()) { CF.GRID.forEach(k => delete marks[k]); delete ph.tiles; } else ph.tiles = tiles;
     Object.assign(ph, { cam: rd(cam), marks, matched: true, aspect: Math.round(asp() * 1000) / 1000 }); others.forEach((p, i) => { p.cam = rd(otherCams[i]); });
     if (moved) { relayoutToRoom(P); P.lastDesign = null; P.prompt = null; themeShots = {}; }
     save(); view3d(); toast(moved ? 'נשמר. המידות תוקנו לפי התמונה והחדר סודר מחדש. ↶ בשלב 2 מחזיר למה שהיה' : 'ההתאמה נשמרה. ההדמיה תצא בדיוק מהזווית של התמונה', 6000);
