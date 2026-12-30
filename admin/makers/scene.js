@@ -281,7 +281,8 @@ function buildItem(it, room) {
     g.add(box(w, 0.018, d, BIRCH, 0, h - 0.018, 0));
     g.add(box(w, 0.12, 0.018, BIRCH, 0, h - 0.138, d / 2 - 0.009)); g.add(box(w, 0.12, 0.018, BIRCH, 0, h - 0.138, -d / 2 + 0.009));
     g.add(box(0.018, 0.12, d, BIRCH, w / 2 - 0.009, h - 0.138, 0)); g.add(box(0.018, 0.12, d, BIRCH, -w / 2 + 0.009, h - 0.138, 0));
-    [-1, 0, 1].forEach(i => [-1, 1].forEach(j => g.add(box(0.07, h - 0.138 - 0.06, 0.07, PINE, i * (w / 2 - 0.06), 0.06, j * (d / 2 - 0.06)))));
+    const nl = Math.max(2, Math.ceil(w / 1.25)), legs = Array.from({ length: nl + 1 }, (_, i) => -1 + 2 * i / nl); // רגל כל 1.2 מ׳ לכל היותר, גם בשולחן ברוחב הקיר
+    legs.forEach(i => [-1, 1].forEach(j => g.add(box(0.07, h - 0.138 - 0.06, 0.07, PINE, i * (w / 2 - 0.06), 0.06, j * (d / 2 - 0.06)))));
     g.add(box(w - 0.15, 0.045, 0.045, PINE, 0, 0.18, 0));
     wheels(g, [[-w / 2 + 0.06, -d / 2 + 0.06], [w / 2 - 0.06, -d / 2 + 0.06], [-w / 2 + 0.06, d / 2 - 0.06], [w / 2 - 0.06, d / 2 - 0.06]]);
     const lg = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.11), new THREE.MeshBasicMaterial({ map: getLogoTex(), transparent: true }));

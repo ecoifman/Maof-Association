@@ -345,7 +345,7 @@
     var total = W ? Math.round(S / W * 100) : 0;
     // כלל קבוע (אייל 23.12): בכל חדר קיר כוח, 2 שולחנות נגרים עם לוחות על קיר אחד. בלעדיו הסידור לא מקבל ציון גבוה
     // או שולחן אחד וצמודה אליו ספריית מגירות (אייל 24.12)
-    var hasPower = items.some(function (i) { return i.id === 'bench'; }) && items.some(function (i) { return i.id === 'bench2' || i.id === 'drawers'; });
+    var hasPower = items.some(function (i) { return i.id === 'bench'; }) && items.some(function (i) { return i.id === 'bench2' || i.id === 'drawers' || i.id === 'bench' && E.CATALOG[i.code].fitWall; }); // שולחן ברוחב כל הקיר הוא קיר כוח (גן, אייל 30.12)
     if (!hasPower && items.some(function (i) { return E.onFloor(i.code); })) {
       var longest = Math.max(room.L, room.W);
       // מורידים ציון רק כשיש קיר פנוי של 6 מ׳ ומעלה (שם קיר הכוח נכנס). בחדר קטן יותר רק הערה

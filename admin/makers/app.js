@@ -550,10 +550,10 @@ const estNotes = t => String(t || '').split(/(?<=[.!?])\s+/).filter(x => !/קי�
 const curStage = () => (P.prefs && E.STAGES[P.prefs.stage]) ? P.prefs.stage : null;
 function setStage(stage) {
   const first = !!P.askStage;
-  if (!first) { pushHistory(); Object.assign(P.history[P.history.length - 1], { toolsTier: P.toolsTier || 'ext', toolsCost: P.toolsCost != null ? P.toolsCost : null, toolsEdits: P.toolsEdits || {} }); }
+  if (!first) { pushHistory(); Object.assign(P.history[P.history.length - 1], { toolsTier: P.toolsTier || 'ext', toolsCost: P.toolsCost != null ? P.toolsCost : null, toolsEdits: P.toolsEdits || {}, paint: P.paint !== false }); }
   const ex = collectExtras(P, !!(P.prefs && P.prefs.cart)); // מה שהוספת בעצמך נשאר
   P.prefs = E.stagePrefs(Object.assign({}, P.prefs, { extras: ex.extras, sizes: ex.sizes }), stage);
-  P.look = E.stageLook(P.look, stage); P.toolsTier = 'age'; P.toolsCost = null; P.toolsEdits = {};
+  P.look = E.stageLook(P.look, stage); P.toolsTier = 'age'; P.toolsCost = null; P.toolsEdits = {}; P.paint = !P.prefs.basic; // בחבילת הבסיס לגן הצביעה והאיורים הם תוספת (סימון בשלב 5)
   delete P.askStage; delete P.prevLayout; P.promptManual = false; P.prompt = null; P.lastDesign = null; themeShots = {}; designerRun = null;
   relayout(P); save();
 }
@@ -562,9 +562,9 @@ function stageOptsHtml() {
   const s = curStage(), p = P.prefs || {}; if (!s) return '';
   const opt = (v, n, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${n}</option>`;
   return `<div class="f3 stopts">
-    ${s === 'gan' ? `<div class="f"><label for="stCorner">בפינה הרכה</label><select id="stCorner">${Object.keys(E.CORNERS).map(k => opt(k, E.CORNERS[k], p.corner || 'both')).join('')}</select></div>` : ''}
+    ${s === 'gan' ? `<div class="f"><label for="stCorner">בפינה הרכה</label><select id="stCorner">${Object.keys(E.CORNERS).map(k => opt(k, E.CORNERS[k], p.corner || (p.basic ? 'lego' : 'both'))).join('')}</select></div>` : ''}
     ${s === 'elementary' ? `<div class="f"><label for="stAge">כיתות (גובה הריהוט)</label><select id="stAge">${opt('young', 'א׳ וב׳: שולחן 55, מושב 30', p.age)}${opt('older', 'ג׳ עד ו׳: שולחן 64, מושב 38', p.age)}</select></div>` : ''}
-    <div class="f"><label for="stPrn">מדפסות תלת-ממד</label><select id="stPrn">${[0, 1, 2, 3, 4].map(n => opt(n, n || 'בלי', p.printers != null ? p.printers : E.STAGES[s].printers)).join('')}</select></div></div>`;
+    <div class="f"><label for="stPrn">מדפסות תלת-ממד</label><select id="stPrn">${[0, 1, 2, 3, 4].map(n => opt(n, n || 'בלי', E.stagePrinters(p))).join('')}</select></div></div>`;
 }
 function bindStage(refresh) {
   const set = o => { pushHistory(); const ex = collectExtras(P, !!(P.prefs && P.prefs.cart)); P.prefs = Object.assign({}, P.prefs, { extras: ex.extras, sizes: ex.sizes }, o); P.lastDesign = null; P.prompt = null; relayout(P); save(); refresh(); };
@@ -685,7 +685,7 @@ function applyOps(ops, summary, full) {
   const res = E.applyDesignOps({ items: P.items, prefs: base, look: P.look, material: P.material, notes: P.style }, ops);
   P.prefs = res.state.prefs; if ((ops || []).some(o => o.op === 'pref' && o.key === 'benchChairs')) P.prefs.benchChairsSet = true;
   if (P.prefs.roundTables != null && P.prefs.roundTables !== base.roundTables) P.prefs.midTables = null; // הבקשה החדשה קובעת
-  if (P.prefs.stage && P.prefs.stage !== base.stage) { P.toolsTier = 'age'; delete P.askStage; }
+  if (P.prefs.stage && P.prefs.stage !== base.stage) { P.toolsTier = 'age'; P.paint = !P.prefs.basic; delete P.askStage; }
   P.look = res.state.look; P.material = res.state.material; P.style = res.state.notes;
   (ops || []).forEach(o => { // מה שהכלי מוסיף לבד לא נמצא ברשימת התוספות, ולכן הסרה שלו נזכרת בנפרד, והוספה מבטלת הסרה קודמת
     const rm = Object.assign({}, P.prefs.removed);
@@ -732,7 +732,7 @@ function viewPlan() {
           <div class="f"><label>${zones ? 'שולחנות באמצע' : 'שולחנות עגולים'}</label><select id="pT"><option value="">${zones ? 'רגיל' : 'לפי השטח'}</option>${[1, 2, 3, 4].map(n => `<option${sel(midN, n)}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>כיסאות לשולחן</label><select id="pCR">${[4, 5, 6, 7, 8].map(n => `<option${sel(pr.chairsPerRound, n)}>${n}</option>`).join('')}</select></div>
           <div class="f"><label>כיסאות בקיר הכוח</label><select id="pBC">${[0, 2, 3, 4, 5, 6, 8].map(n => `<option${sel(pr.benchChairs, n)}>${n}</option>`).join('')}</select></div>
-          <div class="f"><label>שולחן עגול</label><select id="pRC"><option value="3.1"${sel(pr.roundCode, '3.1')}>Ø1100</option><option value="3.2"${sel(pr.roundCode, '3.2')}>Ø1200</option></select></div>
+          <div class="f"><label>שולחן עגול</label><select id="pRC"><option value="3.3"${sel(pr.roundCode, '3.3')}>Ø1000</option><option value="3.1"${sel(pr.roundCode, '3.1')}>Ø1100${pr.basic ? ', או 1000 אם צפוף' : ''}</option><option value="3.2"${sel(pr.roundCode, '3.2')}>Ø1200</option></select></div>
           <div class="f"><label>גיל (גובה הריהוט)</label><select id="pAge"><option value="young"${sel(pr.age || 'young', 'young')}>גנים וא'-ב': שולחן 55, מושב 30</option><option value="older"${sel(pr.age, 'older')}>ג'-ו': שולחן 64, מושב 38</option><option value="teen"${sel(pr.age, 'teen')}>תיכון: שולחן 76, מושב 46</option></select></div>
           <div class="f"><label>כיסא</label><select id="pCC"><option value="4.1"${sel(pr.chairCode, '4.1')}>מושב 300</option><option value="4.2"${sel(pr.chairCode, '4.2')}>מושב 340</option><option value="Y8"${sel(pr.chairCode, 'Y8')}>כיסא תלמיד (יאשה)</option></select></div>
           <div class="f"><label>תוספות</label><label class="chk"><input type="checkbox" id="pSC"${pr.softCorner ? ' checked' : ''}> שטיח ופופים</label><label class="chk"><input type="checkbox" id="pCart"${pr.cart || P.items.some(i => i.code === 'A1') ? ' checked' : ''}> עגלת כלים</label></div>
@@ -752,7 +752,7 @@ function viewPlan() {
   const val = (id, d) => $(id) ? +$(id).value : d;
   // כמות השולחנות באמצע. roundTables = בקשה מפורשת לשולחנות עגולים (נכנסים בכל מקרה), לכן כשבאמצע יש סוג אחר הכמות נרשמת ב-midTables
   const midPref = () => { const n = $('pT').value ? +$('pT').value : null, m = $('pMid') ? $('pMid').value : 'auto', old = (P.prefs || {}).roundTables; return stage || (zones && m !== 'auto' && m !== 'round') ? { midTables: n, roundTables: stage && old != null ? old : null } : { midTables: null, roundTables: n }; };
-  const prefs = () => { const ex = collectExtras(); return { seating: $('pSeat').value, middle: $('pMid') ? $('pMid').value : pr.middle, benchRows: val('pBR', pr.benchRows), benchesPerRow: val('pBP', pr.benchesPerRow), chairsPerSide: val('pCS', pr.chairsPerSide), ...midPref(), stage: stage || undefined, corner: P.prefs && P.prefs.corner, printers: P.prefs ? P.prefs.printers : undefined, chairsPerRound: +$('pCR').value, ...benchPref(), roundCode: $('pRC').value, chairCode: $('pCC').value, age: $('pAge').value, softCorner: $('pSC').checked, cart: $('pCart').checked, panelFull: true, extras: ex.extras, sizes: ex.sizes, removed: Object.assign({}, P.prefs && P.prefs.removed), powerRows: P.prefs && P.prefs.powerRows }; };
+  const prefs = () => { const ex = collectExtras(); return { seating: $('pSeat').value, middle: $('pMid') ? $('pMid').value : pr.middle, benchRows: val('pBR', pr.benchRows), benchesPerRow: val('pBP', pr.benchesPerRow), chairsPerSide: val('pCS', pr.chairsPerSide), ...midPref(), stage: stage || undefined, ...(P.prefs && P.prefs.basic ? { basic: true } : {}), corner: P.prefs && P.prefs.corner, printers: P.prefs ? P.prefs.printers : undefined, chairsPerRound: +$('pCR').value, ...benchPref(), roundCode: $('pRC').value, chairCode: $('pCC').value, age: $('pAge').value, softCorner: $('pSC').checked, cart: $('pCart').checked, panelFull: true, extras: ex.extras, sizes: ex.sizes, removed: Object.assign({}, P.prefs && P.prefs.removed), powerRows: P.prefs && P.prefs.powerRows }; };
   ['pSeat', 'pMid', 'pBR', 'pBP', 'pCS', 'pT', 'pCR', 'pBC', 'pRC', 'pCC', 'pAge', 'pSC', 'pCart'].filter(id => $(id)).forEach(id => $(id).onchange = () => { pushHistory(); const next = prefs(); if (id === 'pSeat') { adopt(); next.extras = collectExtras().extras; next.sizes = collectExtras().sizes; } if (stage && (id === 'pT' || id === 'pMid')) next.roundTables = null; P.prefs = next; P.lastDesign = null; relayout(P); P.prompt = null; save(); viewPlan(); });
   bindStage(viewPlan); if ($('stChange')) $('stChange').onclick = () => go('room');
   $('see3d').onclick = () => open3d(P.name + ' · הסידור הנוכחי', P.room, P.items, P.centralWall, P.look, offerList(P.items));
@@ -1783,6 +1783,8 @@ function viewQuote() {
   if (!q.date) q.date = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   if (!q.days) q.days = 30;
   const T = Object.assign({ free: 4, hours: 20, rate: 600 }, q.training), chosen = () => q.extras.some(x => x.id === 'training');
+  // לוח הצל של יאשה: תוספת לבחירה במחיר מיוחד, מחוץ לסכום. מופיע מעצמו בחבילת הבסיס לגן, ולא כשהוא כבר בחדר או בסכום
+  const shIn = () => P.items.some(i => i.code === 'Y1') || q.extras.some(x => x.id === 'shadow'), shOn = () => (q.shadowOn != null ? q.shadowOn : !!(P.prefs && P.prefs.basic)) && !shIn(), sh = () => E.shadowOffer(q.shadowMarkup);
   // ההקדמה לא מבטיחה ריהוט שהוסר מההצעה
   const defaults = () => { const gone = new Set(packs().off.map(o => String(o.id).split(':')[0])); return quoteDefaults(Object.assign({}, P, { items: P.items.filter(i => !gone.has(i.code) && !(gone.has('SFT') && (i.code === 'C1' || i.code === 'C2'))) }), E, r2, doc); };
   let def = defaults();
@@ -1810,6 +1812,8 @@ function viewQuote() {
       ${F('addons', 'תוספות אפשריות, בלי מחיר (שורה לכל תוספת)', `<textarea data-q="addons" rows="5">${esc(val('addons'))}</textarea>`)}
       <div class="f"><label>הדרכת צוות</label><div class="qtr"><label>שעות כלולות <input type="number" min="0" data-tr="free" value="${T.free}"></label><label>שעות בחבילה <input type="number" min="0" data-tr="hours" value="${T.hours}"></label><label>₪ לשעה <input type="number" min="0" data-tr="rate" value="${T.rate}"></label></div>
         <span class="hint">השעות הכלולות מופיעות בלי חיוב. החבילה מופיעה כתוספת לבחירה, מחוץ לסכום. 0 = לא יופיע.</span> <button class="lnk" id="qTrain">הלקוח בחר בחבילה: להוסיף לסכום</button></div>
+      ${shIn() ? '' : `<div class="f"><label>לוח צל, תוספת במחיר מיוחד</label><div class="qtr"><label><input type="checkbox" id="shOn"${shOn() ? ' checked' : ''}> להציע בהצעה</label><label>רווח % <input type="number" min="0" id="shPct" value="${sh().markup}"></label></div>
+        <span class="hint" id="shInfo"></span> <button class="lnk" id="shAdd">הלקוח בחר בלוח הצל: להוסיף לסכום</button></div>`}
       ${F('age', 'התאמה לגיל', `<textarea data-q="age" rows="4">${esc(val('age'))}</textarea>`)}
       ${F('pay', 'תנאי תשלום (____ = קו למילוי)', `<textarea data-q="pay" rows="2">${esc(val('pay'))}</textarea>${q.payOld ? `<span class="hint">הנוסח הקודם בחדר הזה: ${esc(q.payOld)}</span>` : ''}`)}
       ${F('time', 'לוח זמנים', `<textarea data-q="time" rows="2" placeholder="אם נשאר ריק, יודפס קו למילוי">${esc(val('time'))}</textarea>`)}
@@ -1822,9 +1826,10 @@ function viewQuote() {
       <p class="hint" id="qMiss"></p>
     </div><div class="qcol"><div class="card noprint" id="qedit"></div><div class="report quote" id="qdoc"></div></div></div>`;
   const draw = () => {
-    $('qdoc').innerHTML = quoteDoc({ to: q.to, role: q.role, school: q.school, date: fmtDate(q.date), until: fmtDate(addDays(q.date, q.days)), intro: val('intro'), uses: val('uses'), addons: val('addons'), age: val('age'), training: { free: T.free, hours: chosen() ? 0 : T.hours, rate: T.rate }, ageGroup: P.prefs && P.prefs.age, stage: curStage(), pay: val('pay'), time: val('time'), excluded: val('excluded'), days: q.days, terms: val('terms'), quote: doc, pics: pics().filter(p => p.on) });
+    $('qdoc').innerHTML = quoteDoc({ to: q.to, role: q.role, school: q.school, date: fmtDate(q.date), until: fmtDate(addDays(q.date, q.days)), intro: val('intro'), uses: val('uses'), addons: val('addons'), age: val('age'), training: { free: T.free, hours: chosen() ? 0 : T.hours, rate: T.rate }, offers: shOn() ? [sh()].map(o => ({ name: o.name, size: o.size, price: o.price })) : [], ageGroup: P.prefs && P.prefs.age, stage: curStage(), pay: val('pay'), time: val('time'), excluded: val('excluded'), days: q.days, terms: val('terms'), quote: doc, pics: pics().filter(p => p.on) });
     paintSignFix($('qdoc')); tidyLabels($('qdoc'));
     $('qTrain').hidden = chosen() || !T.hours;
+    if ($('shOn')) { const o = sh(); $('shInfo').innerHTML = `ללקוח ${ils(o.price)}. עלות ${ils(o.cost)}, רווח ${ils(o.profit)}. מופיע מחוץ לסכום.`; $('shAdd').hidden = !shOn(); }
     const miss = [['to', 'שם'], ['school', 'בית ספר']].filter(m => !q[m[0]]).map(m => m[1]).concat(/_{3,}/.test(val('pay')) ? 'יתרת התשלום' : [], val('time').trim() && !/_{3,}/.test(val('time')) ? [] : 'לוח זמנים');
     $('qMiss').textContent = miss.length ? 'עוד לא מולא: ' + miss.join(', ') + '. בהצעה יישאר שם קו ריק.' : '';
   };
@@ -1847,6 +1852,11 @@ function viewQuote() {
   document.querySelectorAll('[data-pic]').forEach(el => el.onchange = () => { q.pics[el.dataset.pic] = el.checked; save(); draw(); });
   document.querySelectorAll('[data-tr]').forEach(el => el.oninput = () => { if (el.value === '') return; T[el.dataset.tr] = Math.max(0, +el.value || 0); q.training = Object.assign({}, T); save(); draw(); });
   $('qTrain').onclick = () => { q.extras.push({ id: 'training', name: 'חבילת הדרכה על עבודה במרחב', desc: T.hours + ' שעות הדרכה לצוות', cost: 0, price: T.hours * T.rate }); save(); viewQuote(); };
+  if ($('shOn')) {
+    $('shOn').onchange = () => { q.shadowOn = $('shOn').checked; save(); draw(); };
+    $('shPct').oninput = () => { if ($('shPct').value === '') return; q.shadowMarkup = Math.max(0, +$('shPct').value || 0); save(); draw(); };
+    $('shAdd').onclick = () => { const o = sh(); q.extras.push({ id: 'shadow', name: o.name, desc: o.size, cost: o.cost, price: o.price }); save(); viewQuote(); };
+  }
   $('qReset').onclick = () => { TEXTS.forEach(k => delete q[k]); save(); viewQuote(); };
   if ($('qMeasure')) $('qMeasure').onclick = () => go('room');
   if ($('qRender')) $('qRender').onclick = () => go('render');
