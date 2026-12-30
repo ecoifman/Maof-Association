@@ -209,7 +209,7 @@ function newProject(sample) {
 const LAYOUT_VER = '2026-12-29a'; // 29a = שלטים למדפסות ולמקדחה; c = קנבס ריק, d-e = קיר כוח, 24a = 18 מקומות גן–ב׳, 24b = סידור לפי אזורים, 24d = שולחנות נגרים כבדים בחלל גדול
 const staleLayout = p => p.layoutVer !== LAYOUT_VER && !((p.layoutVer === '2026-12-24d' || p.layoutVer === '2026-12-24c' && p.room.L * p.room.W < E.RULES.hugeRoom) && !(p.items || []).some(i => i.id === 'press' || i.id === 'printer0')); // 24d לא משנה חדרים קטנים יותר
 // המידות והפתחים שלפיהם סודר החדר. אם תוקנו אחר כך בשלב 1, הרהיטים צריכים סידור מחדש
-const roomKey = R => JSON.stringify([R.L, R.W, R.H, R.centralWall || null, (R.openings || []).map(o => [o.wall, o.type, o.offset, o.width, o.sill, o.height, o.depth || 0])]);
+const roomKey = R => JSON.stringify([R.L, R.W, R.H, R.centralWall || null, (R.openings || []).map(o => [o.wall, o.type, o.offset, o.width, o.sill, o.height, o.depth || 0])].concat(E.isCorner(R) ? [R.open] : []));
 /* תיקון מידות בשלב 1: מסדרים מחדש למידות החדשות ושומרים על הפריטים שנוספו */
 function relayoutToRoom(p) {
   const ex = collectExtras(p, !!(p.prefs && p.prefs.cart));
@@ -548,10 +548,24 @@ function measurePill() {
 const estNotes = t => String(t || '').split(/(?<=[.!?])\s+/).filter(x => !/קיר (ה)?מרכזי/.test(x)).join(' ');
 /* ---------- למי החדר (אייל 29.12): ההחלטה הראשונה. ממנה נגזרים הגבהים, הסידור, הצבעים, ההשראה והציוד ---------- */
 const curStage = () => (P.prefs && E.STAGES[P.prefs.stage]) ? P.prefs.stage : null;
-function setStage(stage) {
+/* פינה או חדר (אייל 30.12: "בגנים ברוב המקרים מדובר בפינה שרוצים להקצות"): בגן ברירת המחדל היא פינה עם 2 קירות. walls = הקירות שיש */
+const WALL_SETS = [['NW', 'שניים: למעלה ומשמאל'], ['NE', 'שניים: למעלה ומימין'], ['SW', 'שניים: למטה ומשמאל'], ['SE', 'שניים: למטה ומימין'], ['ENW', 'שלושה: פתוח למטה'], ['ESW', 'שלושה: פתוח למעלה'], ['ENS', 'שלושה: פתוח משמאל'], ['NSW', 'שלושה: פתוח מימין'], ['N', 'אחד: למעלה'], ['S', 'אחד: למטה'], ['W', 'אחד: משמאל'], ['E', 'אחד: מימין']];
+const wallSet = R => E.WALLS.filter(w => !E.isOpen(R, w)).sort().join('');
+function setPlace(open) {
+  if (!(P.prefs || {}).basic) return setStage('gan', open); // חדר גן שסודר לפני חבילת הבסיס עובר אליה
+  pushHistory(); const ex = collectExtras(P, !!P.prefs.cart); P.prefs = Object.assign({}, P.prefs, { extras: ex.extras, sizes: ex.sizes });
+  E.setOpen(P.room, open); P.lastDesign = null; P.prompt = null; themeShots = {}; relayout(P); save();
+}
+function setStage(stage, open) {
   const first = !!P.askStage;
   if (!first) { pushHistory(); Object.assign(P.history[P.history.length - 1], { toolsTier: P.toolsTier || 'ext', toolsCost: P.toolsCost != null ? P.toolsCost : null, toolsEdits: P.toolsEdits || {}, paint: P.paint !== false }); }
   const ex = collectExtras(P, !!(P.prefs && P.prefs.cart)); // מה שהוספת בעצמך נשאר
+  if (stage !== 'gan') E.setOpen(P.room, []);
+  else if (open) E.setOpen(P.room, open);
+  else if (first) { // המידות של חדר חדש הן רק דוגמה: לפינה בגן מתחילים מ-5×4 בלי פתחים
+    if (!P.photos.length && !P.estimate && !Object.keys(P.measured || {}).length && P.room.L === 6 && P.room.W === 7) Object.assign(P.room, { L: 5, W: 4, openings: [] });
+    E.setOpen(P.room, E.defaultOpen(P.room));
+  }
   P.prefs = E.stagePrefs(Object.assign({}, P.prefs, { extras: ex.extras, sizes: ex.sizes }), stage);
   P.look = E.stageLook(P.look, stage); P.toolsTier = 'age'; P.toolsCost = null; P.toolsEdits = {}; P.paint = !P.prefs.basic; // בחבילת הבסיס לגן הצביעה והאיורים הם תוספת (סימון בשלב 5)
   delete P.askStage; delete P.prevLayout; P.promptManual = false; P.prompt = null; P.lastDesign = null; themeShots = {}; designerRun = null;
@@ -561,7 +575,10 @@ function setStage(stage) {
 function stageOptsHtml() {
   const s = curStage(), p = P.prefs || {}; if (!s) return '';
   const opt = (v, n, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${n}</option>`;
-  return `<div class="f3 stopts">
+  const old = s === 'gan' && !p.basic, corner = E.isCorner(P.room), ws = wallSet(P.room);
+  return `${old ? '<div class="fitbox" style="margin-top:10px"><b>החדר סודר לפני עדכון חבילת הגן</b><div class="hint">לכן מופיעים בו מדפסת תלת-ממד ומשפטים שכבר לא חלק מהחבילה.</div><button class="btn sm" id="stNew" style="margin-top:6px">לסדר לפי חבילת הגן החדשה</button></div>' : ''}<div class="f3 stopts">
+    ${s === 'gan' ? `<div class="f"><label for="stPlace">המקום</label><select id="stPlace">${opt('corner', 'פינה פתוחה בתוך הגן', corner ? 'corner' : 'room')}${opt('room', 'חדר סגור', corner ? 'corner' : 'room')}</select></div>` : ''}
+    ${s === 'gan' && corner ? `<div class="f"><label for="stWalls">הקירות שיש (לפי התוכנית)</label><select id="stWalls">${WALL_SETS.map(([k, n]) => opt(k, n, ws)).join('')}</select></div>` : ''}
     ${s === 'gan' ? `<div class="f"><label for="stCorner">בפינה הרכה</label><select id="stCorner">${Object.keys(E.CORNERS).map(k => opt(k, E.CORNERS[k], p.corner || (p.basic ? 'lego' : 'both'))).join('')}</select></div>` : ''}
     ${s === 'gan' && p.basic ? `<div class="f"><label>מעבר לחבילת הבסיס</label><label class="chk"><input type="checkbox" id="stFill"${p.fill ? ' checked' : ''}> למלא את החדר בפריטים לפי המקום</label></div>` : ''}
     ${s === 'elementary' ? `<div class="f"><label for="stAge">כיתות (גובה הריהוט)</label><select id="stAge">${opt('young', 'א׳ וב׳: שולחן 55, מושב 30', p.age)}${opt('older', 'ג׳ עד ו׳: שולחן 64, מושב 38', p.age)}</select></div>` : ''}
@@ -570,6 +587,9 @@ function stageOptsHtml() {
 function bindStage(refresh) {
   const set = o => { pushHistory(); const ex = collectExtras(P, !!(P.prefs && P.prefs.cart)); P.prefs = Object.assign({}, P.prefs, { extras: ex.extras, sizes: ex.sizes }, o); P.lastDesign = null; P.prompt = null; relayout(P); save(); refresh(); };
   if ($('stCorner')) $('stCorner').onchange = () => { const rm = Object.assign({}, P.prefs.removed); delete rm.SH1; delete rm.LG1; set({ corner: $('stCorner').value, removed: rm }); };
+  if ($('stNew')) $('stNew').onclick = () => { const keep = P.items; P.items = P.items.filter(i => i.code !== 'P1' && i.code !== 'QK2'); setStage('gan', P.room.open || []); P.history[P.history.length - 1].items = JSON.parse(JSON.stringify(keep)); save(); refresh(); toast('סודר מחדש לפי חבילת הגן. ↶ בשלב 2 מחזיר למה שהיה'); };
+  if ($('stPlace')) $('stPlace').onchange = () => { setPlace($('stPlace').value === 'corner' ? E.defaultOpen(P.room) : []); refresh(); };
+  if ($('stWalls')) $('stWalls').onchange = () => { P.wallsSet = true; const v = $('stWalls').value; setPlace(E.WALLS.filter(w => v.indexOf(w) < 0)); refresh(); };
   if ($('stFill')) $('stFill').onchange = () => set({ fill: $('stFill').checked });
   if ($('stAge')) $('stAge').onchange = () => set({ age: $('stAge').value });
   if ($('stPrn')) $('stPrn').onchange = () => { const rm = Object.assign({}, P.prefs.removed); delete rm.P1; set({ printers: +$('stPrn').value, removed: rm }); };
@@ -612,13 +632,13 @@ function viewRoom() {
         </div>
         <div class="f3">
           <div class="f"><label>אריח רצפה מ׳</label><input id="rT" type="number" step="0.01" value="${R.tile || 0.6}"></div>
-          <div class="f"><label>קיר מרכזי</label><select id="rCW"><option value="">אוטומטי</option>${E.WALLS.map(w => `<option value="${w}"${R.centralWall === w ? ' selected' : ''}>${E.WALL_NAMES[w]}</option>`).join('')}</select></div>
+          <div class="f"><label>קיר מרכזי</label><select id="rCW"><option value="">אוטומטי</option>${E.WALLS.filter(w => !E.isOpen(R, w)).map(w => `<option value="${w}"${R.centralWall === w ? ' selected' : ''}>${E.WALL_NAMES[w]}</option>`).join('')}</select></div>
           <div class="f"><label>&nbsp;</label><button class="btn ghost" id="addO">+ דלת / חלון</button></div>
         </div>
         <p class="hint">"מרחק" = מתחילת הקיר: בקירות צפון/דרום מהפינה המערבית (שמאל בתוכנית), בקירות מזרח/מערב מהפינה הדרומית (למטה).</p>
         <table class="t"><thead><tr><th>קיר</th><th>סוג</th><th>תיאור</th><th>מרחק</th><th>רוחב</th><th>אדן</th><th>גובה</th><th>בולט</th><th></th></tr></thead><tbody>
         ${(R.openings || []).map((o, i) => `<tr data-o="${i}">
-          <td><select data-k="wall">${E.WALLS.map(w => `<option${o.wall === w ? ' selected' : ''}>${w}</option>`).join('')}</select></td>
+          <td><select data-k="wall">${E.WALLS.filter(w => !E.isOpen(R, w)).map(w => `<option${o.wall === w ? ' selected' : ''}>${w}</option>`).join('')}</select></td>
           <td><select data-k="type">${[['door', 'דלת'], ['window', 'חלון']].map(t => `<option value="${t[0]}"${o.type === t[0] ? ' selected' : ''}>${t[1]}</option>`).join('')}</select></td>
           <td><input data-k="label" value="${esc(o.label || '')}" style="min-width:70px"></td>
           ${['offset', 'width', 'sill', 'height', 'depth'].map(k => `<td><input data-k="${k}" type="number" step="0.05" value="${o[k] || 0}" style="width:62px"></td>`).join('')}
@@ -647,7 +667,7 @@ function viewRoom() {
     o[k] = inp.type === 'number' ? parseFloat(inp.value) || 0 : inp.value; mini(); if (ev.type === 'change') save();
   }));
   document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { P.room.openings.splice(+b.dataset.rm, 1); save(); viewRoom(); });
-  $('addO').onclick = () => { P.room.openings.push({ id: E.uid('o'), wall: 'S', type: 'window', offset: 1, width: 1.2, sill: 0.9, height: 1.3, depth: 0, label: '' }); save(); viewRoom(); };
+  $('addO').onclick = () => { P.room.openings.push({ id: E.uid('o'), wall: E.WALLS.find(w => !E.isOpen(P.room, w)), type: 'window', offset: 1, width: 1.2, sill: 0.9, height: 1.3, depth: 0, label: '' }); save(); viewRoom(); };
   $('toPlan').onclick = () => { relayoutToRoom(P); save(); go('plan'); };
   $('est').onclick = estimate;
 }
@@ -659,7 +679,7 @@ async function estimate() {
     const room = r.room || {};
     const ms = P.measured || {}; // מה שנמדד בסרט מידה לא נדרס בהערכה חדשה
     ['L', 'W', 'H', 'tile'].forEach(k => { if (room[k] > 0 && !ms[k]) P.room[k] = r2(room[k]); });
-    if (Array.isArray(room.openings) && room.openings.length && !(ms.door || ms.window)) { P.room.openings = room.openings.map((o, i) => Object.assign({ id: 'o' + (i + 1), sill: 0, depth: 0, height: o.type === 'door' ? 2.1 : 1.2 }, o)); E.emptyCanvas(P.room); }
+    if (Array.isArray(room.openings) && room.openings.length && !(ms.door || ms.window)) { P.room.openings = room.openings.map((o, i) => Object.assign({ id: 'o' + (i + 1), sill: 0, depth: 0, height: o.type === 'door' ? 2.1 : 1.2 }, o)); E.emptyCanvas(P.room); if (E.isCorner(P.room)) { const op = P.room.open; delete P.room.shut; E.setOpen(P.room, P.wallsSet ? op : E.defaultOpen(P.room)); } }
     // קנבס ריק: הקיר המרכזי נבחר מהחלל עצמו, לא לפי מה שעומד בו היום (ה-AI נמנע מקיר הלוח)
     P.room.centralWall = null;
     (r.cameras || []).forEach(c => { const ph = P.photos[c.photo]; if (ph) ph.cam = { x: c.x, y: c.y, h: c.h || 1.5, yaw: c.yaw || 0, pitch: c.pitch || 0, fov: c.fov || 60 }; });
@@ -825,7 +845,7 @@ function viewPlan() {
   paint();
 }
 let planMore = false;
-function undoLast() { const h = (P.history || []).pop(); if (!h) return; Object.assign(P, h); P.lastDesign = null; P.prompt = null; save(); toast('בוטל'); }
+function undoLast() { const h = (P.history || []).pop(); if (!h) return; const op = h.open; delete h.open; Object.assign(P, h); if (op) { E.setOpen(P.room, op); P.layoutRoom = roomKey(P.room); } P.lastDesign = null; P.prompt = null; save(); toast('בוטל'); }
 
 /* ---------- צבעים ואווירה, רק בשלב 3 (אייל 24.12) ----------
    הפלטה צובעת קירות, שטיח, פופים וציור קיר. הרצפה נשארת כמו בחדר האמיתי, והרהיטים נשארים עץ */
@@ -861,7 +881,8 @@ function bindPalette(refresh) {
 }
 /* מבט בגובה עין אל קיר הכוח ואל קיר ההשראה שמולו */
 const OPP = { N: 'S', S: 'N', E: 'W', W: 'E' };
-const viewCams = () => { const cw = P.centralWall || 'N'; return [defaultCam(cw), Object.assign(defaultCam(OPP[cw]), { pitch: -14 })]; };
+const secondWall = () => { const cw = P.centralWall || 'N'; return !E.isOpen(P.room, OPP[cw]) ? OPP[cw] : E.WALLS.find(w => w !== cw && !E.isOpen(P.room, w)) || null; }; // בפינה: הקיר השני שיש
+const viewCams = () => { const cw = P.centralWall || 'N', w2 = secondWall(); return [defaultCam(cw), Object.assign(defaultCam(w2 || cw), { pitch: -14 })]; };
 /* ---------- סוכן מעצב ---------- */
 function bindDesigner(refresh) {
   if (!$('dzGo')) return;
@@ -924,7 +945,7 @@ function bindDesigner(refresh) {
 const bulkable = k => { const c = C[k]; return !c.comfort && c.type !== 'chair' && c.type !== 'bench' && !(c.type === 'panel' && !c.extra); };
 function designCatalog() { return Object.keys(C).filter(k => !C[k].base).map(k => { const c = C[k]; return { code: k, name: c.name, type: c.type, w: c.w, d: c.d, h: c.h, sizes: c.scales ? Object.keys(c.scales) : undefined, group: c.group, supplier: c.supplier, ages: c.ages, noPriceYet: c.unpriced, fixedBySpec: c.type === 'bench' || (c.type === 'panel' && !c.extra) || undefined }; }); }
 function designState() {
-  return { room: { L: P.room.L, W: P.room.W, H: P.room.H, openings: (P.room.openings || []).map(o => ({ wall: o.wall, type: o.type, label: o.label, offset: o.offset, width: o.width })) }, centralWall: P.centralWall,
+  return { room: { L: P.room.L, W: P.room.W, H: P.room.H, openSides: P.room.open || undefined, openings: (P.room.openings || []).map(o => ({ wall: o.wall, type: o.type, label: o.label, offset: o.offset, width: o.width })) }, centralWall: P.centralWall,
     items: E.bom(P.items, P.material).map(r => ({ code: r.code, name: r.name, qty: r.qty, size: r.size || undefined })), prefs: P.prefs, look: E.lookOf(P.look), material: P.material || 'birch', notes: P.style || '' };
 }
 function designOutHtml(d) {
@@ -1060,7 +1081,7 @@ function paintSel() {
   if ($('swap')) $('swap').onchange = () => { it.code = $('swap').value; upd(); };
   $('delIt').onclick = () => { deleteItem(it.id); paint(); };
 }
-function snapshot() { return JSON.parse(JSON.stringify({ items: P.items, prefs: P.prefs, look: P.look || null, material: P.material || 'birch', style: P.style || '', centralWall: P.centralWall, layoutNotes: P.layoutNotes })); }
+function snapshot() { return JSON.parse(JSON.stringify({ items: P.items, prefs: P.prefs, look: P.look || null, material: P.material || 'birch', style: P.style || '', centralWall: P.centralWall, layoutNotes: P.layoutNotes, open: P.room.open || [] })); }
 /* מחיקת פריט (כפתור, או מקש Delete בתוכנית ובתלת-ממד): יחד עם הכיסאות הצמודים אליו, אפשר לבטל,
    ונזכר ב"הוסרו על ידך" כדי שסידור מחדש לא יחזיר אותו */
 function deleteItem(id) {
@@ -1291,7 +1312,7 @@ function view3d() {
       </div></details>
     </div>
     <div><div class="row" style="margin-bottom:8px"><button class="btn" id="r3d">✨ הדמיה מהזווית הזו</button><button class="btn ghost" id="real3d" title="תאורה אמיתית על הסידור המדויק, במחשב שלך, בלי קרדיטים">☀️ תמונה ריאליסטית</button><label class="hint"><input type="checkbox" id="lblOn"${showLabels() ? ' checked' : ''}> 🏷 תוויות הסבר</label><span class="hint">שולח את התלת-ממד כפי שהוא מוצג עכשיו${photoSel ? ' יחד עם התמונה הנבחרת' : ''} ל-Higgsfield. הגדלים והמיקומים נשמרים.</span></div>
-    <div class="row views" role="group" aria-label="מבט"><button class="btn ghost sm" data-view="0">קיר הכוח</button><button class="btn ghost sm" data-view="1">קיר ההשראה</button><button class="btn ghost sm" data-view="top">מבט מלמעלה</button></div>
+    <div class="row views" role="group" aria-label="מבט"><button class="btn ghost sm" data-view="0">קיר הכוח</button>${secondWall() ? `<button class="btn ghost sm" data-view="1">${E.isCorner(P.room) ? 'הקיר השני' : 'קיר ההשראה'}</button>` : ''}<button class="btn ghost sm" data-view="top">מבט מלמעלה</button></div>
     <div id="three">${photoSel ? `<img class="overlay" id="ov" src="${(P.photos.find(p => p.id === photoSel) || {}).data}" style="opacity:.45">` : ''}</div>
     <p class="hint">כל הגדלים בסצנה במטרים אמיתיים מהקטלוג. הצבעים לפי המראה שנבחר לחדר.</p></div></div>`;
   const host = $('three');
@@ -1685,6 +1706,8 @@ function defaultCam(toWall) {
   // עומדים ליד הקיר שמול הקיר המרכזי ומסתכלים אליו
   const R = P.room, cw = toWall || P.centralWall || 'N';
   const pos = { N: { x: R.L / 2, y: 0.35, yaw: 0 }, S: { x: R.L / 2, y: R.W - 0.35, yaw: 180 }, E: { x: 0.35, y: R.W / 2, yaw: 90 }, W: { x: R.L - 0.35, y: R.W / 2, yaw: -90 } }[cw];
+  // בפינה עומדים בתוך הגן, 1.3 מ׳ מחוץ לצד הפתוח, ורואים את כולה
+  if (E.isOpen(R, OPP[cw])) { if (cw === 'N') pos.y = -1.3; else if (cw === 'S') pos.y = R.W + 1.3; else if (cw === 'E') pos.x = -1.3; else pos.x = R.L + 1.3; }
   // הסוכך של פינת הצל לא מסתיר את המבט: אם הנקודה מתחתיו, עומדים לפניו
   P.items.filter(i => C[i.code] && C[i.code].type === 'shade').forEach(i => {
     const b = E.bbox(E.footprint(i)), m = 0.25; if (pos.x < b.x0 - m || pos.x > b.x1 + m || pos.y < b.y0 - m || pos.y > b.y1 + m) return;

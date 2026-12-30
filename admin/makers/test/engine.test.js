@@ -447,10 +447,24 @@ console.log('OK12');
     const a = lay(room), b = lay(room, { fill: true }), add = b.items.filter(i => /^fill-/.test(i.id)), money = r => E.pricing(r.items, { stage: 'gan' });
     assert.ok(add.length >= min, 'filled ' + add.length); assert.ok(add.every(i => i.auto), 'removing one is remembered');
     assert.deepStrictEqual(E.validate(room, b.items).filter(i => i.level !== 'info'), []); assert.ok(money(b).profit > money(a).profit);
-    assert.ok(n(b, 'LG1') >= n(a, 'LG1')); assert.strictEqual(n(b, 'Y1', 'SH1', 'P1'), 0); assert.strictEqual(b.items.filter(i => /^quote-/.test(i.id)).length, 3);
+    assert.ok(n(b, 'LG1') >= n(a, 'LG1')); assert.strictEqual(n(b, 'Y1', 'SH1', 'P1'), 0); assert.strictEqual(b.items.filter(i => /^quote-/.test(i.id)).length, 2);
     add.forEach(i => { const f = E.bbox(E.footprint(i)); b.items.filter(t => /^(rt|lego)/.test(t.id)).forEach(t => { const g = E.bbox(E.footprint(t)); assert.ok(Math.hypot(Math.max(0, g.x0 - f.x1, f.x0 - g.x1), Math.max(0, g.y0 - f.y1, f.y0 - g.y1)) >= 0.59, i.id + ' near ' + t.id); }); });
   });
   console.log('OK30 kindergarten fill');
+  // פינה פתוחה בתוך הגן, ובלי מדפסת ובלי "אופס" בברירת המחדל (אייל 30.12)
+  const oldGan = E.stagePrefs({ seating: 'zones' }, 'gan'); delete oldGan.basic; delete oldGan.fill;
+  [oldGan, E.stagePrefs({ seating: 'zones' }, 'gan')].forEach(q => assert.strictEqual(LS.bestLayout(big, q).items.filter(i => i.code === 'P1' || i.code === 'QK2').length, 0));
+  const w0 = { id: 'w', wall: 'E', type: 'window', offset: 1, width: 1.5, sill: 0.9, height: 1.2 };
+  [[5, 4, 'SE'], [3.6, 3.4, 'NE'], [6, 5, 'SW'], [5, 3.5, 'SEW'], [4, 4, 'S'], [4, 3.5, 'NW']].forEach(([L, W, op]) => {
+    const R = E.setOpen({ L, W, H: 2.8, openings: [Object.assign({}, w0), Object.assign({}, door)] }, op.split('')), b = LS.bestLayout(R, E.stagePrefs({ seating: 'zones' }, 'gan'));
+    assert.ok(R.openings.every(o => op.indexOf(o.wall) < 0)); assert.ok(op.indexOf(b.centralWall) < 0);
+    assert.ok(b.items.every(i => !i.wall || op.indexOf(i.wall) < 0), 'nothing hangs on an open side'); assert.ok(b.items.every(i => { const f = E.bbox(E.footprint(i)); return f.x0 > -0.05 && f.y0 > -0.05 && f.x1 < L + 0.05 && f.y1 < W + 0.05; }), 'inside');
+    assert.ok(b.items.find(i => i.id === 'bench').w <= 3 && (b.items.some(i => i.id === 'shelf') || b.notes.some(t => /לספריית החומרים/.test(t))) && b.items.some(i => i.id === 'rt0'), 'base ' + op);
+    assert.deepStrictEqual(E.validate(R, b.items).filter(i => i.level === 'error'), []);
+    E.setOpen(R, []); assert.ok(!R.open && !R.shut && R.openings.length === 2, 'openings come back');
+  });
+  assert.deepStrictEqual(E.defaultOpen({ L: 5, W: 4, H: 2.8, openings: [] }), ['S', 'E']);
+  console.log('OK31 kindergarten corner');
 }
 {
   // ערכת כלים לגן לפי חוזר מנכ״ל 0390 (אייל 30.12)
