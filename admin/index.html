@@ -197,7 +197,7 @@ var TILES = [
   { key: 'profit', ic: '💹', c: '#dcfce7', name: 'רווחיות ותזרים', desc: 'רווח חודשי מהירידים, עלות לליד וצפי תזרים לשישה חודשים', admin: true },
   { key: 'suppliers', ic: '🏭', c: '#e0f2fe', name: 'ספקים', desc: 'ספקי חינוך: מיילים, קטלוג ומחירי עלות — מתעדכנים אוטומטית' },
   { key: 'makers', ic: '🛠', c: '#ccfbf1', name: 'חדרי מייקרים', desc: 'תמונות של חדר ← תכנון לפי תקן מעוף, תלת-ממד בפרופורציות אמיתיות, הדמיה ורשימת כמויות', href: 'makers/' },
-  { key: 'amuta', ic: '🏛', c: '#fef9c3', name: 'ניהול עמותה', desc: 'מסמכי העמותה בסדר כרונולוגי: פרוטוקולים, מכתבים, דיווחים לרשם ולוח זמנים', href: 'https://drive.google.com/drive/folders/1V9KEluOVnavR0nQt4m0ZOC2XpjA-4lV4', admin: true },
+  { key: 'amuta', ic: '🏛', c: '#fef9c3', name: 'ניהול עמותה', desc: 'מסמכי העמותה בסדר כרונולוגי: פרוטוקולים, מכתבים, דיווחים לרשם ולוח זמנים', admin: true },
   { key: 'users', ic: '🔐', c: '#e0f2fe', name: 'משתמשים והרשאות', desc: 'מי נכנס למערכת ולאילו מודולים', admin: true }
 ];
 var MOD_NAMES = { leads: 'לידים', activities: 'יומן פעילות', hours: 'דיווחי שעות', reports: 'דיווחי מדריכים', materials: 'חומרים', quotes: 'הצעות מחיר', mailing: 'תפוצה', suppliers: 'ספקים', makers: 'חדרי מייקרים' };
@@ -337,7 +337,7 @@ function render() {
   document.querySelectorAll('[data-go]').forEach(function (b) { b.onclick = function () { go(b.getAttribute('data-go')); }; });
   $('ub').onclick = function (e) { e.stopPropagation(); S.menu = !S.menu; render(); };
   if (S.menu) { $('mpw').onclick = function () { S.menu = false; render(); pwModal(); }; $('mlo').onclick = function () { S.menu = false; logout(); }; }
-  ({ home: viewHome, hours: viewHours, users: viewUsers, materials: viewMaterials, quotes: viewQuotes, suppliers: viewSuppliers, mailing: viewMailing, site: viewSite, profit: viewProfit }[S.view] || viewHome)();
+  ({ home: viewHome, hours: viewHours, users: viewUsers, materials: viewMaterials, quotes: viewQuotes, suppliers: viewSuppliers, mailing: viewMailing, site: viewSite, profit: viewProfit, amuta: viewAmuta }[S.view] || viewHome)();
 }
 document.addEventListener('click', function () { if (S.menu) { S.menu = false; render(); } });
 function go(v) { S.view = v; S.menu = false; window.scrollTo(0, 0); render(); }
@@ -378,6 +378,29 @@ function viewSite() {
       return '<a class="tile" href="' + l.u + '" target="_blank" rel="noopener"><span class="ti" style="--tc:#e0e7ff">' + l.ic + '</span><h3>' + esc(l.t) + '</h3><p>' + esc(l.d) + '</p><span class="ext">↗</span></a>';
     }).join('') + '</div>';
   $('siteBoth').onclick = function () { SITE_LINKS.forEach(function (l) { window.open(l.u, '_blank', 'noopener'); }); };
+}
+
+/* ---------- ניהול עמותה ---------- */
+// המסמכים עצמם נמצאים בתיקיות פרטיות בדרייב; כאן רק קישורים. אין להוסיף לריפו מסמכים או פרטים אישיים.
+var AMUTA_DRIVE = 'https://drive.google.com/drive/folders/';
+var AMUTA_DOC = 'https://docs.google.com/document/d/';
+var AMUTA_LINKS = [
+  { ic: '🧭', t: 'מפת דרכים', d: 'שלבי העבודה ואילו מסמכים יוצאים בכל שלב', u: AMUTA_DOC + '1fYCnf3SwidiwsP4BA46wSD2iXuawoqtHT02LG7Isk4c/edit' },
+  { ic: '🗂', t: 'אינדקס ויומן תיעוד', d: 'לוח זמנים ומה נעשה ומתי', u: AMUTA_DOC + '1XBtrhcn7QBGQVB5pQ1IcycSd0asPn5gKsf49IFdsgW0/edit' },
+  { ic: '📜', t: 'תקנון ורישום העמותה', d: 'תקנון בתוקף, תקנון מקורי, טופסי הרישום ותעודה', u: AMUTA_DRIVE + '1ptVR2p_iWOkGvZzxtWhwFfcluH4C81Qm' },
+  { ic: '✅', t: 'אישורים ותעודות', d: 'אישור ניהול תקין ואישורי דיווח', u: AMUTA_DRIVE + '1YTueGU8CPEygUqF0MuyqfPBypuCBlbic' },
+  { ic: '📁', t: 'ניהול תקין 2025', d: 'דוחות 2024 ופרוטוקולים', u: AMUTA_DRIVE + '1PPGigt3tvVuT7NF3cOP_eNt8lATvxzhg' },
+  { ic: '📁', t: 'ניהול תקין 2026', d: 'השלמות לרשם, דוחות ומורשי חתימה', u: AMUTA_DRIVE + '1EqZGbs2Z5q-Y0uLp8Z8oamhH4HOj6QLl' },
+  { ic: '🛠', t: 'ניהול תקין 2027 (בטיפול)', d: 'מכתבים, פרוטוקולים, נהלים, טופס 6 ודוחות 2025', u: AMUTA_DRIVE + '1cmRvr6e7jr03aGooH0AtGe8Q0AF6xbyt' }
+];
+function viewAmuta() {
+  if (!isAdmin()) return viewHome();
+  $('main').innerHTML =
+    '<div class="hello"><div><h1>ניהול עמותה</h1><p>כל מסמכי הניהול התקין, לפי שנים. הקבצים נשמרים בדרייב פרטי.</p></div>' +
+    '<a class="btn" href="' + AMUTA_DRIVE + '1V9KEluOVnavR0nQt4m0ZOC2XpjA-4lV4" target="_blank" rel="noopener">כל התיקייה</a></div>' +
+    '<div class="tiles">' + AMUTA_LINKS.map(function (l) {
+      return '<a class="tile" href="' + l.u + '" target="_blank" rel="noopener"><span class="ti" style="--tc:#fef9c3">' + l.ic + '</span><h3>' + esc(l.t) + '</h3><p>' + esc(l.d) + '</p><span class="ext">↗</span></a>';
+    }).join('') + '</div>';
 }
 
 /* ---------- רווחיות ותזרים ---------- */
