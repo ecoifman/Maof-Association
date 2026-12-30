@@ -139,11 +139,22 @@
   /* פינה בתוך חלל גדול (אייל 30.12: "בגנים ברוב המקרים מדובר בפינה"): room.open = הצדדים בלי קיר. שום דבר לא נתלה ולא נצמד אליהם */
   function isOpen(room, w) { return !!(room && room.open && room.open.indexOf(w) >= 0); }
   function isCorner(room) { return !!(room && room.open && room.open.length); }
+  function isBorder(o) { return o.type === 'low' || o.type === 'wall'; }
+  /* הקטעים שבאמת פתוחים לאורך צד פתוח, בין המחיצות וקטעי הקיר */
+  function openGaps(room, w) {
+    var len = wallLen(room, w), cur = 0, out = []; if (!isOpen(room, w)) return out;
+    (room.openings || []).filter(function (o) { return o.wall === w && isBorder(o); }).map(function (o) { return [o.offset, o.offset + o.width]; }).sort(function (a, b) { return a[0] - b[0]; }).concat([[len, len]]).forEach(function (q) {
+      if (q[0] - cur > 0.05) out.push([round2(cur), round2(Math.min(q[0], len))]); cur = Math.max(cur, q[1]); });
+    return out;
+  }
+  /* צד שיש בו מחיצה או קיר רק בחלק מהאורך: זו חזית פתוחה עם גבולות, ולא קיר */
+  function partFront(room, w) { return (room.openings || []).concat(room.shut || []).some(function (o) { return o.wall === w && (o.type === 'wall' || o.type === 'low' && o.width < 0.85 * wallLen(room, w)); }); }
   /* קובע אילו צדדים פתוחים. פתחים על צד פתוח נשמרים בצד (room.shut) וחוזרים כשהקיר חוזר */
   function setOpen(room, open) {
     var all = (room.openings || []).concat(room.shut || []);
     room.open = WALLS.filter(function (w) { return (open || []).indexOf(w) >= 0; }); if (room.open.length > 3) room.open = room.open.slice(0, 3);
-    room.openings = all.filter(function (o) { return !isOpen(room, o.wall); }); room.shut = all.filter(function (o) { return isOpen(room, o.wall); });
+    // על צד פתוח נשארים רק הגבולות שלו: מחיצה נמוכה (low) וקטע קיר מלא (wall)
+    room.openings = all.filter(function (o) { return isOpen(room, o.wall) ? isBorder(o) : o.type !== 'wall'; }); room.shut = all.filter(function (o) { return isOpen(room, o.wall) ? !isBorder(o) : o.type === 'wall'; }); // קטע קיר על צד סגור ממתין בצד
     if (!room.open.length) { delete room.open; delete room.shut; } else if (!room.shut.length) delete room.shut;
     if (isOpen(room, room.centralWall)) room.centralWall = null;
     return room;
@@ -153,14 +164,20 @@
   function defaultOpen(room, yaws) {
     var all = (room.openings || []).concat(room.shut || []), r0 = Object.assign({}, room, { open: null, openings: all }), best = null;
     var free = function (w) { return freeSegmentsZ(r0, w, 0.3, 2).reduce(function (a, q) { return Math.max(a, q[1] - q[0]); }, 0); };
-    var real = WALLS.filter(function (w) { return all.some(function (o) { return o.wall === w; }); });
-    var seen = WALLS.filter(function (w) { return real.indexOf(w) >= 0 || (yaws || []).some(function (y) { return ['N', 'E', 'S', 'W'][((Math.round(y / 90) % 4) + 4) % 4] === w; }); });
+    var front = WALLS.filter(function (w) { return partFront(room, w); }), real = WALLS.filter(function (w) { return front.indexOf(w) < 0 && all.some(function (o) { return o.wall === w; }); });
+    var seen = WALLS.filter(function (w) { return front.indexOf(w) < 0 && (real.indexOf(w) >= 0 || (yaws || []).some(function (y) { return ['N', 'E', 'S', 'W'][((Math.round(y / 90) % 4) + 4) % 4] === w; })); });
     if (seen.length > 3) seen = real; // צילמו לכל הכיוונים: רק חלון או דלת מעידים על קיר
     [['N', 'W'], ['N', 'E'], ['S', 'W'], ['S', 'E']].forEach(function (c) {
-      var sc = free(c[0]) + free(c[1]) + 100 * c.filter(function (w) { return seen.indexOf(w) >= 0; }).length;
+      var sc = free(c[0]) + free(c[1]) + 100 * c.filter(function (w) { return seen.indexOf(w) >= 0; }).length - 1000 * c.filter(function (w) { return front.indexOf(w) >= 0; }).length;
       if (!best || sc > best.sc + 0.05) best = { sc: sc, c: c };
     });
     return WALLS.filter(function (w) { return best.c.indexOf(w) < 0 && seen.indexOf(w) < 0; });
+  }
+
+  /* חדר ישן שסומן כפתוח בצד שיש בו חלון או דלת, או שצולם: מחזיר את הצדדים הפתוחים הנכונים, או null אם אין מה לתקן (אייל 30.12: "אין את גבולות הנישה") */
+  function provenOpen(room, yaws) {
+    if (!isCorner(room)) return null;
+    var next = defaultOpen(room, yaws); return next.length && next.length < room.open.length ? next : null;
   }
 
   /* נישה (אייל 30.12): 3 קירות וחזית פתוחה. החזית = צד בלי חלון ובלי דלת, שלא צולם, ומביניהם הארוך; מחיצה נמוכה היא סימן לחזית */
@@ -168,7 +185,7 @@
     var all = (room.openings || []).concat(room.shut || []), best = null;
     ['S', 'E', 'W', 'N'].forEach(function (w) {
       var sc = wallLen(room, w) * 0.1, on = all.filter(function (o) { return o.wall === w; });
-      if (on.some(function (o) { return o.type === 'window'; })) sc -= 10; if (on.some(function (o) { return o.type === 'door'; })) sc -= 5; if (on.some(function (o) { return o.type === 'low'; })) sc += 5;
+      if (on.some(function (o) { return o.type === 'window'; })) sc -= 10; if (on.some(function (o) { return o.type === 'door'; })) sc -= 5; if (on.some(isBorder)) sc += 5;
       if ((yaws || []).some(function (y) { return ['N', 'E', 'S', 'W'][((Math.round(y / 90) % 4) + 4) % 4] === w; })) sc -= 3;
       if (!best || sc > best.sc + 1e-6) best = { sc: sc, w: w };
     });
@@ -2146,8 +2163,8 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
     return [
       opts && opts.overview ? overviewText(opts) : '',
       'Edit this image: turn this simple 3D render into a photorealistic photograph of the same school maker room for ' + (teen ? 'high school students aged 15 to 18, with furniture at adult height, looking like a professional workshop' : items.some(function (i) { return i.seat >= 0.36; }) ? 'children aged 8 to 12 (grades 3-6), with furniture at their height' : 'young children aged 4 to 8 (kindergarten to grade 2), with low child-size furniture') + '.',
-      'Keep the exact same camera, framing, perspective and room shape, and every object in exactly the same position, size, count, orientation and colour. Do not add, remove, duplicate, move or resize anything. Empty walls stay empty and empty floor stays empty: no whiteboard, notice board, posters, air conditioner, cabinets or furniture that are not drawn (the room is designed from an empty shell). ' + (opts && opts.overview ? '' : view ? 'This camera sees only part of the room: show only furniture, shelves, machines and wall pictures that are visible in the image, and invent none. ' : '') + (plant ? '' : 'No plants. ') + (isCorner(room) ? 'This is an OPEN CORNER inside a larger kindergarten classroom, not a closed room: only the walls drawn exist, the other sides are open, and the floor and the plain walls simply continue into the kindergarten. Do not add walls, partitions, doors, windows or furniture there.' : 'Anything outside the room stays a plain light grey background.'),
-      (room.openings || []).some(function (o) { return o.type === 'low' && (!view || view.walls[o.wall]); }) ? 'One side is a LOW PARTITION WALL, exactly as high as drawn, with a plain top edge. Above it is open air and the rest of the kindergarten: never raise it to the ceiling, no glass on it.' : '',
+      'Keep the exact same camera, framing, perspective and room shape, and every object in exactly the same position, size, count, orientation and colour. Do not add, remove, duplicate, move or resize anything. Empty walls stay empty and empty floor stays empty: no whiteboard, notice board, posters, air conditioner, cabinets or furniture that are not drawn (the room is designed from an empty shell). ' + (opts && opts.overview ? '' : view ? 'This camera sees only part of the room: show only furniture, shelves, machines and wall pictures that are visible in the image, and invent none. ' : '') + (plant ? '' : 'No plants. ') + (isCorner(room) && room.open.length === 1 ? 'This is a NICHE, a recess inside a larger kindergarten: solid walls on three sides that end exactly at the open front, where their thickness is visible. The space is exactly as wide and as deep as drawn: do not widen it, do not continue its side walls past the front edge, and do not open or remove any wall. Outside the front there is only a plain, softly lit floor, with no furniture. Do not add walls, partitions, doors or windows that are not drawn.' : isCorner(room) ? 'This is an OPEN CORNER inside a larger kindergarten classroom, not a closed room: only the walls drawn exist, the other sides are open, and the floor and the plain walls simply continue into the kindergarten. Do not add walls, partitions, doors, windows or furniture there.' : 'Anything outside the room stays a plain light grey background.'),
+      (room.openings || []).some(function (o) { return o.type === 'low' && (!view || view.walls[o.wall] || (view.fronts || []).indexOf(o.wall) >= 0); }) ? 'There is a LOW PARTITION WALL, exactly as high and as long as drawn, with a plain top edge. Above it is open air and the rest of the kindergarten: never raise it to the ceiling, no glass on it.' : '',
       'Only upgrade materials, textures and lighting: ' + mats + '.',
       'Make it look like a real professional interior photograph: physically accurate light and soft shadows, real wood grain, fine material detail, natural colour, slight depth of field, no CGI or cartoon look.',
       lookPrompt(look, room, items, view) + (view && view.windows === 0 ? ' There is NO window in this picture: every wall shown is solid, so draw no window, no glass and no outdoor view. Soft even daylight comes from behind the camera, with gentle bounce light on the walls and ceiling, like a real daytime interior photograph. Clean and tidy.' : ' Every window stays exactly as drawn: same size, position, sill height, white aluminium frames and panes. Bright natural daylight streams in through these windows only, with soft sunlit patches on the floor exactly where they are drawn, gentle bounce light on the walls and ceiling, and through the glass a softly overexposed outdoor view of sky and trees, like a real daytime interior photograph. Clean and tidy.'),
@@ -2426,7 +2443,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
   /* ---------- קנבס ריק (אייל 23.12) ----------
      מהחדר הקיים נשארים רק הקירות, החלונות והדלתות. כל מה שעומד או תלוי בו היום (לוח מחיק, ארונות, מזגן, רהיטים)
      לא נכנס לתכנון ולא מוצג בכלי: הכל יורד ומעצבים מחדש, בכל חדר (הנחייה גורפת). */
-  var SHELL = { door: 1, window: 1, low: 1 }; // low = מחיצה נמוכה: קיר עד גובה sill, פתוח מעליו
+  var SHELL = { door: 1, window: 1, low: 1, wall: 1 }; // low = מחיצה נמוכה: קיר עד גובה sill, פתוח מעליו
   function emptyCanvas(room) {
     var gone = (room.openings || []).filter(function (o) { return !SHELL[o.type]; });
     room.openings = (room.openings || []).filter(function (o) { return SHELL[o.type]; });
@@ -2453,7 +2470,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
     pegGroups: pegGroups, PACKAGES: PACKAGES, shadowOffer: shadowOffer, stagePrinters: stagePrinters, pressModels: pressModels, pressCount: pressCount, cleanName: cleanName, labelText: labelText, THEMES: THEMES, themeOf: themeOf, zoneLayout: zoneLayout, tightSpots: tightSpots, autoLayout: autoLayout, AGE_GROUPS: AGE_GROUPS, STAGES: STAGES, CORNERS: CORNERS, stagePrefs: stagePrefs, stageLook: stageLook, themesFor: themesFor, applyAge: applyAge, YOUNG_SET: YOUNG_SET, PAINT: PAINT, validate: validate, bom: bom, pricing: pricing, quotePackages: quotePackages, clientQuote: clientQuote, clientName: clientName, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, LOOK_OLD_DEFAULT: LOOK_OLD_DEFAULT, accentWallOf: accentWallOf, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_TIERS: TOOL_TIERS, TOOL_ADDONS: TOOL_ADDONS, PRINTER_TIERS: PRINTER_TIERS, FILAMENT: FILAMENT, printerCost: printerCost, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
-    archWall: archWall, isOpen: isOpen, isCorner: isCorner, setOpen: setOpen, defaultOpen: defaultOpen, nicheOpen: nicheOpen, footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
+    archWall: archWall, isOpen: isOpen, isCorner: isCorner, setOpen: setOpen, defaultOpen: defaultOpen, nicheOpen: nicheOpen, provenOpen: provenOpen, openGaps: openGaps, isBorder: isBorder, footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace, attachedGroup: attachedGroup, wallOfFloorItem: wallOfFloorItem, wallCaps: wallCaps, emptyCanvas: emptyCanvas, labelPoints: labelPoints, LABELS: LABELS
   };
 });

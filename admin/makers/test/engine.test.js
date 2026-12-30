@@ -511,6 +511,18 @@ console.log('OK12');
 /* אייל 30.12: "בתמונה אחת יש חלון ובשנייה עומק לא פרופורציונלי לקיר". קיר שצולם או שיש בו חלון או דלת הוא קיר אמיתי, ולעולם לא נעלם לבד */
 {
   const win = { id: 'o1', wall: 'N', type: 'window', offset: 1.6, width: 1.5, sill: 1.2, height: 1.3 }, gan = { L: 4, W: 3.6, H: 2.8, openings: [win] };
+  { // נישה (אייל 30.12: "אין את גבולות הנישה"): החדר השמור שלו, חלון על קיר שסומן פתוח, תמונות צפונה ודרומה
+    const w0 = { id: 'o1', wall: 'N', type: 'window', offset: 1, width: 1.8, sill: 1, height: 1.2, depth: 0 }, old = { L: 3.6, W: 4, H: 2.8, openings: [], open: ['E', 'N'], shut: [w0] };
+    const next = E.provenOpen(old, [0, 180]); assert.deepStrictEqual(next, ['E'], 'three walls and one front');
+    E.setOpen(old, next); assert.ok(old.openings.length === 1 && !old.shut, 'the window is back'); assert.strictEqual(E.provenOpen(old, [0, 180]), null, 'fixed once');
+    assert.strictEqual(E.provenOpen({ L: 5, W: 4, H: 2.8, openings: [], open: ['S', 'E'] }, []), null, 'no evidence, no change');
+    const low = { id: 'l', wall: 'E', type: 'low', offset: 2.9, width: 1.8, sill: 1.18, height: 1.62, depth: 0 }, wl = { id: 'w', wall: 'E', type: 'wall', offset: 0, width: 1.2, sill: 0, height: 2.8, depth: 0 };
+    const R = { L: 2.6, W: 4.7, H: 2.8, openings: [Object.assign({}, w0, { offset: 0.34, width: 1.43 }), low, wl] };
+    assert.deepStrictEqual(E.defaultOpen(R, [0, 180]), ['E'], 'a partly closed side is the front'); E.setOpen(R, ['E']);
+    assert.strictEqual(R.openings.length, 3, 'borders stay on the open side'); assert.deepStrictEqual(E.openGaps(R, 'E'), [[1.2, 2.9]]);
+    const p = E.renderPrompt(R, [], {}, 'birch', ''); assert.ok(/NICHE/.test(p) && !/OPEN CORNER/.test(p) && /LOW PARTITION/.test(p));
+    E.emptyCanvas(R); assert.strictEqual(R.openings.length, 3); E.setOpen(R, []); assert.ok(!R.openings.some(o => o.type === 'wall'));
+  }
   assert.deepStrictEqual(E.defaultOpen(gan, [15, -90]), ['S', 'E'], 'photographed walls stay (the real kindergarten)');
   assert.ok(E.defaultOpen(gan).indexOf('N') < 0, 'a wall with a window stays even without cameras');
   assert.ok(E.defaultOpen({ L: 4, W: 3.6, H: 2.8, openings: [], shut: [win] }).indexOf('N') < 0, 'also when the window was set aside');

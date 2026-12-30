@@ -128,7 +128,10 @@
     });
     // פינה בתוך חלל גדול: נכנסים מכל צד פתוח
     (room.open || []).forEach(function (w) {
-      var s = 0.3; out = out.concat(cellsIn(g, w === 'S' ? { x0: 0, x1: room.L, y0: 0, y1: s } : w === 'N' ? { x0: 0, x1: room.L, y0: room.W - s, y1: room.W } : w === 'W' ? { x0: 0, x1: s, y0: 0, y1: room.W } : { x0: room.L - s, x1: room.L, y0: 0, y1: room.W }));
+      var s = 0.3, gaps = E.openGaps(room, w).filter(function (q) { return q[1] - q[0] >= 0.6; }); // לא נכנסים דרך מחיצה או קטע קיר
+      (gaps.length ? gaps : [[0, E.wallLen(room, w)]]).forEach(function (q) {
+        out = out.concat(cellsIn(g, w === 'S' ? { x0: q[0], x1: q[1], y0: 0, y1: s } : w === 'N' ? { x0: q[0], x1: q[1], y0: room.W - s, y1: room.W } : w === 'W' ? { x0: 0, x1: s, y0: q[0], y1: q[1] } : { x0: room.L - s, x1: room.L, y0: q[0], y1: q[1] }));
+      });
     });
     return out;
   }
