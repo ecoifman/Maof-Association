@@ -207,7 +207,7 @@ function newProject(sample) {
   relayout(p); return p;
 }
 // גרסת חוקי הסידור: סידור שמור מגרסה קודמת מקבל הודעה עם כפתור, כדי שלא ייראה כאילו החוקים החדשים לא עובדים
-const LAYOUT_VER = '2026-12-30e'; // 30e = גן: קיר כוח מקצה לקצה, לגו ראשון, ספרייה אחת; 29a = שלטים למדפסות ולמקדחה; c = קנבס ריק, d-e = קיר כוח, 24a = 18 מקומות גן–ב׳, 24b = סידור לפי אזורים, 24d = שולחנות נגרים כבדים בחלל גדול
+const LAYOUT_VER = '2026-12-30h'; // 30h = גן: הלגו תמיד נשאר; 30e = גן: קיר כוח מקצה לקצה, לגו ראשון, ספרייה אחת; 29a = שלטים למדפסות ולמקדחה; c = קנבס ריק, d-e = קיר כוח, 24a = 18 מקומות גן–ב׳, 24b = סידור לפי אזורים, 24d = שולחנות נגרים כבדים בחלל גדול
 const staleLayout = p => p.layoutVer !== LAYOUT_VER && !((p.prefs || {}).stage !== 'gan' && p.layoutVer === '2026-12-29a') && !((p.layoutVer === '2026-12-24d' || p.layoutVer === '2026-12-24c' && p.room.L * p.room.W < E.RULES.hugeRoom) && !(p.items || []).some(i => i.id === 'press' || i.id === 'printer0')); // 24d לא משנה חדרים קטנים יותר
 // המידות והפתחים שלפיהם סודר החדר. אם תוקנו אחר כך בשלב 1, הרהיטים צריכים סידור מחדש
 const roomKey = R => JSON.stringify([R.L, R.W, R.H, R.centralWall || null, (R.openings || []).map(o => [o.wall, o.type, o.offset, o.width, o.sill, o.height, o.depth || 0])].concat(E.isCorner(R) ? [R.open] : []));
@@ -224,8 +224,29 @@ function relayoutToRoom(p) {
   p.prefs = Object.assign({}, p.prefs, { extras: ex.extras, sizes: ex.sizes });
   relayout(p);
 }
+/* פתח שה-AI ניחש ולא ראה (אייל 30.12: "זה לא מופיע בתמונות ולכן המודל מזייף"): לא נכנס לתוכנית ולא מקצר את קיר הכוח.
+   הוא עובר ל-doubts, ושם שואלים אם הוא קיים. פתח שנמדד, נערך או נוסף ביד נשאר. seen מגיע מהערכה חדשה; בהערכות ישנות זה כתוב רק בהערות */
+const doorUnseen = t => String(t || '').split(/[.!?]\s+/).some(s => /דלת/.test(s) && (/(לא|אינה|איננה)\s+(נראית|נראתה|מופיעה|מצולמת|צולמה|רואים)/.test(s) || /ניחוש/.test(s)));
+function dropGuesses(p) {
+  const R = p.room, ms = p.measured || {}, noDoor = !!p.estimate && doorUnseen(p.estimate.notes);
+  const guess = o => !o.byHand && !(o.type === 'door' && ms.door) && !(o.type === 'window' && ms.window) && (o.seen === false || noDoor && o.type === 'door' && /^o\d+$/.test(o.id));
+  const out = (R.openings || []).concat(R.shut || []).filter(guess); if (!out.length) return;
+  p.doubts = (p.doubts || []).filter(d => !out.some(o => o.id === d.id)).concat(out);
+  R.openings = (R.openings || []).filter(o => !guess(o)); if (R.shut) { R.shut = R.shut.filter(o => !guess(o)); if (!R.shut.length) delete R.shut; }
+}
+const doubtsHtml = () => (P.doubts || []).map(o => `<div class="fitbox"><b>${o.type === 'door' ? 'יש כאן דלת?' : o.type === 'low' ? 'יש כאן מחיצה נמוכה?' : 'יש כאן חלון?'}</b> ${esc(E.WALL_NAMES[o.wall])}, ${Math.round(o.offset * 100)} ס״מ מתחילת הקיר. לא רואים את זה בתמונות, ולכן זה לא בתוכנית.
+  <div class="row"><button class="btn ghost sm" data-doubt="${esc(o.id)}" data-yes="1">כן, להוסיף</button> <button class="btn ghost sm" data-doubt="${esc(o.id)}">אין</button></div></div>`).join('');
+function bindDoubts(refresh) {
+  document.querySelectorAll('[data-doubt]').forEach(b => b.onclick = () => {
+    const o = P.doubts.find(d => d.id === b.dataset.doubt); if (!o) return; const yes = !!b.dataset.yes;
+    P.doubts = P.doubts.filter(d => d !== o); if (!P.doubts.length) delete P.doubts;
+    if (yes) { pushHistory(); const w = Object.assign({}, o, { byHand: true, id: E.uid('o') }); delete w.seen; P.room.openings.push(w); if (E.isOpen(P.room, w.wall)) { P.wallsSet = true; E.setOpen(P.room, P.room.open.filter(x => x !== w.wall)); } relayoutToRoom(P); toast('נוסף, והחדר סודר מחדש'); }
+    save(); refresh();
+  });
+}
 function relayout(p) {
   if (oldGan(p)) toGanPackage(p);
+  dropGuesses(p);
   delete p.roomMoved;
   p.layoutRoom = roomKey(p.room);
   const res = layoutFor(p.room, p.prefs);
@@ -561,6 +582,8 @@ const curStage = () => (P.prefs && E.STAGES[P.prefs.stage]) ? P.prefs.stage : nu
 const WALL_SETS = [['NW', 'שניים: למעלה ומשמאל'], ['NE', 'שניים: למעלה ומימין'], ['SW', 'שניים: למטה ומשמאל'], ['SE', 'שניים: למטה ומימין'], ['ENW', 'שלושה: פתוח למטה'], ['ESW', 'שלושה: פתוח למעלה'], ['ENS', 'שלושה: פתוח משמאל'], ['NSW', 'שלושה: פתוח מימין'], ['N', 'אחד: למעלה'], ['S', 'אחד: למטה'], ['W', 'אחד: משמאל'], ['E', 'אחד: מימין']];
 const photoYaws = () => P.photos.filter(p => p.cam).map(p => p.cam.yaw); // לאן מסתכלות התמונות: קיר שצולם הוא קיר אמיתי
 const wallSet = R => E.WALLS.filter(w => !E.isOpen(R, w)).sort().join('');
+// בחרת "פינה" במפורש: תמיד 2 קירות, גם אם זוהו 3
+const cornerOpen = () => { const o = E.defaultOpen(P.room, photoYaws()); return o.length === 2 ? o : E.defaultOpen(Object.assign({}, P.room, { openings: [], shut: [] })); };
 function setPlace(open) {
   if (!(P.prefs || {}).basic) return setStage('gan', open); // חדר גן שסודר לפני חבילת הבסיס עובר אליה
   pushHistory(); const ex = collectExtras(P, !!P.prefs.cart); P.prefs = Object.assign({}, P.prefs, { extras: ex.extras, sizes: ex.sizes });
@@ -592,10 +615,10 @@ function bindLost(refresh) { document.querySelectorAll('[data-wallback]').forEac
 function stageOptsHtml() {
   const s = curStage(), p = P.prefs || {}; if (!s) return '';
   const opt = (v, n, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${n}</option>`;
-  const old = s === 'gan' && !p.basic, corner = E.isCorner(P.room), ws = wallSet(P.room);
+  const old = s === 'gan' && !p.basic, corner = E.isCorner(P.room), ws = wallSet(P.room), place = !corner ? 'room' : P.room.open.length === 1 ? 'niche' : 'corner';
   return `${lostHtml()}${old ? '<div class="fitbox" style="margin-top:10px"><b>החדר סודר לפני עדכון חבילת הגן</b><div class="hint">לכן מופיעים בו מדפסת תלת-ממד ומשפטים שכבר לא חלק מהחבילה.</div><button class="btn sm" id="stNew" style="margin-top:6px">לסדר לפי חבילת הגן החדשה</button></div>' : ''}<div class="f3 stopts">
-    ${s === 'gan' ? `<div class="f"><label for="stPlace">המקום</label><select id="stPlace">${opt('corner', 'פינה פתוחה בתוך הגן', corner ? 'corner' : 'room')}${opt('room', 'חדר סגור', corner ? 'corner' : 'room')}</select></div>` : ''}
-    ${s === 'gan' && corner ? `<div class="f"><label for="stWalls">הקירות שיש (לפי התוכנית)</label><select id="stWalls">${WALL_SETS.map(([k, n]) => opt(k, n, ws)).join('')}</select></div>` : ''}
+    ${s === 'gan' ? `<div class="f"><label for="stPlace">המקום</label><select id="stPlace">${opt('corner', 'פינה פתוחה בתוך הגן', place)}${opt('niche', 'נישה: 3 קירות וחזית פתוחה', place)}${opt('room', 'חדר סגור', place)}</select></div>` : ''}
+    ${s === 'gan' && corner ? `<div class="f"><label for="stWalls">${place === 'niche' ? 'איפה החזית הפתוחה' : 'הקירות שיש (לפי התוכנית)'}</label><select id="stWalls">${WALL_SETS.filter(([k]) => (k.length === 3) === (place === 'niche')).map(([k, n]) => opt(k, n, ws)).join('')}</select></div>` : ''}
     ${s === 'gan' ? `<div class="f"><label for="stCorner">בפינה הרכה</label><select id="stCorner">${Object.keys(E.CORNERS).map(k => opt(k, E.CORNERS[k], p.corner || (p.basic ? 'lego' : 'both'))).join('')}</select></div>` : ''}
     ${s === 'gan' && p.basic ? `<div class="f"><label>מעבר לחבילת הבסיס</label><label class="chk"><input type="checkbox" id="stFill"${p.fill ? ' checked' : ''}> למלא את החדר בפריטים לפי המקום</label></div>` : ''}
     ${s === 'elementary' ? `<div class="f"><label for="stAge">כיתות (גובה הריהוט)</label><select id="stAge">${opt('young', 'א׳ וב׳: שולחן 55, מושב 30', p.age)}${opt('older', 'ג׳ עד ו׳: שולחן 64, מושב 38', p.age)}</select></div>` : ''}
@@ -606,7 +629,7 @@ function bindStage(refresh) {
   bindLost(refresh);
   if ($('stCorner')) $('stCorner').onchange = () => { const rm = Object.assign({}, P.prefs.removed); delete rm.SH1; delete rm.LG1; set({ corner: $('stCorner').value, removed: rm }); };
   if ($('stNew')) $('stNew').onclick = () => { const keep = P.items; P.items = P.items.filter(i => i.code !== 'P1' && i.code !== 'QK2'); setStage('gan', P.room.open || []); P.history[P.history.length - 1].items = JSON.parse(JSON.stringify(keep)); save(); refresh(); toast('סודר מחדש לפי חבילת הגן. ↶ בשלב 2 מחזיר למה שהיה'); };
-  if ($('stPlace')) $('stPlace').onchange = () => { setPlace($('stPlace').value === 'corner' ? E.defaultOpen(P.room, photoYaws()) : []); refresh(); };
+  if ($('stPlace')) $('stPlace').onchange = () => { dropGuesses(P); const v = $('stPlace').value; P.wallsSet = v !== 'room'; setPlace(v === 'corner' ? cornerOpen() : v === 'niche' ? E.nicheOpen(P.room, photoYaws()) : []); refresh(); };
   if ($('stWalls')) $('stWalls').onchange = () => { P.wallsSet = true; const v = $('stWalls').value; setPlace(E.WALLS.filter(w => v.indexOf(w) < 0)); refresh(); };
   if ($('stFill')) $('stFill').onchange = () => set({ fill: $('stFill').checked });
   if ($('stAge')) $('stAge').onchange = () => set({ age: $('stAge').value });
@@ -654,7 +677,7 @@ function viewRoom() {
           <div class="f"><label>&nbsp;</label><button class="btn ghost" id="addO">+ דלת / חלון</button><button class="btn ghost sm" id="addLow" style="margin-top:4px" title="קיר נמוך או מחיצה שמעליהם רואים את המשך הגן">+ מחיצה נמוכה</button></div>
         </div>
         <p class="hint">"מרחק" = מתחילת הקיר: בקירות צפון/דרום מהפינה המערבית (שמאל בתוכנית), בקירות מזרח/מערב מהפינה הדרומית (למטה).</p>
-        <table class="t"><thead><tr><th>קיר</th><th>סוג</th><th>תיאור</th><th>מרחק</th><th>רוחב</th><th>אדן</th><th>גובה</th><th>בולט</th><th></th></tr></thead><tbody>
+        ${doubtsHtml()}<table class="t"><thead><tr><th>קיר</th><th>סוג</th><th>תיאור</th><th>מרחק</th><th>רוחב</th><th>אדן</th><th>גובה</th><th>בולט</th><th></th></tr></thead><tbody>
         ${(R.openings || []).map((o, i) => `<tr data-o="${i}">
           <td><select data-k="wall">${E.WALLS.filter(w => o.type === 'low' || !E.isOpen(R, w)).map(w => `<option${o.wall === w ? ' selected' : ''}>${w}</option>`).join('')}</select></td>
           <td><select data-k="type">${[['door', 'דלת'], ['window', 'חלון'], ['low', 'מחיצה נמוכה']].map(t => `<option value="${t[0]}"${o.type === t[0] ? ' selected' : ''}>${t[1]}</option>`).join('')}</select></td>
@@ -667,7 +690,7 @@ function viewRoom() {
       </div>
       <div class="card"><h3>תצוגה מקדימה</h3><div id="miniPlan"></div></div>
     </div></div>`;
-  bindStage(viewRoom); bindPhotos();
+  bindStage(viewRoom); bindPhotos(); bindDoubts(viewRoom);
   $('drop').onclick = () => $('fileIn').click();
   const mini = () => drawPlan($('miniPlan'), P.room, [], { centralWall: E.pickCentralWall(P.room) });
   mini();
@@ -682,7 +705,7 @@ function viewRoom() {
   $('rCW').onchange = () => { P.room.centralWall = $('rCW').value || null; save(); mini(); };
   document.querySelectorAll('tr[data-o]').forEach(tr => tr.querySelectorAll('[data-k]').forEach(inp => inp.oninput = inp.onchange = ev => {
     const o = P.room.openings[+tr.dataset.o], k = inp.dataset.k;
-    o[k] = inp.type === 'number' ? parseFloat(inp.value) || 0 : inp.value; mini(); if (ev.type === 'change') save();
+    o[k] = inp.type === 'number' ? parseFloat(inp.value) || 0 : inp.value; o.byHand = true; mini(); if (ev.type === 'change') save();
   }));
   document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { P.room.openings.splice(+b.dataset.rm, 1); save(); viewRoom(); });
   $('addO').onclick = () => { P.room.openings.push({ id: E.uid('o'), wall: E.WALLS.find(w => !E.isOpen(P.room, w)), type: 'window', offset: 1, width: 1.2, sill: 0.9, height: 1.3, depth: 0, label: '' }); save(); viewRoom(); };
@@ -706,13 +729,15 @@ async function estimate() {
     const kept = P.photos.some(p => p.matched && p.marks); // תמונה שהותאמה לפי נקודות מדויקת יותר מהערכה חדשה
     const ms = P.measured || {}; // מה שנמדד בסרט מידה לא נדרס בהערכה חדשה
     ['L', 'W', 'H', 'tile'].forEach(k => { if (room[k] > 0 && !ms[k] && !(kept && k !== 'H' && k !== 'tile')) P.room[k] = r2(room[k]); });
-    if (Array.isArray(room.openings) && room.openings.length && !(ms.door || ms.window) && !kept) { P.room.openings = room.openings.map((o, i) => Object.assign({ id: 'o' + (i + 1), sill: 0, depth: 0, height: o.type === 'door' ? 2.1 : 1.2 }, o)); E.emptyCanvas(P.room); delete P.room.shut; if (E.isCorner(P.room)) E.setOpen(P.room, P.room.open); }
+    if (Array.isArray(room.openings) && !(ms.door || ms.window) && !kept) { P.room.openings = room.openings.map((o, i) => Object.assign({ id: 'o' + (i + 1), sill: 0, depth: 0, height: o.type === 'door' ? 2.1 : 1.2 }, o)).map(o => o.type === 'low' && o.seen !== false ? Object.assign(o, { offset: 0, width: E.wallLen(P.room, o.wall), sill: o.sill > 0.4 ? o.sill : 1.2, height: r2((P.room.H || 2.8) - (o.sill > 0.4 ? o.sill : 1.2)) }) : o); E.emptyCanvas(P.room); delete P.room.shut; if (E.isCorner(P.room)) E.setOpen(P.room, P.room.open); }
     // קנבס ריק: הקיר המרכזי נבחר מהחלל עצמו, לא לפי מה שעומד בו היום (ה-AI נמנע מקיר הלוח)
-    P.room.centralWall = null;
+    P.room.centralWall = null; P.estimate = { confidence: r.confidence, notes: r.notes }; delete P.doubts; dropGuesses(P); // לפני שקובעים אילו קירות יש: ניחוש לא מוכיח קיר
     (r.cameras || []).forEach(c => { const ph = P.photos[c.photo]; if (ph && !ph.matched) ph.cam = { x: c.x, y: c.y, h: c.h || 1.5, yaw: c.yaw || 0, pitch: c.pitch || 0, fov: c.fov || 60 }; });
-    if (E.isCorner(P.room) && !P.wallsSet && !kept) E.setOpen(P.room, E.defaultOpen(P.room, photoYaws())); // אחרי המצלמות: קיר שצולם או שיש בו פתח נשאר
-    P.estimate = { confidence: r.confidence, notes: r.notes };
-    relayout(P); save(); toast('המידות עודכנו. בדקו ותקנו לפני שממשיכים.'); viewRoom();
+    if (E.isCorner(P.room) && !P.wallsSet && !kept) { // אחרי המצלמות: קיר שצולם או שיש בו פתח נשאר. צד שה-AI ראה שהוא פתוח קודם לניחוש שלנו
+      const seenOpen = (room.openSides || []).filter(w => E.WALLS.includes(w) && !P.room.openings.concat(P.room.shut || []).some(o => o.wall === w));
+      E.setOpen(P.room, seenOpen.length && seenOpen.length < 4 ? seenOpen : E.defaultOpen(P.room, photoYaws()));
+    }
+    relayout(P); save(); toast(P.doubts ? 'המידות עודכנו. יש פתח שלא רואים בתמונות: ענו עליו לפני שממשיכים.' : 'המידות עודכנו. בדקו ותקנו לפני שממשיכים.'); viewRoom();
   } catch (e) { $('estSt').textContent = e.message; $('est').disabled = false; }
 }
 
@@ -727,6 +752,11 @@ function passHtml() {
   const t = E.tightSpots(P.items), worst = t[0], bad = t.filter(s => s.gap < 0.75), name = k => k === 'bench' ? 'קיר הכוח' : k === 'lego' ? 'הלגו' : 'שולחן ' + (+String(k).replace(/\D/g, '') + 1 || '');
   if (!worst || worst.gap >= 0.88) return '<span class="pass ok">מעברים 100/100 · כל המעברים בין השולחנות 90 ס״מ ומעלה</span>';
   return `<span class="pass ${worst.gap < 0.6 ? 'bad' : 'mid'}">מעברים ${worst.score}/100 · הצר ביותר ${Math.round(worst.gap * 100)} ס״מ, בין ${name(worst.a)} ל${name(worst.b)}${bad.length > 1 ? ` · עוד ${bad.length - 1} צרים` : ''}</span>`;
+}
+/* מה ירד או השתנה בגלל המקום, ליד התוכנית ולא רק ברשימה שבצד (גן, 30.12) */
+function leftOutHtml() {
+  const l = P.prefs && P.prefs.basic ? (P.layoutNotes || []).filter(n => /^(שולחן עגול|סביב השולחן|שטיח ושולחן|נכנסו שטיח|לא נמצא קיר פנוי לספריי)/.test(n)) : [];
+  return l.length ? `<div class="fitbox leftout">${l.map(n => '<div>' + esc(n) + '</div>').join('')}</div>` : '';
 }
 /* שינוי לפי טקסט או רשימה. full = לסדר את כל החדר מחדש; אחרת מה שכבר בחדר נשאר במקומו */
 function applyOps(ops, summary, full) {
@@ -794,7 +824,8 @@ function viewPlan() {
       </details>
     </div>
     <div class="plan-wrap"><div class="row planbar"><span id="passBox"></span><span class="sp"></span><button class="btn ghost sm" id="see3d">הצצה בתלת-ממד</button><button class="btn sm" id="to3d">הלאה לצבעים ולעיצוב</button></div>
-      <p class="hint">גוררים פריט כדי להזיז אותו. לחיצה בוחרת, R מסובב, Delete מוחק.</p><div id="selTools" class="seltools" hidden></div><div id="plan"></div></div></div>`;
+      <p class="hint">גוררים פריט כדי להזיז אותו. לחיצה בוחרת, R מסובב, Delete מוחק.</p>${doubtsHtml()}${leftOutHtml()}<div id="selTools" class="seltools" hidden></div><div id="plan"></div></div></div>`;
+  bindDoubts(viewPlan);
   $('planMore').ontoggle = () => { planMore = $('planMore').open; };
   $('brief').onchange = () => { P.brief = $('brief').value; save(); };
   // מספר הכיסאות בקיר הכוח נרשם כבחירה רק אם שינית אותו; אחרת כל שיטת סידור משתמשת בברירת המחדל שלה

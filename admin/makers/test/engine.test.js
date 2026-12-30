@@ -459,7 +459,7 @@ console.log('OK12');
     const R = E.setOpen({ L, W, H: 2.8, openings: [Object.assign({}, w0), Object.assign({}, door)] }, op.split('')), b = LS.bestLayout(R, E.stagePrefs({ seating: 'zones' }, 'gan'));
     assert.ok(R.openings.every(o => op.indexOf(o.wall) < 0)); assert.ok(op.indexOf(b.centralWall) < 0);
     assert.ok(b.items.every(i => !i.wall || op.indexOf(i.wall) < 0), 'nothing hangs on an open side'); assert.ok(b.items.every(i => { const f = E.bbox(E.footprint(i)); return f.x0 > -0.05 && f.y0 > -0.05 && f.x1 < L + 0.05 && f.y1 < W + 0.05; }), 'inside');
-    assert.ok((op.length === 3 || R.openings.some(o => o.wall === b.centralWall) || b.items.find(i => i.id === 'bench').w >= E.wallLen(R, b.centralWall) - 0.05) && (b.items.some(i => i.id === 'shelf') || b.notes.some(t => /לספריית החומרים/.test(t))) && b.items.some(i => i.id === 'rt0'), 'base ' + op);
+    assert.ok((op.length === 3 || b.items.some(i => i.id === 'shelf' && i.wall === b.centralWall) || R.openings.some(o => o.wall === b.centralWall) || b.items.find(i => i.id === 'bench').w >= E.wallLen(R, b.centralWall) - 0.05) && (b.items.some(i => i.id === 'shelf') || b.notes.some(t => /לספריית החומרים/.test(t))) && b.items.some(i => i.id === 'rt0' || i.code === 'LG1'), 'base ' + op);
     assert.deepStrictEqual(E.validate(R, b.items).filter(i => i.level === 'error'), []);
     E.setOpen(R, []); assert.ok(!R.open && !R.shut && R.openings.length === 2, 'openings come back');
   });
@@ -473,6 +473,18 @@ console.log('OK12');
     assert.strictEqual(n(b, 'LG1'), 1, 'Lego ' + L + op); assert.strictEqual(n(b, 'C1'), 1); assert.strictEqual(n(b, ...store), 1, 'one library'); assert.strictEqual(n(b, 'SH1', 'G1', 'P1'), 0);
     assert.ok(n(b, '3.1', '3.3') >= 1); assert.deepStrictEqual(E.validate(R, b.items).filter(i => i.level === 'error'), []);
   });
+  // "עכשיו כבר אין פינת לגו" (אייל 30.12, 3.6×3.2): בגן הלגו נשאר גם במקום קטן, והשולחן העגול קטן או יורד לפניו. קיר הכוח והספרייה נשארים
+  const wn = { id: 'o1', wall: 'N', type: 'window', offset: 0.34, width: 1.43, sill: 1.19, height: 1.1 };
+  [[3.6, 3.2, ['N', 'E'], 0], [3.6, 3.2, ['N'], 0], [3.6, 3.4, ['S', 'E'], 0], [3, 3, ['S', 'E'], 0], [2.85, 5, ['E'], 1], [2.85, 5, ['S', 'E'], 0], [2.85, 5, ['S', 'W'], 1], [4.2, 3.5, ['S', 'E'], 1], [2.6, 4.7, ['E'], 1], [2.45, 4.4, ['E'], 1]].forEach(([L, W, op, k]) => {
+    const R = E.setOpen({ L, W, H: 2.8, openings: k ? [Object.assign({}, wn)] : [] }, op), b = LS.bestLayout(R, E.stagePrefs({ seating: 'zones' }, 'gan')), len = Math.max(0, ...E.freeSegmentsZ(R, b.centralWall, 1.3, 2.3).map(q => q[1] - q[0])), sh = b.items.find(i => i.id === 'shelf'), t = L + 'x' + W + op;
+    assert.strictEqual(n(b, 'LG1'), 1, 'Lego stays ' + t); assert.strictEqual(n(b, 'C1'), 1, 'rug ' + t); assert.strictEqual(n(b, ...store), 1, 'library ' + t);
+    const wl = b.items.find(i => i.id === 'bench').w + (sh.wall === b.centralWall ? E.itemSize(sh).w : 0); assert.ok(wl >= len - 0.35, 'power wall end to end ' + t + ' ' + wl);
+    if (!n(b, '3.1', '3.3')) assert.ok(b.notes.some(x => /^שולחן עגול לא נכנס/.test(x)), 'says what was left out ' + t);
+    assert.deepStrictEqual(E.validate(R, b.items).filter(i => i.level === 'error').map(i => i.msg), [], t);
+  });
+  assert.deepStrictEqual(E.nicheOpen({ L: 2.85, W: 5, H: 2.8, openings: [wn] }, [0, 180]).length, 1);
+  assert.ok(!['N'].includes(E.nicheOpen({ L: 5, W: 3, H: 2.8, openings: [wn] })[0]), 'the front is never the window side');
+  assert.deepStrictEqual(E.nicheOpen({ L: 3, W: 4, H: 2.8, openings: [{ id: 'p', wall: 'N', type: 'low', offset: 0, width: 3, sill: 1.2, height: 1.6 }] }), ['N'], 'a low partition is the front');
   console.log('OK32 power wall end to end, Lego first');
 }
 {
