@@ -11,6 +11,7 @@ const [{ drawPlan, planSvg }, { quoteDoc, quoteDefaults, upgradeQuote, TEXTS, fm
 
 const E = window.MakerEngine, C = E.CATALOG;
 const LS = window.MakerLayout; // ציון אדריכלי ואופטימיזציה (layout-score.js)
+const CF = window.MakerCamFit; // התאמת מצלמה לתמונה לפי נקודות (camfit.js)
 const DR = window.MakerDesignRules; // ספר כללי העיצוב של הסוכן המעצב (design-rules.js)
 let designerRun = null; // תוצאות הסבב האחרון של הסוכן המעצב (לא נשמר)
 const $ = id => document.getElementById(id);
@@ -534,7 +535,7 @@ $('fileIn').onchange = async e => {
   save(); go(step);
 };
 function photosHtml(selectable) {
-  return '<div class="photos">' + P.photos.map(ph => `<div class="ph${selectable && photoSel === ph.id ? ' on' : ''}" data-ph="${ph.id}"><img src="${ph.data}" alt=""><button class="x" data-del="${ph.id}" title="מחיקה">×</button>${ph.cam ? '<span class="pill" style="position:absolute;bottom:4px;right:4px">📷 מכויל</span>' : ''}</div>`).join('') + '</div>';
+  return '<div class="photos">' + P.photos.map(ph => `<div class="ph${selectable && photoSel === ph.id ? ' on' : ''}" data-ph="${ph.id}"><img src="${ph.data}" alt=""><button class="x" data-del="${ph.id}" title="מחיקה">×</button>${ph.cam ? `<span class="pill${ph.matched ? '' : ' warn'}" style="position:absolute;bottom:4px;right:4px">${ph.matched ? '✓ מותאם לתמונה' : '📷 זווית משוערת'}</span>` : ''}</div>`).join('') + '</div>';
 }
 function bindPhotos(onPick) {
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = ev => { ev.stopPropagation(); P.photos = P.photos.filter(p => p.id !== b.dataset.del); save(); go(step); });
@@ -558,6 +559,7 @@ const estNotes = t => String(t || '').split(/(?<=[.!?])\s+/).filter(x => !/קי�
 const curStage = () => (P.prefs && E.STAGES[P.prefs.stage]) ? P.prefs.stage : null;
 /* פינה או חדר (אייל 30.12: "בגנים ברוב המקרים מדובר בפינה שרוצים להקצות"): בגן ברירת המחדל היא פינה עם 2 קירות. walls = הקירות שיש */
 const WALL_SETS = [['NW', 'שניים: למעלה ומשמאל'], ['NE', 'שניים: למעלה ומימין'], ['SW', 'שניים: למטה ומשמאל'], ['SE', 'שניים: למטה ומימין'], ['ENW', 'שלושה: פתוח למטה'], ['ESW', 'שלושה: פתוח למעלה'], ['ENS', 'שלושה: פתוח משמאל'], ['NSW', 'שלושה: פתוח מימין'], ['N', 'אחד: למעלה'], ['S', 'אחד: למטה'], ['W', 'אחד: משמאל'], ['E', 'אחד: מימין']];
+const photoYaws = () => P.photos.filter(p => p.cam).map(p => p.cam.yaw); // לאן מסתכלות התמונות: קיר שצולם הוא קיר אמיתי
 const wallSet = R => E.WALLS.filter(w => !E.isOpen(R, w)).sort().join('');
 function setPlace(open) {
   if (!(P.prefs || {}).basic) return setStage('gan', open); // חדר גן שסודר לפני חבילת הבסיס עובר אליה
@@ -572,7 +574,7 @@ function setStage(stage, open) {
   else if (open) E.setOpen(P.room, open);
   else if (first) { // המידות של חדר חדש הן רק דוגמה: לפינה בגן מתחילים מ-5×4 בלי פתחים
     if (!P.photos.length && !P.estimate && !Object.keys(P.measured || {}).length && P.room.L === 6 && P.room.W === 7) Object.assign(P.room, { L: 5, W: 4, openings: [] });
-    E.setOpen(P.room, E.defaultOpen(P.room));
+    E.setOpen(P.room, E.defaultOpen(P.room, photoYaws()));
   }
   P.prefs = E.stagePrefs(Object.assign({}, P.prefs, { extras: ex.extras, sizes: ex.sizes }), stage);
   P.look = E.stageLook(P.look, stage); P.toolsTier = 'age'; P.toolsCost = null; P.toolsEdits = {}; P.paint = !P.prefs.basic; // בחבילת הבסיס לגן הצביעה והאיורים הם תוספת (סימון בשלב 5)
@@ -580,11 +582,18 @@ function setStage(stage, open) {
   relayout(P); save();
 }
 /* מה שמשתנה בתוך השכבה: הפינה בגן, הכיתות ביסודי, ומספר המדפסות. מופיע גם בשלב 1 וגם בשלב 2 */
+/* חלון או דלת על צד שסומן "בלי קיר" לא מופיעים בתלת-ממד ובהדמיה (אייל 30.12: "בתמונה אחת יש חלון"). מציגים את זה, ולא מעלימים בשקט */
+const lostWalls = () => E.WALLS.filter(w => (P.room.shut || []).some(o => o.wall === w));
+function lostHtml() {
+  const s = P.room.shut || []; if (!s.length) return '';
+  return `<div class="fitbox"><b>${s.map(o => esc(o.label || (o.type === 'door' ? 'דלת' : 'חלון'))).join(', ')}: לא יופיע בהדמיה.</b> הצד הזה מסומן כפתוח, בלי קיר, ולכן הפתח שעליו ירד והרצפה נמשכת הלאה.<div class="row"><button class="btn sm" data-wallback>להחזיר את הקיר עם הפתח</button></div></div>`;
+}
+function bindLost(refresh) { document.querySelectorAll('[data-wallback]').forEach(b => b.onclick = () => { const l = lostWalls(); setPlace(P.wallsSet ? (P.room.open || []).filter(w => !l.includes(w)) : E.defaultOpen(P.room, photoYaws())); refresh(); toast('הקיר חזר והחדר סודר מחדש. ↶ בשלב 2 מחזיר למה שהיה'); }); }
 function stageOptsHtml() {
   const s = curStage(), p = P.prefs || {}; if (!s) return '';
   const opt = (v, n, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${n}</option>`;
   const old = s === 'gan' && !p.basic, corner = E.isCorner(P.room), ws = wallSet(P.room);
-  return `${old ? '<div class="fitbox" style="margin-top:10px"><b>החדר סודר לפני עדכון חבילת הגן</b><div class="hint">לכן מופיעים בו מדפסת תלת-ממד ומשפטים שכבר לא חלק מהחבילה.</div><button class="btn sm" id="stNew" style="margin-top:6px">לסדר לפי חבילת הגן החדשה</button></div>' : ''}<div class="f3 stopts">
+  return `${lostHtml()}${old ? '<div class="fitbox" style="margin-top:10px"><b>החדר סודר לפני עדכון חבילת הגן</b><div class="hint">לכן מופיעים בו מדפסת תלת-ממד ומשפטים שכבר לא חלק מהחבילה.</div><button class="btn sm" id="stNew" style="margin-top:6px">לסדר לפי חבילת הגן החדשה</button></div>' : ''}<div class="f3 stopts">
     ${s === 'gan' ? `<div class="f"><label for="stPlace">המקום</label><select id="stPlace">${opt('corner', 'פינה פתוחה בתוך הגן', corner ? 'corner' : 'room')}${opt('room', 'חדר סגור', corner ? 'corner' : 'room')}</select></div>` : ''}
     ${s === 'gan' && corner ? `<div class="f"><label for="stWalls">הקירות שיש (לפי התוכנית)</label><select id="stWalls">${WALL_SETS.map(([k, n]) => opt(k, n, ws)).join('')}</select></div>` : ''}
     ${s === 'gan' ? `<div class="f"><label for="stCorner">בפינה הרכה</label><select id="stCorner">${Object.keys(E.CORNERS).map(k => opt(k, E.CORNERS[k], p.corner || (p.basic ? 'lego' : 'both'))).join('')}</select></div>` : ''}
@@ -594,9 +603,10 @@ function stageOptsHtml() {
 }
 function bindStage(refresh) {
   const set = o => { pushHistory(); const ex = collectExtras(P, !!(P.prefs && P.prefs.cart)); P.prefs = Object.assign({}, P.prefs, { extras: ex.extras, sizes: ex.sizes }, o); P.lastDesign = null; P.prompt = null; relayout(P); save(); refresh(); };
+  bindLost(refresh);
   if ($('stCorner')) $('stCorner').onchange = () => { const rm = Object.assign({}, P.prefs.removed); delete rm.SH1; delete rm.LG1; set({ corner: $('stCorner').value, removed: rm }); };
   if ($('stNew')) $('stNew').onclick = () => { const keep = P.items; P.items = P.items.filter(i => i.code !== 'P1' && i.code !== 'QK2'); setStage('gan', P.room.open || []); P.history[P.history.length - 1].items = JSON.parse(JSON.stringify(keep)); save(); refresh(); toast('סודר מחדש לפי חבילת הגן. ↶ בשלב 2 מחזיר למה שהיה'); };
-  if ($('stPlace')) $('stPlace').onchange = () => { setPlace($('stPlace').value === 'corner' ? E.defaultOpen(P.room) : []); refresh(); };
+  if ($('stPlace')) $('stPlace').onchange = () => { setPlace($('stPlace').value === 'corner' ? E.defaultOpen(P.room, photoYaws()) : []); refresh(); };
   if ($('stWalls')) $('stWalls').onchange = () => { P.wallsSet = true; const v = $('stWalls').value; setPlace(E.WALLS.filter(w => v.indexOf(w) < 0)); refresh(); };
   if ($('stFill')) $('stFill').onchange = () => set({ fill: $('stFill').checked });
   if ($('stAge')) $('stAge').onchange = () => set({ age: $('stAge').value });
@@ -641,13 +651,13 @@ function viewRoom() {
         <div class="f3">
           <div class="f"><label>אריח רצפה מ׳</label><input id="rT" type="number" step="0.01" value="${R.tile || 0.6}"></div>
           <div class="f"><label>קיר מרכזי</label><select id="rCW"><option value="">אוטומטי</option>${E.WALLS.filter(w => !E.isOpen(R, w)).map(w => `<option value="${w}"${R.centralWall === w ? ' selected' : ''}>${E.WALL_NAMES[w]}</option>`).join('')}</select></div>
-          <div class="f"><label>&nbsp;</label><button class="btn ghost" id="addO">+ דלת / חלון</button></div>
+          <div class="f"><label>&nbsp;</label><button class="btn ghost" id="addO">+ דלת / חלון</button><button class="btn ghost sm" id="addLow" style="margin-top:4px" title="קיר נמוך או מחיצה שמעליהם רואים את המשך הגן">+ מחיצה נמוכה</button></div>
         </div>
         <p class="hint">"מרחק" = מתחילת הקיר: בקירות צפון/דרום מהפינה המערבית (שמאל בתוכנית), בקירות מזרח/מערב מהפינה הדרומית (למטה).</p>
         <table class="t"><thead><tr><th>קיר</th><th>סוג</th><th>תיאור</th><th>מרחק</th><th>רוחב</th><th>אדן</th><th>גובה</th><th>בולט</th><th></th></tr></thead><tbody>
         ${(R.openings || []).map((o, i) => `<tr data-o="${i}">
-          <td><select data-k="wall">${E.WALLS.filter(w => !E.isOpen(R, w)).map(w => `<option${o.wall === w ? ' selected' : ''}>${w}</option>`).join('')}</select></td>
-          <td><select data-k="type">${[['door', 'דלת'], ['window', 'חלון']].map(t => `<option value="${t[0]}"${o.type === t[0] ? ' selected' : ''}>${t[1]}</option>`).join('')}</select></td>
+          <td><select data-k="wall">${E.WALLS.filter(w => o.type === 'low' || !E.isOpen(R, w)).map(w => `<option${o.wall === w ? ' selected' : ''}>${w}</option>`).join('')}</select></td>
+          <td><select data-k="type">${[['door', 'דלת'], ['window', 'חלון'], ['low', 'מחיצה נמוכה']].map(t => `<option value="${t[0]}"${o.type === t[0] ? ' selected' : ''}>${t[1]}</option>`).join('')}</select></td>
           <td><input data-k="label" value="${esc(o.label || '')}" style="min-width:70px"></td>
           ${['offset', 'width', 'sill', 'height', 'depth'].map(k => `<td><input data-k="${k}" type="number" step="0.05" value="${o[k] || 0}" style="width:62px"></td>`).join('')}
           <td><button class="btn danger sm" data-rm="${i}">×</button></td></tr>`).join('')}
@@ -676,21 +686,31 @@ function viewRoom() {
   }));
   document.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { P.room.openings.splice(+b.dataset.rm, 1); save(); viewRoom(); });
   $('addO').onclick = () => { P.room.openings.push({ id: E.uid('o'), wall: E.WALLS.find(w => !E.isOpen(P.room, w)), type: 'window', offset: 1, width: 1.2, sill: 0.9, height: 1.3, depth: 0, label: '' }); save(); viewRoom(); };
+  // מחיצה נמוכה: קיר עד גובה "אדן", פתוח מעליו. נוספת קודם בצד פתוח, כי שם היא בדרך כלל נמצאת
+  $('addLow').onclick = () => { const w = E.WALLS.slice().reverse().find(x => E.isOpen(P.room, x) && x !== 'S') || (P.room.open || [])[0] || 'E'; addLow(w); save(); viewRoom(); };
+  document.querySelectorAll('tr[data-o]').forEach(tr => { const o = P.room.openings[+tr.dataset.o], id = o.id; tr.querySelectorAll('select[data-k="type"],select[data-k="wall"]').forEach(s => s.addEventListener('change', () => {
+    if (o.type !== 'low') return; Object.assign(o, lowWall(o.wall), { id }); // המחיצה תמיד לכל אורך הצד
+    if (E.isOpen(P.room, o.wall)) { P.wallsSet = true; const rest = P.room.open.filter(x => x !== o.wall); E.setOpen(P.room, rest); } save(); viewRoom();
+  })); });
   $('toPlan').onclick = () => { relayoutToRoom(P); save(); go('plan'); };
   $('est').onclick = estimate;
 }
 
+const lowWall = w => ({ id: E.uid('o'), wall: w, type: 'low', offset: 0, width: E.wallLen(P.room, w), sill: 1.2, height: r2((P.room.H || 2.8) - 1.2), depth: 0, label: 'מחיצה נמוכה' });
+const addLow = w => { P.room.openings.push(lowWall(w)); if (E.isOpen(P.room, w)) { P.wallsSet = true; E.setOpen(P.room, P.room.open.filter(x => x !== w)); } };
 async function estimate() {
   $('est').disabled = true; $('estSt').textContent = 'ה-AI מנתח את התמונות (עד דקה)…';
   try {
     const r = await api('mk_estimate', { images: P.photos.slice(0, 6).map(p => p.data) }, 150000);
     const room = r.room || {};
+    const kept = P.photos.some(p => p.matched && p.marks); // תמונה שהותאמה לפי נקודות מדויקת יותר מהערכה חדשה
     const ms = P.measured || {}; // מה שנמדד בסרט מידה לא נדרס בהערכה חדשה
-    ['L', 'W', 'H', 'tile'].forEach(k => { if (room[k] > 0 && !ms[k]) P.room[k] = r2(room[k]); });
-    if (Array.isArray(room.openings) && room.openings.length && !(ms.door || ms.window)) { P.room.openings = room.openings.map((o, i) => Object.assign({ id: 'o' + (i + 1), sill: 0, depth: 0, height: o.type === 'door' ? 2.1 : 1.2 }, o)); E.emptyCanvas(P.room); if (E.isCorner(P.room)) { const op = P.room.open; delete P.room.shut; E.setOpen(P.room, P.wallsSet ? op : E.defaultOpen(P.room)); } }
+    ['L', 'W', 'H', 'tile'].forEach(k => { if (room[k] > 0 && !ms[k] && !(kept && k !== 'H' && k !== 'tile')) P.room[k] = r2(room[k]); });
+    if (Array.isArray(room.openings) && room.openings.length && !(ms.door || ms.window) && !kept) { P.room.openings = room.openings.map((o, i) => Object.assign({ id: 'o' + (i + 1), sill: 0, depth: 0, height: o.type === 'door' ? 2.1 : 1.2 }, o)); E.emptyCanvas(P.room); delete P.room.shut; if (E.isCorner(P.room)) E.setOpen(P.room, P.room.open); }
     // קנבס ריק: הקיר המרכזי נבחר מהחלל עצמו, לא לפי מה שעומד בו היום (ה-AI נמנע מקיר הלוח)
     P.room.centralWall = null;
-    (r.cameras || []).forEach(c => { const ph = P.photos[c.photo]; if (ph) ph.cam = { x: c.x, y: c.y, h: c.h || 1.5, yaw: c.yaw || 0, pitch: c.pitch || 0, fov: c.fov || 60 }; });
+    (r.cameras || []).forEach(c => { const ph = P.photos[c.photo]; if (ph && !ph.matched) ph.cam = { x: c.x, y: c.y, h: c.h || 1.5, yaw: c.yaw || 0, pitch: c.pitch || 0, fov: c.fov || 60 }; });
+    if (E.isCorner(P.room) && !P.wallsSet && !kept) E.setOpen(P.room, E.defaultOpen(P.room, photoYaws())); // אחרי המצלמות: קיר שצולם או שיש בו פתח נשאר
     P.estimate = { confidence: r.confidence, notes: r.notes };
     relayout(P); save(); toast('המידות עודכנו. בדקו ותקנו לפני שממשיכים.'); viewRoom();
   } catch (e) { $('estSt').textContent = e.message; $('est').disabled = false; }
@@ -1310,18 +1330,19 @@ function view3d() {
         <ul class="issues" id="issues3" style="margin-top:6px"></ul>
       </details>
       <details class="card more"${photoSel ? ' open' : ''}><summary>התאמה לזווית של תמונה מהחדר</summary>
-        <p class="hint">בחרו תמונה: היא תופיע שקופה מעל הסצנה. הזיזו את המצלמה עד שקווי הקירות, הדלת והחלונות מתיישרים. כך ההדמיה שומרת על פרופורציות אמיתיות מאותה זווית.</p>
+        <p class="hint">בחרו תמונה, וגררו כמה נקודות למקום שלהן בתמונה: פינת חלון, פינת רצפה, הקו שבו הקיר פוגש את הרצפה. הקוד מוצא מהן את המצלמה ומתקן את מידות החדר, כדי שההדמיה תשב בדיוק על התמונה.</p>
         ${photosHtml(true)}
         <div class="row"><button class="btn ghost sm" id="orbit">🌐 מבט חופשי</button><button class="btn ghost sm" id="upl">+ תמונה</button></div>
-      <div id="camCard"><h3>מצלמה</h3>
+      ${photoSel ? '<div id="matchCard"></div>' : ''}
+      <details id="camCard"><summary class="hint" style="cursor:pointer">כוונון ידני של המצלמה</summary>
         ${[['x', 'מיקום X', 0, P.room.L, 0.05], ['y', 'מיקום Y', 0, P.room.W, 0.05], ['h', 'גובה עין', 0.5, 2.6, 0.05], ['yaw', 'כיוון מבט°', -180, 180, 1], ['pitch', 'הטיה°', -40, 30, 1], ['fov', 'זווית עדשה°', 30, 100, 1]].map(s => `<div class="sl"><span>${s[1]}</span><input type="range" id="c_${s[0]}" min="${s[2]}" max="${s[3]}" step="${s[4]}" value="${cam[s[0]]}"><span id="v_${s[0]}">${cam[s[0]]}</span></div>`).join('')}
-        <div class="sl"><span>שקיפות תמונה</span><input type="range" id="opac" min="0" max="1" step="0.05" value="0.45"><span></span></div>
+        <div class="sl"><span>שקיפות תמונה</span><input type="range" id="opac" min="0" max="1" step="0.05" value="0.7"><span></span></div>
         <div class="row"><button class="btn" id="saveCam" ${photoSel ? '' : 'disabled'}>💾 שמירת המצלמה לתמונה</button></div>
-      </div></details>
+      </details></details>
     </div>
     <div><div class="row" style="margin-bottom:8px"><button class="btn" id="r3d">✨ הדמיה מהזווית הזו</button><button class="btn ghost" id="real3d" title="תאורה אמיתית על הסידור המדויק, במחשב שלך, בלי קרדיטים">☀️ תמונה ריאליסטית</button><label class="hint"><input type="checkbox" id="lblOn"${showLabels() ? ' checked' : ''}> 🏷 תוויות הסבר</label><span class="hint">שולח את התלת-ממד כפי שהוא מוצג עכשיו${photoSel ? ' יחד עם התמונה הנבחרת' : ''} ל-Higgsfield. הגדלים והמיקומים נשמרים.</span></div>
     <div class="row views" role="group" aria-label="מבט"><button class="btn ghost sm" data-view="0">קיר הכוח</button>${secondWall() ? `<button class="btn ghost sm" data-view="1">${E.isCorner(P.room) ? 'הקיר השני' : 'קיר ההשראה'}</button>` : ''}<button class="btn ghost sm" data-view="top">מבט מלמעלה</button></div>
-    <div id="three">${photoSel ? `<img class="overlay" id="ov" src="${(P.photos.find(p => p.id === photoSel) || {}).data}" style="opacity:.45">` : ''}</div>
+    <div id="three">${photoSel ? `<img class="overlay" id="ov" src="${(P.photos.find(p => p.id === photoSel) || {}).data}" style="opacity:.7">` : ''}</div>
     <p class="hint">כל הגדלים בסצנה במטרים אמיתיים מהקטלוג. הצבעים לפי המראה שנבחר לחדר.</p></div></div>`;
   const host = $('three');
   scene3 = createScene(host);
@@ -1334,28 +1355,103 @@ function view3d() {
   const paintL = () => { lblHost.innerHTML = showLabels() ? labelsHtml(labelsFor(scene3, P.items)) : ''; };
   scene3.setOnFrame(paintL);
   $('lblOn').onchange = () => { P.showLabels = $('lblOn').checked; save(); scene3.setOnFrame(paintL); };
+  let match = null;
   const readCam = () => { const c = {}; ['x', 'y', 'h', 'yaw', 'pitch', 'fov'].forEach(k => { c[k] = +$('c_' + k).value; $('v_' + k).textContent = c[k]; }); return c; };
   if (photoSel) scene3.setCamera(cam); else scene3.setOrbit();
-  ['x', 'y', 'h', 'yaw', 'pitch', 'fov'].forEach(k => $('c_' + k).oninput = () => scene3.setCamera(readCam()));
+  ['x', 'y', 'h', 'yaw', 'pitch', 'fov'].forEach(k => $('c_' + k).oninput = () => { const c = readCam(); scene3.setCamera(c); if (match) match.set(c); });
   $('opac').oninput = () => { if ($('ov')) $('ov').style.opacity = $('opac').value; };
   $('orbit').onclick = () => { photoSel = null; view3d(); };
-  document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { if ($('ov')) $('ov').style.opacity = 0; if (b.dataset.view === 'top') scene3.setOrbit(); else scene3.setCamera(viewCams()[+b.dataset.view]); });
+  document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { if ($('ov')) $('ov').style.opacity = 0; if (match) match.hide(); if (b.dataset.view === 'top') scene3.setOrbit(); else scene3.setCamera(viewCams()[+b.dataset.view]); });
   $('upl').onclick = () => $('fileIn').click();
   $('r3d').onclick = async () => {
     // הדמיה תמיד מגובה עין: מהתמונה הנבחרת, ואם מסתכלים מבחוץ, מהתמונה המכוילת הראשונה (או מהכניסה)
     let ph = P.photos.find(p => p.id === photoSel);
     if (scene3.mode !== 'photo') { ph = P.photos.find(p => p.cam); scene3.setCamera(ph ? ph.cam : defaultCam()); await new Promise(r => setTimeout(r, 300)); toast(ph ? 'ההדמיה נוצרת מהזווית של תמונה מכוילת, לא מהמבט מבחוץ' : 'ההדמיה נוצרת מגובה עין מהכניסה, לא מהמבט מבחוץ', 5000); }
+    if (!await askMatch([ph])) return;
     await scene3.ready();
     const cap = capture(scene3);
     go('render');
     await renderShot(cap, ph || null);
   };
   $('real3d').onclick = () => realistic3d(host);
-  $('saveCam').onclick = () => { const p = P.photos.find(x => x.id === photoSel); if (p) { p.cam = readCam(); save(); toast('המצלמה נשמרה לתמונה'); } };
+  $('saveCam').onclick = () => { const p = P.photos.find(x => x.id === photoSel); if (p) { p.cam = readCam(); p.matched = true; delete p.marks; save(); toast('המצלמה נשמרה לתמונה'); } };
+  if (ph) match = matchPhoto(host, ph);
   bindPhotos(id => { photoSel = id; view3d(); });
   bind3dEditing(host);
   const repaint = () => { scene3.update(P.room, P.items, P.centralWall, P.look); $('palCard').innerHTML = paletteCardHtml(); bindPalette(repaint); };
   bindPalette(repaint);
+}
+
+/* ---------- התאמת המצלמה לתמונה לפי נקודות (אייל 30.12: "עומק לא פרופורציונלי לקיר") ----------
+   קווי החדר מצוירים על התמונה. גוררים נקודה למקומה, והמצלמה והמידות שלא נמדדו מתעדכנות מיד (camfit.js) */
+function matchPhoto(host, ph) {
+  let marks = JSON.parse(JSON.stringify(ph.marks || {})), room = JSON.parse(JSON.stringify(P.room)), cam = Object.assign({}, ph.cam || defaultCam()), errs = 0, drag = null, raf = 0;
+  const lay = document.createElement('div'); lay.className = 'match'; host.appendChild(lay);
+  const asp = () => host.clientWidth / host.clientHeight, ms = P.measured || {}, fixed = { L: ms.L, W: ms.W, window: ms.window, door: ms.door };
+  const others = P.photos.filter(p => p !== ph && p.cam && p.marks && p.matched);
+  let otherCams = others.map(p => p.cam);
+  const fitNow = () => { if (!Object.keys(marks).length) return; const f = CF.fit(P.room, [{ cam: ph.cam || defaultCam(), aspect: asp(), marks }].concat(others.map(p => ({ cam: p.cam, aspect: p.aspect || 4 / 3, marks: p.marks }))), { fixed }); room = f.room; cam = f.cams[0]; otherCams = f.cams.slice(1); errs = f.strain > 2.5 ? 1 : f.err[0]; scene3.setCamera(cam); };
+  const yawOf = { N: 0, E: 90, S: 180, W: -90 }, facing = (w, lim) => Math.abs(((cam.yaw - yawOf[w] + 540) % 360) - 180) < (lim || 75);
+  const line = (a, b) => { // קטע בחדר, חתוך למה שלפני המצלמה
+    const n = 24, pts = []; for (let i = 0; i <= n; i++) { const t = i / n, q = CF.project(cam, asp(), a.map((v, k) => v + (b[k] - v) * t)); if (q) pts.push((q.u * 100).toFixed(2) + ',' + (q.v * 100).toFixed(2)); } return pts.length > 1 ? `<polyline points="${pts.join(' ')}"/>` : ''; };
+  function paint() {
+    const H = room.H || 2.8, wp = (w, t, z) => w === 'N' ? [t, room.W, z] : w === 'S' ? [t, 0, z] : w === 'E' ? [room.L, t, z] : [0, t, z];
+    let g = '';
+    E.WALLS.filter(w => !E.isOpen(room, w)).forEach(w => { const len = E.wallLen(room, w), low = (room.openings || []).find(o => o.wall === w && o.type === 'low'), top = low ? low.sill : H; g += line(wp(w, 0, 0), wp(w, len, 0)) + line(wp(w, 0, top), wp(w, len, top)) + line(wp(w, 0, 0), wp(w, 0, top)) + line(wp(w, len, 0), wp(w, len, top)); });
+    (room.openings || []).filter(o => o.type !== 'low' && !E.isOpen(room, o.wall)).forEach(o => { const a = o.offset, b = a + o.width, z = o.sill || 0, y = z + o.height; g += line(wp(o.wall, a, z), wp(o.wall, b, z)) + line(wp(o.wall, a, y), wp(o.wall, b, y)) + line(wp(o.wall, a, z), wp(o.wall, a, y)) + line(wp(o.wall, b, z), wp(o.wall, b, y)); });
+    let edge = 0; const cl = v => Math.min(0.985, Math.max(0.015, v));
+    const dots = CF.handles(room).map(h => {
+      const m = marks[h.id]; let q = m;
+      if (!q) { q = CF.project(cam, asp(), h.at(room, h.len ? h.len(room) * h.t0 : 0)); const out = !q || q.u < 0 || q.u > 1 || q.v < 0 || q.v > 1; if (out) { if (!facing(h.wall)) return ''; q = q ? { u: cl(q.u), v: cl(q.v) } : { u: 0.03 + 0.05 * edge++, v: 0.97 }; } }
+      return `<button type="button" class="mk${m ? ' on' : ''}${h.kind === 'line' ? ' ln' : ''}${q.u > 0.86 ? ' er' : q.u < 0.14 ? ' el' : ''}" data-mk="${h.id}" style="left:${(q.u * 100).toFixed(2)}%;top:${(q.v * 100).toFixed(2)}%" aria-label="${esc(h.name)}"><span>${esc(h.name)}</span></button>`;
+    }).join('');
+    lay.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none">${g}</svg>${dots}`;
+    status();
+  }
+  const dims = () => { const d = []; [['L', 'רוחב'], ['W', 'עומק']].forEach(([k, n]) => { if (Math.abs(room[k] - P.room[k]) > 0.02) d.push(`${n} ${r2(P.room[k])} → <b>${r2(room[k])}</b> מ׳`); }); return d; };
+  const lows = () => (P.room.open || []).filter(w => facing(w, 100)).map(w => { const d = ((yawOf[w] - cam.yaw + 540) % 360) - 180; return [w, d > 30 ? 'מימין' : d < -30 ? 'משמאל' : 'ממול']; });
+  function status() {
+    const st = CF.strength(room, marks), ok = st >= CF.NEED && errs < 0.012, d = dims(), c = $('matchCard'); if (!c) return;
+    const html = `<h3>התאמה לתמונה ${ph.matched && !Object.keys(marks).length ? '<span class="pill">✓ הותאמה ידנית</span>' : ok ? '<span class="pill">✓ יושב על התמונה</span>' : ''}</h3>
+      <p class="hint">${!Object.keys(marks).length ? 'גררו על התמונה נקודות לבנות למקום הנכון. מתחילים מפינות החלון ומפינת הרצפה. נקודה שלא רואים בתמונה פשוט משאירים.' : st < CF.NEED ? 'עוד נקודה או שתיים, עדיף על קיר אחר או על הרצפה.' : errs >= 0.012 ? 'הנקודות לא מסתדרות זו עם זו. כדאי לבדוק אם אחת מהן לא במקום. לחיצה כפולה מוחקת סימון.' : 'הקווים הירוקים אמורים לשבת על הקירות והחלון. אם כן, שומרים.'}</p>
+      ${d.length ? `<p class="hint">לפי התמונה המידות הן: ${d.join(', ')}. ${measuredOf(P).length ? '' : 'מדידה אחת בסרט מידה בשלב 1 תדייק את כולן.'}</p>` : ''}
+      <div class="row"><button class="btn" id="mkSave"${st >= CF.NEED ? '' : ' disabled'}>שמירת ההתאמה</button><button class="btn ghost sm" id="mkClear"${Object.keys(marks).length ? '' : ' disabled'}>ניקוי הסימונים</button></div>
+      ${lows().map(([w, n]) => `<button class="btn ghost sm" data-low="${w}" style="margin-top:6px">רואים ${n} מחיצה נמוכה? להוסיף אותה</button>`).join(' ')}`;
+    if (c._h !== html) { c._h = html; c.innerHTML = html; c.querySelectorAll('[data-low]').forEach(b => b.onclick = () => { pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room)); ph.marks = marks; addLow(b.dataset.low); relayoutToRoom(P); save(); view3d(); }); $('mkSave').onclick = keep; $('mkClear').onclick = () => { marks = {}; room = JSON.parse(JSON.stringify(P.room)); cam = Object.assign({}, ph.cam || defaultCam()); errs = 0; scene3.setCamera(cam); paint(); }; }
+  }
+  function keep() {
+    const rd = o => { const q = {}; for (const k in o) q[k] = typeof o[k] === 'number' ? Math.round(o[k] * 1000) / 1000 : o[k]; return q; };
+    const next = JSON.parse(JSON.stringify(P.room)); next.L = r2(room.L); next.W = r2(room.W);
+    next.openings = (room.openings || []).map(o => { const len = E.wallLen(next, o.wall); if (o.type === 'low') return Object.assign({}, o, { offset: 0, width: len, sill: r2(o.sill), height: r2((next.H || 2.8) - o.sill) }); const w = Math.min(len, r2(o.width)), sill = r2(o.sill || 0); return Object.assign({}, o, { width: w, offset: r2(Math.max(0, Math.min(len - w, o.offset))), sill, height: r2(Math.min(o.height, (next.H || 2.8) - sill)) }); });
+    const moved = roomKey(next) !== roomKey(P.room);
+    if (moved) { pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room)); P.room = next; }
+    Object.assign(ph, { cam: rd(cam), marks, matched: true, aspect: Math.round(asp() * 1000) / 1000 }); others.forEach((p, i) => { p.cam = rd(otherCams[i]); });
+    if (moved) { relayoutToRoom(P); P.lastDesign = null; P.prompt = null; themeShots = {}; }
+    save(); view3d(); toast(moved ? 'נשמר. המידות תוקנו לפי התמונה והחדר סודר מחדש. ↶ בשלב 2 מחזיר למה שהיה' : 'ההתאמה נשמרה. ההדמיה תצא בדיוק מהזווית של התמונה', 6000);
+  }
+  lay.onpointerdown = ev => { const b = ev.target.closest('[data-mk]'); if (!b) return; ev.preventDefault(); ev.stopPropagation(); drag = b.dataset.mk; lay.setPointerCapture(ev.pointerId); };
+  lay.onpointermove = ev => {
+    if (!drag) return; ev.stopPropagation(); const r = host.getBoundingClientRect();
+    marks[drag] = { u: Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), v: Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height)) };
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; if (!lay.isConnected) return; fitNow(); paint(); });
+  };
+  lay.onpointerup = lay.onpointercancel = ev => { if (drag) ev.stopPropagation(); drag = null; };
+  lay.ondblclick = ev => { const b = ev.target.closest('[data-mk]'); if (!b || !marks[b.dataset.mk]) return; ev.stopPropagation(); delete marks[b.dataset.mk]; if (Object.keys(marks).length) fitNow(); else $('mkClear').onclick(); paint(); };
+  if (Object.keys(marks).length) fitNow();
+  paint(); new ResizeObserver(() => { if (lay.isConnected) paint(); }).observe(host);
+  return { hide: () => { lay.style.display = 'none'; }, set: c => { cam = c; paint(); } };
+}
+/* לפני הדמיה מתמונה שהמצלמה שלה היא רק ניחוש של ה-AI: מציעים לסמן קודם נקודות. מחזיר true אם ממשיכים */
+function askMatch(list) {
+  const todo = list.filter(p => p && p.cam && !p.matched); if (!todo.length || P.skipMatch) return Promise.resolve(true);
+  return new Promise(res => {
+    const m = document.createElement('div'); m.className = 'modal3d';
+    m.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-label="התאמה לתמונה" style="width:min(520px,94vw)"><div class="hd"><b>${todo.length === 1 ? 'התמונה עוד לא הותאמה' : todo.length + ' תמונות עוד לא הותאמו'}</b></div>
+      <p>המצלמה והמידות הן ניחוש מהתמונות. בלי התאמה, העומק והקירות בהדמיה עלולים לא להתאים לתמונה. סימון של 4 נקודות לוקח בערך חצי דקה.</p>
+      <div class="row"><button class="btn" data-a="mark">סימון נקודות בתמונה</button><button class="btn ghost" data-a="skip">הדמיה בלי התאמה</button></div></div>`;
+    document.body.appendChild(m); m.querySelector('[data-a="mark"]').focus();
+    m.onclick = ev => { const a = ev.target.closest('[data-a]'); if (!a && ev.target !== m) return; m.remove(); if (a && a.dataset.a === 'skip') { P.skipMatch = true; save(); return res(true); } if (a) { photoSel = todo[0].id; go('3d'); } res(false); };
+  });
 }
 
 /* ---------- תמונה ריאליסטית (אייל 24.12): מעקב קרני אור על הסצנה עצמה, בדפדפן. realistic.js והספרייה נטענים רק בלחיצה ---------- */
@@ -1619,7 +1715,7 @@ function viewRender() {
         ${errs.length ? `<div class="issues"><li class="error">⛔ ${errs.length === 1 ? 'יש שגיאה אחת בתכנון' : 'יש ' + errs.length + ' שגיאות בתכנון'}. מומלץ לתקן לפני הדמיה: ${errs.slice(0, 3).map(i => esc(E.cleanName(i.msg))).join('; ')} <button class="btn ghost sm" id="fixPlan">לתכנון</button></li></div>` : ''}
         ${(f => f.length ? `<div class="fitbox"><b>בחדר יש פריטים שאינם מהריהוט שלנו:</b> ${f.map(c => esc(C[c].name)).join(', ')}. הם יופיעו גם בהדמיה.<div class="row"><button class="btn ghost sm" id="dropForeign">הסרת הפריטים האלה</button></div></div>` : '')(foreignCodes(P))}
         <p class="hint">בלי תמונות: ההדמיה נוצרת ישירות מהתלת-ממד, במבט מהכניסה אל הקיר המרכזי. לזווית אחרת: בשלב 3 מסובבים את המבט ולוחצים "הדמיה מהזווית הזו".<br>לכל תמונה מכוילת (📷) נשלחת הסצנה התלת-ממדית מאותה זווית. ה-AI (Higgsfield) מחליף רק חומרים ותאורה, בלי לשנות גדלים, מיקומים או זווית. בפינת כל הדמיה מוצג התלת-ממד שממנו נוצרה, להשוואה.</p>
-        ${photosHtml(true)}
+        ${lostHtml()}${photosHtml(true)}
         <div class="row"><div class="f"><label>מודל הדמיה</label><select id="rModel">${E.RENDER_MODELS.map(m => `<option value="${m.id}"${(P.renderModel || 'sunburst') === m.id ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div>
           <label class="hint" style="align-self:end"><input type="checkbox" id="usePhoto"${P.usePhoto ? ' checked' : ''}> לשלוח גם את התמונה המקורית (פחות מדויק)</label>
           <label class="hint" style="align-self:end"><input type="checkbox" id="styleRef"${P.styleRef !== false ? ' checked' : ''}> ${styleRefs(P).length ? 'לפי תמונות הייחוס: ' + styleRefs(P).map(r => r.kind === 'style' ? 'סגנון (' + E.themeOf(P.look).name + ')' : 'שולחן הלגו').join(' ו') : 'תמונות ייחוס (אין כאלה לעיצוב הזה)'}</label></div>
@@ -1638,6 +1734,7 @@ function viewRender() {
   $('rModel').onchange = () => { P.renderModel = $('rModel').value; save(); };
   $('usePhoto').onchange = () => { P.usePhoto = $('usePhoto').checked; save(); };
   $('styleRef').onchange = () => { P.styleRef = $('styleRef').checked; save(); };
+  bindLost(viewRender);
   if ($('fixPlan')) $('fixPlan').onclick = () => go('plan');
   if ($('dropForeign')) $('dropForeign').onclick = () => {
     const f = foreignCodes(P); pushHistory(); P.items = P.items.filter(i => !f.includes(i.code)); P.prefs = Object.assign({}, P.prefs, { extras: ((P.prefs || {}).extras || []).filter(c => !f.includes(c)) });
@@ -1685,7 +1782,7 @@ async function renderShot({ shot, aiShot, labels, signs, layer, view }, ph) {
   const rec = { id: E.uid('r'), stamp: designStamp(P), designs: P.designId ? [P.designId] : [], photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], layer: layer || null, model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };
   P.renders.push(rec); P.lastScene = shot; save(); paintRenders();
   try {
-    const r = await api('mk_render', { prompt: (P.promptManual && P.prompt ? P.prompt : E.renderPrompt(P.room, P.items, P.style, P.look, { signsHidden: !!aiShot, view })) + (ph && P.usePhoto ? '\nThe real-room photo shows the room as it is today. Treat it as an empty shell: take only bare wall paint, floor, ceiling, windows, doors and daylight from it. Remove everything that is in it today (whiteboard, boards, posters, cabinets, AC units, furniture); none of it appears in the result.' : ''), scene: aiShot || shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, refs: P.styleRef !== false ? styleRefs(P) : [], model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
+    const r = await api('mk_render', { prompt: (P.promptManual && P.prompt ? P.prompt : E.renderPrompt(P.room, P.items, P.style, P.look, { signsHidden: !!aiShot, view, photo: !!ph })) + (ph && P.usePhoto ? '\nThe real-room photo shows the room as it is today. Treat it as an empty shell: take only bare wall paint, floor, ceiling, windows, doors and daylight from it. Remove everything that is in it today (whiteboard, boards, posters, cabinets, AC units, furniture); none of it appears in the result.' : ''), scene: aiShot || shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, refs: P.styleRef !== false ? styleRefs(P) : [], model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
     rec.request_id = r.request_id; save(); poll(rec);
   } catch (e) { rec.status = 'error'; rec.error = e.message; save(); paintRenders(); }
 }
@@ -1695,6 +1792,7 @@ async function startRenders() {
   let targets = photoSel ? P.photos.filter(p => p.id === photoSel) : P.photos.filter(p => p.cam);
   const fromScene = !targets.length;
   if (fromScene) targets = [null];
+  if (!await askMatch(targets)) return;
   $('go').disabled = true;
   try { await need3d(); } catch (e) { if ($('go')) $('go').disabled = false; return toast(e.message, 6000); }
   if (!$('three')) return;

@@ -104,7 +104,7 @@ export function drawPlan(host, room, items, opts) {
   const high = o => o.type === 'window' && (o.sill || 0) >= 2;
   (room.openings || []).slice().sort((a, b) => high(b) - high(a)).forEach(o => {
     const r = openingRect(room, o, high(o) ? 0.05 : undefined);
-    const col = o.type === 'door' ? '#fff' : o.type === 'window' ? '#bae6fd' : (o.sill || 0) > 1.0 || !o.depth ? '#e2e8f0' : '#94a3b8';
+    const col = o.type === 'door' ? '#fff' : o.type === 'window' ? '#bae6fd' : o.type === 'low' ? '#d6cfc2' : (o.sill || 0) > 1.0 || !o.depth ? '#e2e8f0' : '#94a3b8';
     s += `<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" fill="${col}" stroke="#0f1f2e" stroke-width="0.012"/>`;
     if (o.type === 'door') {
       // קשת פתיחה

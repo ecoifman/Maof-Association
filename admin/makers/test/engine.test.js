@@ -488,3 +488,18 @@ console.log('OK12');
   assert.strictEqual(E.toolsKit({ tier: 'age', stage: 'gan', edits: { saw: { qty: 1 } } }).rows.find(r => r.id === 'saw').qty, 1, 'an explicit request still wins');
   console.log('OK29 kindergarten tool kit');
 }
+/* אייל 30.12: "בתמונה אחת יש חלון ובשנייה עומק לא פרופורציונלי לקיר". קיר שצולם או שיש בו חלון או דלת הוא קיר אמיתי, ולעולם לא נעלם לבד */
+{
+  const win = { id: 'o1', wall: 'N', type: 'window', offset: 1.6, width: 1.5, sill: 1.2, height: 1.3 }, gan = { L: 4, W: 3.6, H: 2.8, openings: [win] };
+  assert.deepStrictEqual(E.defaultOpen(gan, [15, -90]), ['S', 'E'], 'photographed walls stay (the real kindergarten)');
+  assert.ok(E.defaultOpen(gan).indexOf('N') < 0, 'a wall with a window stays even without cameras');
+  assert.ok(E.defaultOpen({ L: 4, W: 3.6, H: 2.8, openings: [], shut: [win] }).indexOf('N') < 0, 'also when the window was set aside');
+  assert.deepStrictEqual(E.defaultOpen({ L: 5, W: 4, H: 2.8, openings: [Object.assign({}, win), Object.assign({}, win, { id: 'o2', wall: 'S' })] }, [0]).filter(w => w === 'N' || w === 'S'), [], 'two facing window walls both stay');
+  assert.strictEqual(E.defaultOpen({ L: 5, W: 4, H: 2.8, openings: [win] }, [0, 90, 180, -90]).length, 2, 'photos in all directions do not close the corner');
+  // מחיצה נמוכה: קיר עד גובה 1.2, פתוח מעליו. לא נמחקת בקנבס ריק, ופריט גבוה לא נתלה עליה
+  const low = { id: 'p', wall: 'E', type: 'low', offset: 0, width: 3.6, sill: 1.2, height: 1.6 }, R = { L: 3, W: 3.6, H: 2.8, openings: [low, { id: 'x', wall: 'N', type: 'obstacle', offset: 0, width: 1, height: 1 }] };
+  E.emptyCanvas(R); assert.deepStrictEqual(R.openings.map(o => o.id), ['p']);
+  assert.deepStrictEqual(E.freeSegments(R, 'E', 2), []); assert.strictEqual(E.freeSegments(R, 'E', 0.6).length, 1);
+  assert.notStrictEqual(E.pickCentralWall(R), 'E', 'never the power wall');
+}
+
