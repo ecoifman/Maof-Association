@@ -11,6 +11,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const E = window.MakerEngine, C = E.CATALOG;
 const BIRCH = 0xe9d3b0, PINE = 0xd6b17a, WALL = 0xf6f1e9, TEAL = 0x8fbfb8;
 const EXT = 2.6; // כמה מהגן מצויר מעבר לצד פתוח
+let peg = E.PEG_GROUPS; // קבוצות הכלים על הלוח: בגן לפי הערכה הבטיחותית (E.pegGroups)
 let theme = E.themeOf(null); // הפלטה שנבחרה (אייל 24.12): צבעי השטיח, הפופים וציור הקיר
 const hexN = s => parseInt(s.slice(1), 16);
 const LOGO_COLS = [0xd9645a, 0xe59bb6, 0x5eada3, 0xe8c55a, 0x5b8fc9]; // צבעי הלוגו, מעומעמים
@@ -207,7 +208,7 @@ function pegTex(w, h, kind) {
   x.fillStyle = '#c9ad80';
   for (let i = 0.075; i < w; i += 0.075) for (let j = 0.1; j < h; j += 0.1) x.fillRect(P(i) - 6, P(j) - 1.2, 12, 2.4);
   const k = h / 1.2, bands = { top: [0.03 * k, 0.32 * k], mid: [0.37 * k, 0.72 * k], low: [0.77 * k, 1.17 * k] };
-  const groups = (E.PEG_GROUPS && E.PEG_GROUPS[kind === 'side' ? 'side' : 'main']) || [];
+  const groups = (peg && peg[kind === 'side' ? 'side' : 'main']) || [];
   const R = (cx, cy, tw, th, col) => { x.fillStyle = col; x.fillRect(P(cx - tw / 2), P(cy - th / 2), P(tw), P(th)); };
   const draw = {
     drills: (cx, cy) => { R(cx, cy - 0.04, 0.17, 0.07, '#1f2937'); R(cx + 0.065, cy - 0.04, 0.03, 0.05, '#374151'); R(cx - 0.02, cy + 0.04, 0.045, 0.12, '#f59e0b'); R(cx - 0.02, cy + 0.11, 0.07, 0.03, '#1f2937'); },
@@ -221,6 +222,14 @@ function pegTex(w, h, kind) {
       x.fillStyle = '#cbd5e1'; x.beginPath(); x.moveTo(P(cx - 0.035), P(cy - 0.05)); x.lineTo(P(cx + 0.03), P(cy - 0.05)); x.lineTo(P(cx + 0.012), P(cy + 0.14)); x.lineTo(P(cx - 0.035), P(cy + 0.14)); x.closePath(); x.fill(); R(cx, cy - 0.1, 0.07, 0.06, '#b45309'); },
     measure: (cx, cy, i) => { if (i % 2) { R(cx, cy, 0.012, 0.2, '#facc15'); R(cx + 0.03, cy - 0.094, 0.07, 0.012, '#facc15'); } else { x.fillStyle = '#facc15'; x.beginPath(); x.arc(P(cx), P(cy), P(0.035), 0, 7); x.fill(); x.fillStyle = '#1f2937'; x.beginPath(); x.arc(P(cx), P(cy), P(0.014), 0, 7); x.fill(); } },
     scissors: (cx, cy, i) => { x.strokeStyle = ['#c46a55', '#5e9e9c', '#4d6c9c', '#d8b062'][i % 4]; x.lineWidth = P(0.008); [-1, 1].forEach(s2 => { x.beginPath(); x.arc(P(cx + s2 * 0.014), P(cy - 0.045), P(0.014), 0, 7); x.stroke(); }); R(cx - 0.005, cy + 0.03, 0.006, 0.1, '#9ca3af'); R(cx + 0.005, cy + 0.03, 0.006, 0.1, '#9ca3af'); },
+    // ערכת הגן: כלים קטנים, מספריים בקצה מעוגל, מקדחת יד בלי חשמל
+    kidhammer: (cx, cy) => { R(cx, cy + 0.025, 0.02, 0.15, '#c08a4a'); R(cx, cy - 0.055, 0.075, 0.03, '#4b5563'); },
+    stubby: (cx, cy, i) => { R(cx, cy + 0.04, 0.008, 0.05, '#9ca3af'); R(cx, cy - 0.015, 0.034, 0.065, ['#c46a55', '#d8b062', '#5e9e9c', '#4d6c9c'][i % 4]); },
+    kidscissors: (cx, cy, i) => { x.strokeStyle = ['#c46a55', '#5e9e9c', '#4d6c9c', '#d8b062'][i % 4]; x.lineWidth = P(0.009); [-1, 1].forEach(s2 => { x.beginPath(); x.arc(P(cx + s2 * 0.015), P(cy - 0.03), P(0.014), 0, 7); x.stroke(); }); x.strokeStyle = '#aab2bd'; x.lineWidth = P(0.011); x.lineCap = 'round'; [-1, 1].forEach(s2 => { x.beginPath(); x.moveTo(P(cx + s2 * 0.004), P(cy - 0.012)); x.lineTo(P(cx - s2 * 0.004), P(cy + 0.05)); x.stroke(); }); x.lineCap = 'butt'; },
+    coping: (cx, cy) => { x.strokeStyle = '#334155'; x.lineWidth = P(0.01); x.beginPath(); x.moveTo(P(cx - 0.05), P(cy + 0.03)); x.lineTo(P(cx - 0.05), P(cy - 0.08)); x.lineTo(P(cx + 0.05), P(cy - 0.08)); x.lineTo(P(cx + 0.05), P(cy + 0.03)); x.stroke(); R(cx, cy + 0.03, 0.1, 0.004, '#94a3b8'); R(cx + 0.05, cy + 0.075, 0.028, 0.08, '#c08a4a'); },
+    handdrill: (cx, cy) => { R(cx, cy - 0.085, 0.03, 0.05, '#c08a4a'); R(cx, cy, 0.012, 0.13, '#6b7280'); x.strokeStyle = '#dc2626'; x.lineWidth = P(0.01); x.beginPath(); x.arc(P(cx), P(cy - 0.015), P(0.032), 0, 7); x.stroke(); R(cx + 0.045, cy - 0.015, 0.03, 0.01, '#6b7280'); R(cx + 0.06, cy - 0.015, 0.014, 0.035, '#c08a4a'); R(cx, cy + 0.06, 0.02, 0.025, '#374151'); R(cx, cy + 0.09, 0.006, 0.04, '#9ca3af'); },
+    tape: (cx, cy) => { R(cx, cy, 0.07, 0.065, '#facc15'); x.fillStyle = '#1f2937'; x.beginPath(); x.arc(P(cx), P(cy), P(0.02), 0, 7); x.fill(); R(cx + 0.045, cy + 0.028, 0.03, 0.008, '#e5e7eb'); },
+    sand: (cx, cy, i) => { R(cx, cy, 0.08, 0.11, ['#b98a5e', '#8b5e3c'][i % 2]); R(cx, cy - 0.045, 0.08, 0.02, '#f1e4cf'); },
     pliers: (cx, cy) => { x.strokeStyle = '#dc2626'; x.lineWidth = P(0.014); x.beginPath(); x.moveTo(P(cx), P(cy - 0.04)); x.lineTo(P(cx - 0.025), P(cy + 0.08)); x.moveTo(P(cx), P(cy - 0.04)); x.lineTo(P(cx + 0.025), P(cy + 0.08)); x.stroke(); R(cx, cy - 0.07, 0.016, 0.06, '#4b5563'); }
   };
   Object.keys(bands).forEach(band => {
@@ -230,7 +239,7 @@ function pegTex(w, h, kind) {
     gs.forEach(g => {
       const gw = avail * Math.max(g.n, 2) / tot;
       x.strokeStyle = '#a9875a'; x.lineWidth = 3; x.beginPath(); if (x.roundRect) x.roundRect(P(gx), P(y0), P(gw), P(y1 - y0), 10); else x.rect(P(gx), P(y0), P(gw), P(y1 - y0)); x.stroke();
-      x.fillStyle = '#7c5a2e'; x.font = `bold ${Math.round(P(0.045 * Math.max(k, 0.8)))}px Rubik, Arial, sans-serif`; x.textAlign = 'center'; x.direction = 'rtl'; x.fillText(g.he, P(gx + gw / 2), P(y0 + 0.05 * k));
+      x.fillStyle = '#7c5a2e'; x.font = `bold ${Math.round(P(0.045 * Math.max(k, 0.8)))}px Rubik, Arial, sans-serif`; x.textAlign = 'center'; x.direction = 'rtl'; x.fillText(g.he, P(gx + gw / 2), P(y0 + 0.05 * k), P(gw - 0.02));
       const cy = (y0 + 0.075 * k + y1) / 2, step = gw / g.n;
       // צל קטן מתחת לכל כלי, כדי שהלוח ייראה מלא בכלים אמיתיים ולא מצויר; כלים צפופים מוקטנים
       const sc = Math.min(1, step / 0.1);
@@ -646,7 +655,7 @@ const THEMED = { rug: 1, pouf: 1, legotable: 1, shade: 1, shelf: 1, inventors: 1
 function itemKey(it, room) {
   const { id, x, y, rot, wall, group, z, ...rest } = it;
   const type = C[it.code].type;
-  return JSON.stringify([type === 'model' ? [!!(glbs.get(C[it.code].glb) || {}).g, room && room.H] : 0, LOOKS_BY_ID[type] ? id : 0, THEMED[type] ? theme : 0, type === 'cnc' ? theme.letters || theme.bright || 0 : type === 'legotable' && room ? [x, y, rot || 0, room.L, room.W] : 0, z == null, Object.keys(rest).sort().map(k => [k, rest[k]])]);
+  return JSON.stringify([type === 'model' ? [!!(glbs.get(C[it.code].glb) || {}).g, room && room.H] : 0, LOOKS_BY_ID[type] ? id : 0, THEMED[type] ? theme : 0, type === 'panel' ? peg : 0, type === 'cnc' ? theme.letters || theme.bright || 0 : type === 'legotable' && room ? [x, y, rot || 0, room.L, room.W] : 0, z == null, Object.keys(rest).sort().map(k => [k, rest[k]])]);
 }
 function itemMesh(it, room) {
   const key = itemKey(it, room); let t = templates.get(key);
@@ -792,7 +801,8 @@ export function createScene(host) {
   // רק מעטפת החדר (קירות, פתחים, פנלים) נבנית מחדש ונמחקת מהזיכרון. הרהיטים משותפים ונשמרים
   function clearShell() { const own = new Set(Object.values(groups)); roomGroup.children.forEach(o => { if (!own.has(o)) o.traverse(m => { if (m.isMesh) m.geometry.dispose(); }); }); }
 
-  function update(room, items, centralWall, look) {
+  function update(room, items, centralWall, look, pegs) {
+    peg = pegs || E.PEG_GROUPS;
     theme = E.themeOf(look);
     const lk = E.lookOf(look); lk.accentWall = E.accentWallOf(room, items, centralWall, lk); const col = k => new THREE.Color((E.PALETTE[lk[k]] || [lk[k]])[0]).getHex();
     room0 = room; cw0 = centralWall; items0 = items;

@@ -4,7 +4,7 @@
 const VQ = new URL(import.meta.url).search;
 // התלת-ממד (three.js, תמונות החומרים) נטען ברקע, והמסך הראשון לא מחכה לו. need3d() לפני כל שימוש
 let createScene = null, thumbnail = null;
-const load3d = import('./scene.js' + VQ).then(m => { createScene = m.createScene; thumbnail = m.thumbnail; });
+const load3d = import('./scene.js' + VQ).then(m => { createScene = h => { const c = m.createScene(h), u = c.update; c.update = (r, i, w, l) => u(r, i, w, l, pegOf()); return c; }; thumbnail = m.thumbnail; });
 load3d.catch(e => console.warn('3D', e));
 const need3d = () => load3d.catch(() => { throw new Error('התלת-ממד לא נטען. בדקו את החיבור לאינטרנט ורעננו את הדף'); });
 const [{ drawPlan, planSvg }, { quoteDoc, quoteDefaults, upgradeQuote, TEXTS, fmtDate, addDays }, { designData, openDesign, designKey, freeName }] = await Promise.all([import('./plan.js' + VQ), import('./quote.js' + VQ), import('./designs.js' + VQ)]); // quote.js: מסמך הצעת המחיר ללקוח
@@ -954,7 +954,7 @@ function bindDesigner(refresh) {
     const sc = LS.score(P.room, lay.items, Object.assign(scoreOpts(), { look: res.state.look })), iss = E.validate(P.room, lay.items).filter(i => i.level !== 'info');
     return { c, res, lay, sc, iss };
   };
-  const rules = () => DR.RULEBOOK + '\n\n## Colour themes (look op key "theme")\n' + JSON.stringify(stageThemes().map(t => [t.id, t.name, t.look])) + (curStage() ? '\n\n## THIS ROOM\n' + E.STAGES[curStage()].brief + ' This section wins over any general rule above. Use only the colour themes listed.' : '') + (E.PEG_GROUPS ? '\n\n## Live engine data (always applied by the engine, do not add these items yourself)\n- Pegboard tool groups: ' + JSON.stringify(E.PEG_GROUPS) : '') + '\n\n## FURNITURE AND FLOOR ARE LOCKED\nThe user already chose and placed the furniture, and the floor is the real floor of the room. Do NOT use pref ops, floor look ops, or add/remove tables, chairs, benches, cabinets or libraries. Design the walls and atmosphere: one theme (look theme) or look ops (wall, central, accent, accentWall), wall decor, inspiration quotes and signs, project display on the walls, and a render note. Make each concept warm, inviting and clearly different from the others.';
+  const rules = () => DR.RULEBOOK + '\n\n## Colour themes (look op key "theme")\n' + JSON.stringify(stageThemes().map(t => [t.id, t.name, t.look])) + (curStage() ? '\n\n## THIS ROOM\n' + E.STAGES[curStage()].brief + ' This section wins over any general rule above. Use only the colour themes listed.' : '') + (E.PEG_GROUPS ? '\n\n## Live engine data (always applied by the engine, do not add these items yourself)\n- Pegboard tool groups: ' + JSON.stringify(pegOf()) : '') + '\n\n## FURNITURE AND FLOOR ARE LOCKED\nThe user already chose and placed the furniture, and the floor is the real floor of the room. Do NOT use pref ops, floor look ops, or add/remove tables, chairs, benches, cabinets or libraries. Design the walls and atmosphere: one theme (look theme) or look ops (wall, central, accent, accentWall), wall decor, inspiration quotes and signs, project display on the walls, and a render note. Make each concept warm, inviting and clearly different from the others.';
   const dzReq = extra => Object.assign({ rulebook: rules(), output: DR.OUTPUT, state: designState(), catalog: designCatalog(), palette: Object.keys(E.PALETTE).map(k => [k, E.PALETTE[k][1]]), floors: [], prefKeys: {}, brief: [P.brief && 'Room request: ' + P.brief, $('dzBrief').value].filter(Boolean).join('\n') }, extra);
   const dzPaint = () => {
     const out = $('dzOut'); if (!out || !designerRun || designerRun.pid !== P.id) return;
@@ -1738,7 +1738,7 @@ const withLabels = (imgHtml, labels, rec) => `<div class="lblwrap">${imgHtml}${s
 // פריטים שהורדו ממאגר מודלים ומתחרים בריהוט שלנו (מדפי פלדה, ארגזי כלים, עציצים). הסוכן כבר לא מוסיף אותם, אבל בחדרים קיימים הם עוד מופיעים
 const foreignCodes = p => [...new Set((p.items || []).map(i => i.code))].filter(c => C[c] && C[c].type === 'model' && C[c].base);
 function viewRender() {
-  if (!P.promptManual || !P.prompt) P.prompt = E.renderPrompt(P.room, P.items, P.style, P.look); // תמיד לפי התכנון העדכני, אלא אם נערך ידנית
+  if (!P.promptManual || !P.prompt) P.prompt = promptOf(); // תמיד לפי התכנון העדכני, אלא אם נערך ידנית
   const errs = E.validate(P.room, P.items).filter(i => i.level === 'error');
   $('main').innerHTML = `<div class="grid">
     <div>
@@ -1759,9 +1759,9 @@ function viewRender() {
     </div>
     <div><div class="card"><h2>הדמיות <label class="hint" style="font-weight:400;font-size:13px"><input type="checkbox" id="lblOnR"${showLabels() ? ' checked' : ''}> 🏷 תוויות הסבר</label> <label class="hint" style="font-size:12px;font-weight:400"><input type="checkbox" id="sfOn"${signFixOn() ? ' checked' : ''}> עברית מדויקת בשלטים</label></h2><div class="renders" id="renders"></div></div><div id="three" style="position:fixed;left:0;top:0;width:1280px;height:960px;opacity:0;pointer-events:none;z-index:-1"></div></div></div>`;
   bindPhotos(id => { photoSel = photoSel === id ? null : id; viewRender(); });
-  $('style').onchange = () => { P.style = $('style').value; P.prompt = E.renderPrompt(P.room, P.items, P.style, P.look); $('prompt').value = P.prompt; save(); };
+  $('style').onchange = () => { P.style = $('style').value; P.prompt = promptOf(); $('prompt').value = P.prompt; save(); };
   $('prompt').onchange = () => { P.prompt = $('prompt').value; P.promptManual = true; save(); };
-  $('rebuild').onclick = () => { P.promptManual = false; P.prompt = E.renderPrompt(P.room, P.items, P.style, P.look); $('prompt').value = P.prompt; save(); };
+  $('rebuild').onclick = () => { P.promptManual = false; P.prompt = promptOf(); $('prompt').value = P.prompt; save(); };
   $('rModel').onchange = () => { P.renderModel = $('rModel').value; save(); };
   $('usePhoto').onchange = () => { P.usePhoto = $('usePhoto').checked; save(); };
   $('styleRef').onchange = () => { P.styleRef = $('styleRef').checked; save(); };
@@ -1786,6 +1786,9 @@ function viewRender() {
 }
 /* חותמת תכנון (אייל 24.12: "בהדמיות של התמונות המכוילות יש שאריות מהעבר"): כל הדמיה שומרת אילו פריטים ואיזה מראה היו בחדר כשנוצרה.
    הזזה קטנה לא משנה את החותמת; הוספה, הסרה או החלפת פריט, או שינוי צבעים, כן. הדמיה ישנה נשמרת, אבל מסומנת ולא נכנסת לדוח */
+/* לוח הכלים מצויר ומתואר מהערכה של החדר: בגן רק הכלים הבטיחותיים (אייל 30.12) */
+const pegOf = () => E.pegGroups({ stage: curStage(), tier: P.toolsTier || 'ext', age: P.prefs && P.prefs.age, edits: P.toolsEdits, off: P.tools === false });
+const promptOf = o => E.renderPrompt(P.room, P.items, P.style, P.look, Object.assign({ peg: pegOf() }, o));
 function designStamp(p) {
   const c = {}; (p.items || []).forEach(i => { if (C[i.code] && C[i.code].type !== 'chair') c[i.code] = (c[i.code] || 0) + 1; });
   return JSON.stringify([Object.keys(c).sort().map(k => k + ':' + c[k]).join(','), p.look || null]);
@@ -1813,7 +1816,7 @@ async function renderShot({ shot, aiShot, labels, signs, layer, view }, ph, all)
   const rec = { overview: all ? all.mode : undefined, id: E.uid('r'), stamp: designStamp(P), designs: P.designId ? [P.designId] : [], photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], layer: layer || null, model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };
   P.renders.push(rec); P.lastScene = shot; save(); paintRenders();
   try {
-    const r = await api('mk_render', { prompt: (P.promptManual && P.prompt && !all ? P.prompt : E.renderPrompt(P.room, P.items, P.style, P.look, { signsHidden: !!aiShot, view, photo: !!ph || !!(all && P.photos.length), overview: all && all.mode, matched: all && all.refs.length })) + (ph && P.usePhoto ? '\nThe real-room photo shows the room as it is today. Treat it as an empty shell: take only bare wall paint, floor, ceiling, windows, doors and daylight from it. Remove everything that is in it today (whiteboard, boards, posters, cabinets, AC units, furniture); none of it appears in the result.' : ''), scene: aiShot || shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, refs: (P.styleRef !== false ? styleRefs(P).filter(x => !(all && all.refs.length && x.kind === 'style')) : []).concat(all ? all.refs : []), model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
+    const r = await api('mk_render', { prompt: (P.promptManual && P.prompt && !all ? P.prompt : promptOf({ signsHidden: !!aiShot, view, photo: !!ph || !!(all && P.photos.length), overview: all && all.mode, matched: all && all.refs.length })) + (ph && P.usePhoto ? '\nThe real-room photo shows the room as it is today. Treat it as an empty shell: take only bare wall paint, floor, ceiling, windows, doors and daylight from it. Remove everything that is in it today (whiteboard, boards, posters, cabinets, AC units, furniture); none of it appears in the result.' : ''), scene: aiShot || shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, refs: (P.styleRef !== false ? styleRefs(P).filter(x => !(all && all.refs.length && x.kind === 'style')) : []).concat(all ? all.refs : []), model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
     rec.request_id = r.request_id; save(); poll(rec);
   } catch (e) { rec.status = 'error'; rec.error = e.message; save(); paintRenders(); }
   return rec;

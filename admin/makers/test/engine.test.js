@@ -498,6 +498,14 @@ console.log('OK12');
   const t = E.pricing([], { toolsTier: 'age', age: 'young', stage: 'gan' }).rows.find(r => r.code === 'TLS');
   assert.strictEqual(t.kitName, 'חבילת כלים לגן'); assert.strictEqual(t.cost, g.cost); assert.strictEqual(t.total, Math.round(g.sellBase * 1.3));
   assert.strictEqual(E.toolsKit({ tier: 'age', stage: 'gan', edits: { saw: { qty: 1 } } }).rows.find(r => r.id === 'saw').qty, 1, 'an explicit request still wins');
+  // לוח הכלים בתלת-ממד ובהדמיה = הערכה הבטיחותית, בלי צבתות, פצירות וכלי צוות
+  const pg = E.pegGroups({ stage: 'gan', tier: 'age', age: 'young' }), keys = pg.main.map(x => x.key);
+  ['pliers', 'files', 'drills', 'saws', 'scissors', 'screwdrivers', 'hammers', 'earmuffs'].forEach(k => assert.ok(!keys.includes(k), k + ' not on the kindergarten board'));
+  ['kidhammer', 'stubby', 'kidscissors', 'coping', 'handdrill', 'glasses', 'clamps', 'tape', 'sand'].forEach(k => assert.ok(keys.includes(k), k)); assert.strictEqual(pg.main.find(x => x.key === 'kidhammer').n, 4);
+  assert.strictEqual(E.pegGroups({ stage: 'elementary', tier: 'age' }), E.PEG_GROUPS); assert.strictEqual(E.pegGroups({ stage: 'gan', tier: 'full' }), E.PEG_GROUPS, 'a full kit shows the full board');
+  assert.ok(E.pegGroups({ stage: 'gan', tier: 'age', edits: { pliers: { qty: 2 } } }).main.some(x => x.key === 'pliers'), 'a tool added by hand is shown');
+  const pb = [{ id: 'panel', code: 'X6', x: 1, y: 0, rot: 0, wall: 'S' }], rm = { L: 4, W: 4, H: 2.8, openings: [] };
+  assert.ok(/no pliers/.test(E.renderPrompt(rm, pb, '', null, { peg: pg }))); assert.ok(!/files together/.test(E.renderPrompt(rm, pb, '', null, { peg: pg }))); assert.ok(/files together/.test(E.renderPrompt(rm, pb, '', null)));
   console.log('OK29 kindergarten tool kit');
 }
 /* אייל 30.12: "בתמונה אחת יש חלון ובשנייה עומק לא פרופורציונלי לקיר". קיר שצולם או שיש בו חלון או דלת הוא קיר אמיתי, ולעולם לא נעלם לבד */
