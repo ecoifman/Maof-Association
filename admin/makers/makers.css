@@ -219,3 +219,14 @@ svg.plan{max-height:calc(100vh - 190px);min-height:420px}
 /* למי החדר: שלוש שכבות, הבחירה הראשונה */
 .stages{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}.stages .theme{padding:14px;justify-content:flex-start}.stages .theme b{font-size:18px}.stages .theme .hint{line-height:1.5}.stagecard{margin-bottom:14px}.stopts{margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
 @media(max-width:700px){.stages{grid-template-columns:1fr}}
+
+.match{position:absolute;inset:0;z-index:4;pointer-events:none;touch-action:none}
+.match svg{position:absolute;inset:0;width:100%;height:100%}.match polyline{fill:none;stroke:#16a34a;stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round;filter:drop-shadow(0 0 1px #fff)}
+.match .mk{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;padding:0;border-radius:50%;border:2px solid #0f1f2e;background:#fffd;cursor:grab;pointer-events:auto;touch-action:none}
+.match .mk::before{content:"";position:absolute;inset:-9px;border-radius:50%}
+.match .mk.ln{border-radius:4px;transform:rotate(45deg)}.match .mk.on{background:#16a34a;border-color:#fff}
+.match .mk span{display:none;position:absolute;bottom:130%;left:50%;transform:translateX(-50%);white-space:nowrap;background:#0f1f2e;color:#fff;font-size:12px;padding:2px 8px;border-radius:8px}
+.match .mk.ln span{transform:translateX(-50%) rotate(-45deg);bottom:auto;top:-46px;left:-10px}
+.match .mk:hover span,.match .mk:focus-visible span{display:block}
+.match .mk.er span{left:auto;right:0;transform:none}.match .mk.el span{left:0;transform:none}.match .mk.ln.er span,.match .mk.ln.el span{transform:rotate(-45deg)}
+#three:has(.match) .lbls{display:none}

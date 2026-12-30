@@ -148,12 +148,19 @@
     if (isOpen(room, room.centralWall)) room.centralWall = null;
     return room;
   }
-  /* ברירת המחדל לפינה: שני קירות צמודים, הזוג עם הכי הרבה קיר פנוי מדלתות ומחלונות */
-  function defaultOpen(room) {
-    var r0 = Object.assign({}, room, { open: null, openings: (room.openings || []).concat(room.shut || []) }), best = null;
+  /* ברירת המחדל לפינה: שני קירות צמודים, הזוג עם הכי הרבה קיר פנוי מדלתות ומחלונות.
+     קיר שיש בו חלון או דלת, או שתמונה מסתכלת אליו (yaws = כיווני המצלמות), הוא קיר אמיתי ולא צד פתוח (אייל 30.12: החלון נעלם מההדמיה) */
+  function defaultOpen(room, yaws) {
+    var all = (room.openings || []).concat(room.shut || []), r0 = Object.assign({}, room, { open: null, openings: all }), best = null;
     var free = function (w) { return freeSegmentsZ(r0, w, 0.3, 2).reduce(function (a, q) { return Math.max(a, q[1] - q[0]); }, 0); };
-    [['N', 'W'], ['N', 'E'], ['S', 'W'], ['S', 'E']].forEach(function (c) { var sc = free(c[0]) + free(c[1]); if (!best || sc > best.sc + 0.05) best = { sc: sc, c: c }; });
-    return WALLS.filter(function (w) { return best.c.indexOf(w) < 0; });
+    var real = WALLS.filter(function (w) { return all.some(function (o) { return o.wall === w; }); });
+    var seen = WALLS.filter(function (w) { return real.indexOf(w) >= 0 || (yaws || []).some(function (y) { return ['N', 'E', 'S', 'W'][((Math.round(y / 90) % 4) + 4) % 4] === w; }); });
+    if (seen.length > 3) seen = real; // צילמו לכל הכיוונים: רק חלון או דלת מעידים על קיר
+    [['N', 'W'], ['N', 'E'], ['S', 'W'], ['S', 'E']].forEach(function (c) {
+      var sc = free(c[0]) + free(c[1]) + 100 * c.filter(function (w) { return seen.indexOf(w) >= 0; }).length;
+      if (!best || sc > best.sc + 0.05) best = { sc: sc, c: c };
+    });
+    return WALLS.filter(function (w) { return best.c.indexOf(w) < 0 && seen.indexOf(w) < 0; });
   }
 
   /* פתחים על קיר, כקטעים [a,b] לאורך הציר שלו */
@@ -283,13 +290,13 @@
     var best = null;
     WALLS.forEach(function (w) {
       var hasWin = (room.openings || []).some(function (o) { return o.wall === w && o.type === 'window'; });
-      var hasDoor = (room.openings || []).some(function (o) { return o.wall === w && o.type === 'door'; });
+      var hasDoor = (room.openings || []).some(function (o) { return o.wall === w && o.type === 'door'; }), low = (room.openings || []).some(function (o) { return o.wall === w && o.type === 'low'; });
       var cap = wallCaps(room, w);
       var facesDoor = (room.openings || []).some(function (o) { return o.type === 'door' && o.wall === opposite(w); });
       var hasBoard = (room.openings || []).some(function (o) { return o.wall === w && /לוח|board/i.test(o.label || ''); });
       // קודם כל: שלוח התלייה ושולחן הנגרים באמת נכנסים (אייל 23.12). אחר כך: פנוי, בלי חלונות, מול הכניסה, לא קיר הלוח המחיק
       var fits = (cap.panelSpan >= 2.2 ? 6 : 0) + (cap.benchSpan >= 2.0 + 2 * RULES.viseClear ? 6 : cap.benchSpan >= 2.0 ? 3 : 0);
-      var score = fits + Math.min(cap.panelSpan, 4) * 0.4 + Math.max(0, Math.min(cap.panelSpan, cap.benchSpan) - 5.8) * 3 /* קיר כוח: קיר ארוך ופנוי (אייל 23.12) */ - (hasWin ? 1 : 0) - (hasDoor ? 1.5 : 0) - (hasBoard ? 2 : 0) + (facesDoor ? 1.2 : 0);
+      var score = fits + Math.min(cap.panelSpan, 4) * 0.4 + Math.max(0, Math.min(cap.panelSpan, cap.benchSpan) - 5.8) * 3 /* קיר כוח: קיר ארוך ופנוי (אייל 23.12) */ - (hasWin ? 1 : 0) - (hasDoor ? 1.5 : 0) - (hasBoard ? 2 : 0) - (low ? 20 : 0) + (facesDoor ? 1.2 : 0);
       if (!best || score > best.score) best = { wall: w, score: score };
     });
     return best.wall;
@@ -1445,10 +1452,10 @@
       var c = CATALOG[it.code]; if (!c || !it.wall || !(c.wallMount || c.type === 'panel')) return;
       var sz = itemSize(it), t = it.wall === 'S' || it.wall === 'N' ? it.x : it.y, z0 = it.z != null ? it.z : (c.z || 0);
       (room.openings || []).forEach(function (o) {
-        if (o.wall !== it.wall || (o.type !== 'window' && o.type !== 'door')) return;
+        if (o.wall !== it.wall || !SHELL[o.type]) return;
         var oz0 = o.sill || 0, oz1 = oz0 + (o.height || (o.type === 'door' ? 2.1 : 1.2));
         if (Math.min(t + sz.w / 2, o.offset + o.width) - Math.max(t - sz.w / 2, o.offset) > 0.02 && Math.min(z0 + sz.h, oz1) - Math.max(z0, oz0) > 0.02)
-          add('warn', 'window', c.name + ' תלוי על ' + (o.type === 'door' ? 'דלת' : 'חלון'), [it.id]);
+          add('warn', 'window', c.name + ' תלוי על ' + (o.type === 'door' ? 'דלת' : o.type === 'low' ? 'המחיצה הנמוכה, מעל הקצה שלה' : 'חלון'), [it.id]);
       });
     });
     // R6 הקיר המרכזי: לוח תלייה מעל שולחן הנגרים, גבהים
@@ -1908,6 +1915,12 @@
   function themeOf(look) { var id = look && look.theme; return THEMES.filter(function (t) { return t.id === id; })[0] || THEMES[0]; }
   var LOOK_OLD_DEFAULT = { wall: 'white', central: 'teal', accentWall: null, accent: 'yellow', floor: 'tile' };
   /* קיר ההדגשה 'auto': הקיר הקרוב לפינה הרכה (שטיח), ואם אין, קיר צמוד לקיר הכוח */
+  /* הקיר שעליו מצוירות הקשתות שמאחורי הפינה הרכה, או null. בפינה פתוחה רק אם השטיח צמוד לקיר, ואף פעם לא על מחיצה נמוכה */
+  function archWall(room, items, look, centralWall) {
+    var rug = (items || []).filter(function (o) { return o.id === 'rug'; })[0], w = rug && accentWallOf(room, items, centralWall, look);
+    if (!w || (isCorner(room) && rug.wall !== w) || (room.openings || []).some(function (o) { return o.wall === w && o.type === 'low'; })) return null;
+    return w;
+  }
   function accentWallOf(room, items, centralWall, look) {
     var l = lookOf(look); if (l.accentWall !== 'auto') return isOpen(room, l.accentWall) ? null : l.accentWall;
     if (isCorner(room)) { var lw = (items || []).filter(function (o) { return o.id === 'shelf'; })[0]; return lw && lw.wall && lw.wall !== centralWall ? lw.wall : WALLS.filter(function (w) { return w !== centralWall && !isOpen(room, w); })[0] || null; }
@@ -2060,9 +2073,9 @@
       has('cabinet') ? 'closed birch cabinets with engraved doors' : '',
       has('bins') ? 'the tall birch cubby unit with transparent clear-plastic pull-out boxes' : '',
       has('shelf') ? 'the cubby bins exactly in the colours drawn; the open cells hold only neatly sorted maker materials (wood pieces, cardboard, small parts boxes), no ornaments' : '',
-      has('rug') ? 'a soft round wool rug (' + th.rug[0] + ' with a ' + th.rug[1] + ' inner circle)' + (has('pouf') ? ' with fabric poufs (round and cube) in ' + th.poufs.join(', ') + ', in the colours and places drawn' : '') + '; on the wall behind it a painted mural of three overlapping arches in ' + th.mural.join(', ') : '',
+      has('rug') ? 'a soft round wool rug (' + th.rug[0] + ' with a ' + th.rug[1] + ' inner circle)' + (has('pouf') ? ' with fabric poufs (round and cube) in ' + th.poufs.join(', ') + ', in the colours and places drawn' : '') + (archWall(room, items, look) ? '; on the wall behind it a painted mural of three overlapping arches in ' + th.mural.join(', ') : '') : '',
       has('shade') ? 'a cosy shade corner: a round tent-like canopy with a striped conical fabric roof in ' + th.poufs[0] + ' and white with a scalloped edge, white side curtains tied back, soft cushions and a small birch crate of picture books, standing over the rug and poufs' : '',
-      (th.neutral ? 'restrained, inviting colour scheme: neutral warm greys, white and natural wood' + (th.one ? ' with one accent colour only, ' + th.one : '') + ', no other bright colours, not dominated by black: matte painted walls exactly in the colours given, neutral white light from ' : 'warm, inviting colour scheme: matte painted walls exactly in the colours given, warm white light from ') + (items.some(function (i) { return (CATALOG[i.code] || {}).ceiling; }) ? 'the ceiling lamps drawn' : th.neutral ? 'the slim dark linear LED lamps on the ceiling, exactly as drawn' : 'simple cream pendant lamps'),
+      (th.neutral ? 'restrained, inviting colour scheme: neutral warm greys, white and natural wood' + (th.one ? ' with one accent colour only, ' + th.one : '') + ', no other bright colours, not dominated by black: matte painted walls exactly in the colours given, neutral white light from ' : 'warm, inviting colour scheme: matte painted walls exactly in the colours given, warm white light from ') + (items.some(function (i) { return (CATALOG[i.code] || {}).ceiling; }) ? 'the ceiling lamps drawn' : th.neutral ? 'the slim dark linear LED lamps on the ceiling, exactly as drawn' : opts && opts.photo ? 'daylight and the flat ceiling light panels, only where drawn; no hanging or pendant lamps, the real room has none' : 'simple cream pendant lamps'),
       th.hills ? 'a painted mural on the power wall behind the tool boards, exactly as drawn: rolling hills in ' + th.hills[0] + ' and ' + th.hills[1] + ', a round sun in ' + th.hills[2] + ' and small white clouds' : '',
       has('model') ? 'these items exactly in the shape, size, colour and place drawn: ' + items.map(function (i) { var c = CATALOG[i.code]; return c && c.type === 'model' ? c.look : ''; }).filter(function (t, i, a) { return t && a.indexOf(t) === i; }).join(', ') : '',
       has('cnc') ? (noSigns ? 'CNC-cut birch plywood wall decor (gears, tools) exactly as drawn. There are NO signs, plaques, letters, words or logos anywhere in the room: the wall areas around the decor stay plain painted wall (the real signs are added afterwards)' : 'CNC-cut birch plywood title letters and wall decor, and zone signs as birch plywood plaques with laser-engraved dark Hebrew text, same shapes, sizes and colours as drawn') : '',
@@ -2085,6 +2098,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
     return [
       'Edit this image: turn this simple 3D render into a photorealistic photograph of the same school maker room for ' + (teen ? 'high school students aged 15 to 18, with furniture at adult height, looking like a professional workshop' : items.some(function (i) { return i.seat >= 0.36; }) ? 'children aged 8 to 12 (grades 3-6), with furniture at their height' : 'young children aged 4 to 8 (kindergarten to grade 2), with low child-size furniture') + '.',
       'Keep the exact same camera, framing, perspective and room shape, and every object in exactly the same position, size, count, orientation and colour. Do not add, remove, duplicate, move or resize anything. Empty walls stay empty and empty floor stays empty: no whiteboard, notice board, posters, air conditioner, cabinets or furniture that are not drawn (the room is designed from an empty shell). ' + (view ? 'This camera sees only part of the room: show only furniture, shelves, machines and wall pictures that are visible in the image, and invent none. ' : '') + (plant ? '' : 'No plants. ') + (isCorner(room) ? 'This is an OPEN CORNER inside a larger kindergarten classroom, not a closed room: only the walls drawn exist, the other sides are open, and the floor and the plain walls simply continue into the kindergarten. Do not add walls, partitions, doors, windows or furniture there.' : 'Anything outside the room stays a plain light grey background.'),
+      (room.openings || []).some(function (o) { return o.type === 'low' && (!view || view.walls[o.wall]); }) ? 'One side is a LOW PARTITION WALL, exactly as high as drawn, with a plain top edge. Above it is open air and the rest of the kindergarten: never raise it to the ceiling, no glass on it.' : '',
       'Only upgrade materials, textures and lighting: ' + mats + '.',
       'Make it look like a real professional interior photograph: physically accurate light and soft shadows, real wood grain, fine material detail, natural colour, slight depth of field, no CGI or cartoon look.',
       lookPrompt(look, room, items, view) + (view && view.windows === 0 ? ' There is NO window in this picture: every wall shown is solid, so draw no window, no glass and no outdoor view. Soft even daylight comes from behind the camera, with gentle bounce light on the walls and ceiling, like a real daytime interior photograph. Clean and tidy.' : ' Every window stays exactly as drawn: same size, position, sill height, white aluminium frames and panes. Bright natural daylight streams in through these windows only, with soft sunlit patches on the floor exactly where they are drawn, gentle bounce light on the walls and ceiling, and through the glass a softly overexposed outdoor view of sky and trees, like a real daytime interior photograph. Clean and tidy.'),
@@ -2363,9 +2377,10 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
   /* ---------- קנבס ריק (אייל 23.12) ----------
      מהחדר הקיים נשארים רק הקירות, החלונות והדלתות. כל מה שעומד או תלוי בו היום (לוח מחיק, ארונות, מזגן, רהיטים)
      לא נכנס לתכנון ולא מוצג בכלי: הכל יורד ומעצבים מחדש, בכל חדר (הנחייה גורפת). */
+  var SHELL = { door: 1, window: 1, low: 1 }; // low = מחיצה נמוכה: קיר עד גובה sill, פתוח מעליו
   function emptyCanvas(room) {
-    var gone = (room.openings || []).filter(function (o) { return o.type !== 'door' && o.type !== 'window'; });
-    room.openings = (room.openings || []).filter(function (o) { return o.type === 'door' || o.type === 'window'; });
+    var gone = (room.openings || []).filter(function (o) { return !SHELL[o.type]; });
+    room.openings = (room.openings || []).filter(function (o) { return SHELL[o.type]; });
     delete room.cleared;
     return gone;
   }
@@ -2389,7 +2404,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
     PACKAGES: PACKAGES, shadowOffer: shadowOffer, stagePrinters: stagePrinters, pressModels: pressModels, pressCount: pressCount, cleanName: cleanName, labelText: labelText, THEMES: THEMES, themeOf: themeOf, zoneLayout: zoneLayout, tightSpots: tightSpots, autoLayout: autoLayout, AGE_GROUPS: AGE_GROUPS, STAGES: STAGES, CORNERS: CORNERS, stagePrefs: stagePrefs, stageLook: stageLook, themesFor: themesFor, applyAge: applyAge, YOUNG_SET: YOUNG_SET, PAINT: PAINT, validate: validate, bom: bom, pricing: pricing, quotePackages: quotePackages, clientQuote: clientQuote, clientName: clientName, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, LOOK_OLD_DEFAULT: LOOK_OLD_DEFAULT, accentWallOf: accentWallOf, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_TIERS: TOOL_TIERS, TOOL_ADDONS: TOOL_ADDONS, PRINTER_TIERS: PRINTER_TIERS, FILAMENT: FILAMENT, printerCost: printerCost, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
-    isOpen: isOpen, isCorner: isCorner, setOpen: setOpen, defaultOpen: defaultOpen, footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
+    archWall: archWall, isOpen: isOpen, isCorner: isCorner, setOpen: setOpen, defaultOpen: defaultOpen, footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace, attachedGroup: attachedGroup, wallOfFloorItem: wallOfFloorItem, wallCaps: wallCaps, emptyCanvas: emptyCanvas, labelPoints: labelPoints, LABELS: LABELS
   };
 });
