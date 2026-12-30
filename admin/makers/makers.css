@@ -229,4 +229,9 @@ svg.plan{max-height:calc(100vh - 190px);min-height:420px}
 .match .mk.ln span{transform:translateX(-50%) rotate(-45deg);bottom:auto;top:-46px;left:-10px}
 .match .mk:hover span,.match .mk:focus-visible span{display:block}
 .match .mk.er span{left:auto;right:0;transform:none}.match .mk.el span{left:0;transform:none}.match .mk.ln.er span,.match .mk.ln.el span{transform:rotate(-45deg)}
+.match .tg polyline{stroke:#ea580c}.match .mk.tl{border-color:#ea580c}.match .mk.tl.on{background:#ea580c;border-color:#fff}
 #three:has(.match) .lbls{display:none}
+/* גודל מרצפת וטבלת ההצלבה */
+.tilebox{margin:8px 0}.tchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.tchip{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:64px;min-height:44px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font:inherit;cursor:pointer}
+.tchip small{font-size:12px;color:var(--muted,#475569)}.tchip:hover{border-color:var(--brand)}.tchip.on{background:var(--brand);border-color:var(--brand);color:#fff}.tchip.on small{color:#fff}.tchip:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.ttab td.ok{color:#166534}.ttab td.no{color:#b91c1c}.ttab th.on{text-decoration:underline;text-underline-offset:4px}.linkb{border:0;background:none;padding:0;color:var(--brand);text-decoration:underline;font:inherit;cursor:pointer}#tileCm{width:80px}.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px}

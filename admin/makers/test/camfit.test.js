@@ -32,3 +32,25 @@ const cam0 = { x: 1, y: 0.4, h: 1.4, yaw: 15, pitch: -12, fov: 62 }, ids = ['c:N
 // צד פתוח: אין עליו נקודות לסימון
 assert.ok(!F.handles(real).some(h => h.wall === 'S')); assert.deepStrictEqual(F.fit(guess, [{ cam: cam0, aspect: A, marks: {} }]).room.L, 4);
 console.log('OK camera fit');
+/* מרצפות (אייל 30.12): 4 פינות של 2×2 מרצפות נותנות את קנה המידה, גם כשה-AI טעה לגמרי במידות */
+{
+  const R4 = Object.assign({}, real, { tile: 0.3 }), g = { x: 0.6, y: 1.2, k: 0 }, m = marksOf(R4, cam, ids), T = { nx: 2, ny: 2 };
+  [[0, 0], [2, 0], [2, 2], [0, 2]].forEach((c, i) => { m[F.GRID[i]] = F.project(cam, A, F.gridPoint(g, 0.3, c[0], c[1])); });
+  const far = Object.assign(JSON.parse(JSON.stringify(guess)), { L: 5.5, W: 6, tile: 0.3 }), r = F.fit(far, [{ cam: cam0, aspect: A, marks: m, tiles: T }]);
+  assert.ok(r.err[0] < 0.004, 'grid fit ' + r.err[0]); near(r.room.L, 2.8, 0.08, 'width from tiles'); near(r.room.W - r.cams[0].y, 3.6, 0.1, 'distance to the far wall') /* קצה פתוח שלא רואים אי אפשר למדוד מתמונה אחת */; near(r.cams[0].h, 1.52, 0.05, 'camera height');
+  // אותם סימונים עם מרצפת 40: הכל גדל באותו יחס, וההצלבה מעדיפה 30
+  const q = F.fit(Object.assign({}, far, { tile: 0.4 }), [{ cam: cam0, aspect: A, marks: m, tiles: T }]); near(q.room.L / r.room.L, 4 / 3, 0.07, 'scales');
+  const refs = F.references(r.room, r.cams, [m]), t = F.tileCheck(0.3, refs); assert.strictEqual(t.find(x => x.best).size, 0.3); assert.strictEqual(F.tileCheck(0.3, [{ name: 'c', val: 1.45, lo: 1.3, hi: 1.65 }]).find(x => x.best).size, 0.3, 'tie goes to the common terrazzo size'); assert.ok(!t.find(x => x.size === 0.4).ok, '40 cm: phone at 2 m');
+  assert.ok(refs.some(x => x.key === 'low') && refs.some(x => x.key === 'sill'));
+  // מצלמה שפונה דרומה: הרשת מסתובבת איתה
+  const s = { x: 1.2, y: 3.2, h: 1.5, yaw: 172, pitch: -20, fov: 54 }, gs = { x: 1.8, y: 2, k: 2 }, R5 = Object.assign({}, R4, { open: undefined }), ms = marksOf(R5, s, ['c:SE', 'c:SW', 'v:SE']);
+  [[0, 0], [2, 0], [2, 2], [0, 2]].forEach((c, i) => { ms[F.GRID[i]] = F.project(s, A, F.gridPoint(gs, 0.3, c[0], c[1])); });
+  const z = F.fit(Object.assign({}, R5, { L: 4 }), [{ cam: { x: 1, y: 3, h: 1.4, yaw: 150, pitch: -12, fov: 60 }, aspect: A, marks: ms, tiles: T }]); near(z.room.L, 2.8, 0.1, 'facing south'); assert.ok(z.err[0] < 0.004);
+  console.log('OK tiles give the scale');
+}
+/* בחירת גודל מרצפת אחר: הכל באותו יחס, חוץ ממה שנמדד בסרט ומגובה התקרה */
+{
+  const a = F.scaleRoom({ L: 2.85, W: 5, H: 2.8, tile: 0.33, openings: [{ id: 'o1', wall: 'N', type: 'window', offset: 0.46, width: 1.49, sill: 1.25, height: 1.3 }, { id: 'p', wall: 'E', type: 'low', offset: 0, width: 5, sill: 1.3, height: 1.5 }] }, 0.3 / 0.33);
+  near(a.L, 2.59, 0.005, 'L'); near(a.W, 4.55, 0.005, 'W'); assert.strictEqual(a.H, 2.8); near(a.openings[0].sill, 1.14, 0.005, 'sill'); assert.strictEqual(a.openings[1].width, a.W); near(a.openings[1].sill + a.openings[1].height, 2.8, 0.005, 'partition stays under the ceiling');
+  const b = F.scaleRoom({ L: 3, W: 4, H: 2.8, openings: [{ id: 'w', wall: 'N', type: 'window', offset: 1, width: 1.5, sill: 1, height: 1.2 }] }, 1.5, { window: true }); assert.strictEqual(b.openings[0].width, 1.5); assert.strictEqual(b.openings[0].offset, 1.5);
+}
