@@ -206,8 +206,8 @@ function newProject(sample) {
   relayout(p); return p;
 }
 // גרסת חוקי הסידור: סידור שמור מגרסה קודמת מקבל הודעה עם כפתור, כדי שלא ייראה כאילו החוקים החדשים לא עובדים
-const LAYOUT_VER = '2026-12-24d'; // c = קנבס ריק, d-e = קיר כוח, 24a = 18 מקומות גן–ב׳, 24b = סידור לפי אזורים, 24d = שולחנות נגרים כבדים בחלל גדול
-const staleLayout = p => p.layoutVer !== LAYOUT_VER && !(p.layoutVer === '2026-12-24c' && p.room.L * p.room.W < E.RULES.hugeRoom); // 24d לא משנה חדרים קטנים יותר
+const LAYOUT_VER = '2026-12-29a'; // 29a = שלטים למדפסות ולמקדחה; c = קנבס ריק, d-e = קיר כוח, 24a = 18 מקומות גן–ב׳, 24b = סידור לפי אזורים, 24d = שולחנות נגרים כבדים בחלל גדול
+const staleLayout = p => p.layoutVer !== LAYOUT_VER && !((p.layoutVer === '2026-12-24d' || p.layoutVer === '2026-12-24c' && p.room.L * p.room.W < E.RULES.hugeRoom) && !(p.items || []).some(i => i.id === 'press' || i.id === 'printer0')); // 24d לא משנה חדרים קטנים יותר
 // המידות והפתחים שלפיהם סודר החדר. אם תוקנו אחר כך בשלב 1, הרהיטים צריכים סידור מחדש
 const roomKey = R => JSON.stringify([R.L, R.W, R.H, R.centralWall || null, (R.openings || []).map(o => [o.wall, o.type, o.offset, o.width, o.sill, o.height, o.depth || 0])]);
 /* תיקון מידות בשלב 1: מסדרים מחדש למידות החדשות ושומרים על הפריטים שנוספו */
@@ -1315,9 +1315,9 @@ function view3d() {
     let ph = P.photos.find(p => p.id === photoSel);
     if (scene3.mode !== 'photo') { ph = P.photos.find(p => p.cam); scene3.setCamera(ph ? ph.cam : defaultCam()); await new Promise(r => setTimeout(r, 300)); toast(ph ? 'ההדמיה נוצרת מהזווית של תמונה מכוילת, לא מהמבט מבחוץ' : 'ההדמיה נוצרת מגובה עין מהכניסה, לא מהמבט מבחוץ', 5000); }
     await scene3.ready();
-    const shot = scene3.snapshot(1280), labels = labelsFor(scene3, P.items), signs = signsFor(scene3, P.items), aiShot = signs.length && signFixOn() ? scene3.snapshot(1280, { hideSigns: true }) : shot;
+    const cap = capture(scene3);
     go('render');
-    await renderShot(shot, ph && ph.cam ? ph : (ph || null), labels, signs, aiShot);
+    await renderShot(cap, ph || null);
   };
   $('real3d').onclick = () => realistic3d(host);
   $('saveCam').onclick = () => { const p = P.photos.find(x => x.id === photoSel); if (p) { p.cam = readCam(); save(); toast('המצלמה נשמרה לתמונה'); } };
@@ -1357,7 +1357,7 @@ async function realistic3d(host) {
 const forAge = (c, a) => c.type === 'model' && (c.ages === 'all' || c.ages.split(',').includes(a)); // פריטים שהורדו ממאגר, עוד בלי ספק ומחיר
 const GAL_CATS = [
   ['הכל', () => true],
-  ['ריהוט ונגרות', c => c.supplier !== 'העץ של יאשה' && !c.wallMount && c.type !== 'cnc' && !['chair', 'pouf', 'rug', 'panel'].includes(c.type)],
+  ['ריהוט ונגרות', c => !(c.type === 'model' && c.base) && c.supplier !== 'העץ של יאשה' && !c.wallMount && c.type !== 'cnc' && !['chair', 'pouf', 'rug', 'panel'].includes(c.type)],
   ['ישיבה ופינה רכה', c => ['chair', 'pouf', 'rug'].includes(c.type)],
   ['קיר, לוחות ושילוט', c => c.type === 'panel' || c.wallMount || c.type === 'cnc'],
   ['העץ של יאשה', c => c.supplier === 'העץ של יאשה'],
@@ -1521,17 +1521,40 @@ function signsFor(sc, items) {
   return out;
 }
 const signFixOn = () => P.signFix !== false;
-const signFixHtml = r => r && r.signs && r.signs.length && r.scene && signFixOn() ? `<canvas class="signfix" data-sf="${esc(r.id)}"></canvas>` : '';
+const hasSigns = r => !!(r && (r.layer || r.signs && r.signs.length && r.scene));
+const signFixHtml = r => hasSigns(r) && signFixOn() ? `<canvas class="signfix" data-sf="${esc(r.id)}"></canvas>` : '';
 function paintSignFix(root) {
   (root || document).querySelectorAll('canvas.signfix').forEach(cv => {
     const r = P.renders.find(x => x.id === cv.dataset.sf); if (!r) return;
-    const img = new Image(); img.onload = () => {
-      const W = cv.clientWidth || 600, H = cv.clientHeight || 400; cv.width = W * 2; cv.height = H * 2;
-      const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height);
-      r.signs.forEach(poly => { g.save(); g.beginPath(); poly.forEach(([u, v], i) => i ? g.lineTo(u * cv.width, v * cv.height) : g.moveTo(u * cv.width, v * cv.height)); g.closePath(); g.clip(); g.drawImage(img, 0, 0, cv.width, cv.height); g.restore(); });
-    };
-    img.src = r.scene;
+    const W = cv.clientWidth || 600, H = cv.clientHeight || 400; cv.width = W * 2; cv.height = H * 2; drawSigns(cv, r).catch(e => console.warn('signs', e));
   });
+}
+const loadImg = (src, cors) => new Promise((res, rej) => { const i = new Image(); if (cors) i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => rej(new Error('התמונה לא נטענה')); i.src = src; });
+/* מצייר את השלטים על הקנבס: שכבת השלטים, ובהדמיות מלפני 29.12 את המלבנים מתוך צילום התלת-ממד */
+async function drawSigns(cv, r) {
+  const g = cv.getContext('2d'), img = await loadImg(r.layer || r.scene);
+  if (r.layer) { g.save(); g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = cv.width * 0.0025; g.shadowOffsetX = cv.width * 0.0008; g.shadowOffsetY = cv.width * 0.0014; g.imageSmoothingQuality = 'high'; g.globalAlpha = 0.96; g.drawImage(img, 0, 0, cv.width, cv.height); g.restore(); return; }
+  r.signs.forEach(poly => { g.save(); g.beginPath(); poly.forEach(([u, v], i) => i ? g.lineTo(u * cv.width, v * cv.height) : g.moveTo(u * cv.width, v * cv.height)); g.closePath(); g.clip(); g.drawImage(img, 0, 0, cv.width, cv.height); g.restore(); });
+}
+/* תמונה אחת מוכנה, עם השלטים בתוכה (אייל 29.12: "אין כותרות, אין שילט של כל מרחב"): הקישור הישיר ל-Higgsfield מראה את התמונה לפני השלטים.
+   אם שרת התמונות לא מרשה לדפדפן לקרוא את הקובץ, מבקשים אותו מהשרת שלנו */
+async function bakeRender(r) {
+  const draw = async src => { const im = await loadImg(src, true), cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; cv.getContext('2d').drawImage(im, 0, 0); if (hasSigns(r) && signFixOn()) await drawSigns(cv, r); return new Promise((res, rej) => { try { cv.toBlob(b => b ? res(b) : rej(new Error('blob')), 'image/jpeg', 0.93); } catch (e) { rej(e); } }); };
+  try { return await draw(r.url + (/^data:/.test(r.url) ? '' : (r.url.includes('?') ? '&' : '?') + 'c=1')); } // c=1: לא להשתמש בעותק שבמטמון, שנשמר בלי הרשאת קריאה
+  catch (e) { const x = await api('mk_render_image', { url: r.url }, 60000); return draw(x.data); }
+}
+async function openRender(r) {
+  const m = document.createElement('div'); m.className = 'modal3d'; let url = null, open = true;
+  m.innerHTML = `<div class="box rview"><div class="hd"><b>הדמיה</b><span><a class="btn sm" data-dl hidden>⬇ הורדת התמונה</a> <button class="btn ghost sm" data-x>✕ סגירה</button></span></div>${withLabels(`<img src="${esc(r.url)}" alt="">`, [], r)}<div class="hint" data-st>מכין תמונה להורדה, עם השלטים…</div></div>`;
+  document.body.appendChild(m);
+  const key = e => { if (e.key === 'Escape') close(); }, close = () => { open = false; removeEventListener('keydown', key); if (url) URL.revokeObjectURL(url); m.remove(); };
+  addEventListener('keydown', key); m.querySelector('[data-x]').onclick = close; m.onclick = e => { if (e.target === m) close(); };
+  const im = m.querySelector('img'); if (im.complete) paintSignFix(m); else im.onload = () => paintSignFix(m);
+  try {
+    const b = await bakeRender(r); if (!open) return; url = URL.createObjectURL(b);
+    const a = m.querySelector('[data-dl]'); a.href = url; a.download = 'הדמיה - ' + (P.name || 'חדר') + '.jpg'; a.hidden = false;
+    im.onload = () => { const c = m.querySelector('canvas'); if (c) c.remove(); }; im.src = url; m.querySelector('[data-st]').textContent = '';
+  } catch (e) { if (open) m.querySelector('[data-st]').textContent = 'השלטים מוצגים כאן, אבל לא הצלחתי להכין קובץ להורדה. אפשר לצלם את המסך.'; }
 }
 const labelsHtml = list => (list || []).map(l => `<span class="lbl lbl-${esc(l.key || '')}" style="left:${(l.u * 100).toFixed(1)}%;top:${(l.v * 100).toFixed(1)}%">${esc(l.text)}</span>`).join('');
 /* תוויות לא עולות זו על זו ולא נחתכות: מודדים בגודל שבו התמונה מוצגת, מזיזים למעלה או למטה, ומה שאין לו מקום לא מוצג */
@@ -1554,6 +1577,8 @@ window.addEventListener('resize', () => tidyLabels());
 const showLabels = () => P.showLabels !== false;
 const withLabels = (imgHtml, labels, rec) => `<div class="lblwrap">${imgHtml}${signFixHtml(rec)}${showLabels() ? labelsHtml(labels) : ''}</div>`;
 
+// פריטים שהורדו ממאגר מודלים ומתחרים בריהוט שלנו (מדפי פלדה, ארגזי כלים, עציצים). הסוכן כבר לא מוסיף אותם, אבל בחדרים קיימים הם עוד מופיעים
+const foreignCodes = p => [...new Set((p.items || []).map(i => i.code))].filter(c => C[c] && C[c].type === 'model' && C[c].base);
 function viewRender() {
   if (!P.promptManual || !P.prompt) P.prompt = E.renderPrompt(P.room, P.items, P.style, P.look); // תמיד לפי התכנון העדכני, אלא אם נערך ידנית
   const errs = E.validate(P.room, P.items).filter(i => i.level === 'error');
@@ -1561,13 +1586,14 @@ function viewRender() {
     <div>
       <div class="card"><h2>הדמיה אוטומטית</h2>
         ${errs.length ? `<div class="issues"><li class="error">⛔ ${errs.length === 1 ? 'יש שגיאה אחת בתכנון' : 'יש ' + errs.length + ' שגיאות בתכנון'}. מומלץ לתקן לפני הדמיה: ${errs.slice(0, 3).map(i => esc(E.cleanName(i.msg))).join('; ')} <button class="btn ghost sm" id="fixPlan">לתכנון</button></li></div>` : ''}
+        ${(f => f.length ? `<div class="fitbox"><b>בחדר יש פריטים שאינם מהריהוט שלנו:</b> ${f.map(c => esc(C[c].name)).join(', ')}. הם יופיעו גם בהדמיה.<div class="row"><button class="btn ghost sm" id="dropForeign">הסרת הפריטים האלה</button></div></div>` : '')(foreignCodes(P))}
         <p class="hint">בלי תמונות: ההדמיה נוצרת ישירות מהתלת-ממד, במבט מהכניסה אל הקיר המרכזי. לזווית אחרת: בשלב 3 מסובבים את המבט ולוחצים "הדמיה מהזווית הזו".<br>לכל תמונה מכוילת (📷) נשלחת הסצנה התלת-ממדית מאותה זווית. ה-AI (Higgsfield) מחליף רק חומרים ותאורה, בלי לשנות גדלים, מיקומים או זווית. בפינת כל הדמיה מוצג התלת-ממד שממנו נוצרה, להשוואה.</p>
         ${photosHtml(true)}
         <div class="row"><div class="f"><label>מודל הדמיה</label><select id="rModel">${E.RENDER_MODELS.map(m => `<option value="${m.id}"${(P.renderModel || 'sunburst') === m.id ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div>
           <label class="hint" style="align-self:end"><input type="checkbox" id="usePhoto"${P.usePhoto ? ' checked' : ''}> לשלוח גם את התמונה המקורית (פחות מדויק)</label>
-          <label class="hint" style="align-self:end"><input type="checkbox" id="styleRef"${P.styleRef !== false ? ' checked' : ''}> ${styleRefs(P).length ? 'לפי תמונות הייחוס: ' + styleRefs(P).map(r => r.kind === 'style' ? 'סגנון (טרקוטה וירוק רך)' : 'שולחן הלגו').join(' ו') : 'תמונות ייחוס (אין כאלה לעיצוב הזה)'}</label></div>
+          <label class="hint" style="align-self:end"><input type="checkbox" id="styleRef"${P.styleRef !== false ? ' checked' : ''}> ${styleRefs(P).length ? 'לפי תמונות הייחוס: ' + styleRefs(P).map(r => r.kind === 'style' ? 'סגנון (' + E.themeOf(P.look).name + ')' : 'שולחן הלגו').join(' ו') : 'תמונות ייחוס (אין כאלה לעיצוב הזה)'}</label></div>
         <div class="f"><label>הערות סגנון (לא חובה)</label><input id="style" value="${esc(P.style || '')}" placeholder="למשל: תאורת בוקר, רצפה בהירה"></div>
-        <details><summary class="hint" style="cursor:pointer">הפרומפט שנשלח (נבנה מהתכנון)</summary><textarea class="prompt" id="prompt">${esc(P.prompt)}</textarea><button class="btn ghost sm" id="rebuild">↻ בנייה מחדש מהתכנון</button></details>
+        <details><summary class="hint" style="cursor:pointer">הפרומפט (נבנה מהתכנון, ובשליחה מתואר רק מה שרואים בכל זווית)</summary><textarea class="prompt" id="prompt">${esc(P.prompt)}</textarea><button class="btn ghost sm" id="rebuild">↻ בנייה מחדש מהתכנון</button></details>
         <div class="row" style="margin-top:10px"><button class="btn" id="go">✨ יצירת הדמיה ${photoSel ? 'לתמונה הנבחרת' : P.photos.some(p => p.cam) ? 'לכל התמונות המכוילות' : 'מהתלת-ממד'}</button><span class="hint" id="rst"></span></div>
         <div class="card" style="margin-top:12px;background:#fbf7ef"><h3>🎨 עיצוב קירות ואווירה</h3><p class="hint">הרהיטים נעולים. הסוכן מציע 3 אפשרויות לצבע הקירות, קיר הדגשה, שילוט, קישוטי מייקרים, מדפי תצוגה לעבודות ותוספות שהופכות את המרחב לחם ומזמין. בוחרים אחת ומייצרים הדמיה חדשה.</p>
           <div class="row"><button class="btn ghost" id="wallOpts">🎨 3 אפשרויות לקירות ולאווירה</button></div></div>
@@ -1582,6 +1608,10 @@ function viewRender() {
   $('usePhoto').onchange = () => { P.usePhoto = $('usePhoto').checked; save(); };
   $('styleRef').onchange = () => { P.styleRef = $('styleRef').checked; save(); };
   if ($('fixPlan')) $('fixPlan').onclick = () => go('plan');
+  if ($('dropForeign')) $('dropForeign').onclick = () => {
+    const f = foreignCodes(P); pushHistory(); P.items = P.items.filter(i => !f.includes(i.code)); P.prefs = Object.assign({}, P.prefs, { extras: ((P.prefs || {}).extras || []).filter(c => !f.includes(c)) });
+    P.prompt = null; save(); viewRender(); toast('הוסר. כדי לנצל את המקום שהתפנה (למשל למדפסות), אפשר ללחוץ "סידור" בשלב 2', 7000);
+  };
   $('go').onclick = startRenders;
   $('wallOpts').onclick = () => {
     go('3d');
@@ -1606,19 +1636,25 @@ const otherDesign = r => { if (!P.designId) return null; const ds = (P.designs |
 const staleRender = r => !!otherDesign(r) || (r.model !== 'local' && r.stamp !== designStamp(P));
 function paintRenders() {
   const host = $('renders'); if (!host) return;
-  host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure${staleRender(r) && r.status === 'done' ? ' class="stale"' : ''}>${staleRender(r) && r.status === 'done' ? '<div class="stalenote">' + (otherDesign(r) ? 'ההדמיה שייכת לעיצוב "' + esc(otherDesign(r).name) + '", ולכן היא לא נכנסת לדוח של העיצוב הפתוח.</div>' : '⚠ ההדמיה הזו נוצרה לפני השינויים האחרונים בתכנון, ולכן היא לא תואמת לחדר כפי שהוא עכשיו. היא נשמרת כאן, אבל לא נכנסת לדוח. כדי לקבל הדמיה עדכנית מאותה זווית, לחצו שוב על יצירת ההדמיות.</div>') : ''}${(() => { const ph = r.photoId && P.photos.find(p => p.id === r.photoId); return ph ? `<div class="vsphoto"><img src="${ph.data}" alt=""><span>התמונה שבחרת${ph.cam ? '' : ' (לא מכוילת)'}</span></div>` : ''; })()}${r.url ? `<div class="pair"><a href="${esc(r.url)}" target="_blank">${withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r)}</a>${r.scene ? `<img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה">` : ''}</div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
+  host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure${staleRender(r) && r.status === 'done' ? ' class="stale"' : ''}>${staleRender(r) && r.status === 'done' ? '<div class="stalenote">' + (otherDesign(r) ? 'ההדמיה שייכת לעיצוב "' + esc(otherDesign(r).name) + '", ולכן היא לא נכנסת לדוח של העיצוב הפתוח.</div>' : '⚠ ההדמיה הזו נוצרה לפני השינויים האחרונים בתכנון, ולכן היא לא תואמת לחדר כפי שהוא עכשיו. היא נשמרת כאן, אבל לא נכנסת לדוח. כדי לקבל הדמיה עדכנית מאותה זווית, לחצו שוב על יצירת ההדמיות.</div>') : ''}${(() => { const ph = r.photoId && P.photos.find(p => p.id === r.photoId); return ph ? `<div class="vsphoto"><img src="${ph.data}" alt=""><span>התמונה שבחרת${ph.cam ? '' : ' (לא מכוילת)'}</span></div>` : ''; })()}${r.url ? `<div class="pair"><button type="button" class="ropen" data-ropen="${esc(r.id)}" title="פתיחה בגדול והורדה, עם השלטים">${withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r)}</button>${r.scene ? `<img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה">` : ''}</div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
     <figcaption><span>${r.status === 'pending' ? '⏳ בעבודה…' : r.status === 'done' ? '✅ ' + new Date(r.created).toLocaleString('he-IL') : '⛔ ' + esc(r.error || 'נכשל')}${r.model === 'local' ? ' · תמונה ריאליסטית מהתלת-ממד' : r.model ? ' · ' + esc((E.RENDER_MODELS.find(m => m.id === r.model) || {}).name || r.model) : ''}</span>
     <span><label><input type="checkbox" data-pick="${r.id}"${r.inReport && !staleRender(r) ? ' checked' : ''}${staleRender(r) ? ' disabled title="ההדמיה לא תואמת לעיצוב הפתוח"' : ''}> בדוח</label> <button data-rdel="${r.id}">🗑</button></span></figcaption></figure>`).join('') : '<p class="hint">עוד אין הדמיות.</p>';
   paintSignFix(host); tidyLabels(host);
+  host.querySelectorAll('[data-ropen]').forEach(b => b.onclick = () => openRender(P.renders.find(r => r.id === b.dataset.ropen)));
   host.querySelectorAll('[data-pick]').forEach(c => c.onchange = () => { P.renders.find(r => r.id === c.dataset.pick).inReport = c.checked; save(); });
   host.querySelectorAll('[data-rdel]').forEach(b => b.onclick = () => { P.renders = P.renders.filter(r => r.id !== b.dataset.rdel); save(); paintRenders(); });
 }
-// shot = צילום התלת-ממד כפי שהוא (נשמר בהדמיה ומשמש להדבקת השלטים); aiShot = אותו צילום בלי שלטים, נשלח למודל
-async function renderShot(shot, ph, labels, signs, aiShot) {
-  const rec = { id: E.uid('r'), stamp: designStamp(P), designs: P.designId ? [P.designId] : [], photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };
+/* כל מה שהדמיה צריכה מהזווית הנוכחית: shot = הצילום כפי שהוא; aiShot = בלי שלטים, נשלח למודל; layer = השלטים בלבד על רקע שקוף, מונחים על ההדמיה;
+   view = הפריטים והקירות שהמצלמה רואה, כדי שהמודל לא ימציא את מה שמאחוריה */
+function capture(sc) {
+  const signs = signsFor(sc, P.items), hide = signs.length && signFixOn(), shot = sc.snapshot(1280), view = Object.assign(sc.view(), { centralWall: P.centralWall, accentWall: E.accentWallOf(P.room, P.items, P.centralWall, P.look) });
+  return { shot, signs, view, labels: labelsFor(sc, P.items), aiShot: hide ? sc.snapshot(1280, { hideSigns: true }) : null, layer: signs.length ? sc.signLayer(2336) : null };
+}
+async function renderShot({ shot, aiShot, labels, signs, layer, view }, ph) {
+  const rec = { id: E.uid('r'), stamp: designStamp(P), designs: P.designId ? [P.designId] : [], photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], layer: layer || null, model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };
   P.renders.push(rec); P.lastScene = shot; save(); paintRenders();
   try {
-    const r = await api('mk_render', { prompt: (P.promptManual && P.prompt ? P.prompt : E.renderPrompt(P.room, P.items, P.style, P.look, { signsHidden: !!(aiShot && aiShot !== shot) })) + (ph && P.usePhoto ? '\nThe real-room photo shows the room as it is today. Treat it as an empty shell: take only bare wall paint, floor, ceiling, windows, doors and daylight from it. Remove everything that is in it today (whiteboard, boards, posters, cabinets, AC units, furniture); none of it appears in the result.' : ''), scene: aiShot || shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, refs: P.styleRef !== false ? styleRefs(P) : [], model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
+    const r = await api('mk_render', { prompt: (P.promptManual && P.prompt ? P.prompt : E.renderPrompt(P.room, P.items, P.style, P.look, { signsHidden: !!aiShot, view })) + (ph && P.usePhoto ? '\nThe real-room photo shows the room as it is today. Treat it as an empty shell: take only bare wall paint, floor, ceiling, windows, doors and daylight from it. Remove everything that is in it today (whiteboard, boards, posters, cabinets, AC units, furniture); none of it appears in the result.' : ''), scene: aiShot || shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, refs: P.styleRef !== false ? styleRefs(P) : [], model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
     rec.request_id = r.request_id; save(); poll(rec);
   } catch (e) { rec.status = 'error'; rec.error = e.message; save(); paintRenders(); }
 }
@@ -1638,8 +1674,7 @@ async function startRenders() {
     if (P !== p0) { toast('ההדמיות שעוד לא התחילו נעצרו, כי נפתח עיצוב אחר', 6000); break; }
     sc.setCamera((ph && ph.cam) || defaultCam());
     await new Promise(r => setTimeout(r, 400)); await sc.ready();
-    const signs = signsFor(sc, P.items);
-    await renderShot(sc.snapshot(1280), ph && ph.cam ? ph : (ph || null), labelsFor(sc, P.items), signs, signs.length && signFixOn() ? sc.snapshot(1280, { hideSigns: true }) : null);
+    await renderShot(capture(sc), ph || null);
   }
   sc.dispose();
   if ($('go')) $('go').disabled = false;
@@ -1847,7 +1882,8 @@ function viewQuote() {
 /* תמונות ייחוס להדמיה (24.12): סגנון B2 שאייל בחר, ושולחן הלגו כמו בתמונה שלו. כתובות ציבוריות ב-GitHub Pages */
 function styleRefs(p) {
   const base = new URL('ref/', location.href).href.replace(/^http:\/\/localhost:\d+/, 'https://ecoifman.github.io/Maof-Association');
-  const out = E.themeOf(p.look).id === 'terracotta' ? [{ kind: 'style', url: base + 'style-terracotta-sage.jpg' }] : []; // תמונת הסגנון היא בטרקוטה, ובפלטה אחרת היא תטה את הצבעים
+  // תמונת סגנון רק לפלטה שיש לה הדמיה שאייל אישר; תמונה בפלטה אחרת תטה את הצבעים. בתיכון: ההדמיות מ-29.12
+  const st = { terracotta: 'style-terracotta-sage.jpg', ember: 'style-high-ember.jpg', olive: 'style-high-olive.jpg' }[E.themeOf(p.look).id], out = st ? [{ kind: 'style', url: base + st }] : [];
   if ((p.items || []).some(i => i.code === 'LG1')) out.push({ kind: 'lego', url: base + 'lego-table.jpg' });
   return out;
 }

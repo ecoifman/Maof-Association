@@ -80,6 +80,9 @@
     'Z04': {"type": "cnc", "group": "Z", "name": "שלט אזור: תצוגת פרויקטים (לוח בירץ׳, חריטת לייזר)", "w": 0.52, "d": 0.01, "h": 0.17, "extra": true, "wallMount": true, "scales": {"S": 0.77, "M": 1, "L": 1.23}, "costs": {"S": 25, "M": 30, "L": 40}, "zc": 1.65, "img": "assets/cnc/Z04.png", "place": "מעל קיר/מדפי התצוגה."},
     'Z05': {"type": "cnc", "group": "Z", "name": "שלט אזור: פינת שיח (לוח בירץ׳, חריטת לייזר)", "w": 0.52, "d": 0.01, "h": 0.17, "extra": true, "wallMount": true, "scales": {"S": 0.77, "M": 1, "L": 1.23}, "costs": {"S": 25, "M": 30, "L": 40}, "zc": 1.65, "img": "assets/cnc/Z05.png", "place": "מעל הפינה הרכה. רק אם יש פינה רכה בחדר."},
     'Z06': {"type": "cnc", "group": "Z", "name": "שלט בטיחות: \"בטיחות קודם!\" (לוח בירץ׳, חריטת לייזר)", "w": 0.52, "d": 0.01, "h": 0.17, "extra": true, "wallMount": true, "scales": {"S": 0.77, "M": 1, "L": 1.23}, "costs": {"S": 25, "M": 30, "L": 45}, "zc": 1.35, "img": "assets/cnc/Z06.png", "place": "בצד לוח התלייה, ליד המשקפיים והאוזניות. מרכז בגובה 1300–1400 מ\"מ (גובה עיני ילדים).", "prefer": "central"},
+    // שלט לכל אזור (אייל 29.12: "אין שילט של כל מרחב"): מדפסות ומקדחה
+    'Z07': {"type": "cnc", "group": "Z", "name": "שלט אזור: הדפסת תלת-ממד (לוח בירץ׳, חריטת לייזר)", "w": 0.52, "d": 0.01, "h": 0.17, "extra": true, "wallMount": true, "scales": {"S": 0.77, "M": 1, "L": 1.23}, "costs": {"S": 25, "M": 30, "L": 45}, "zc": 1.65, "img": "assets/cnc/Z07.png", "place": "מעל ארון המדפסות, ממורכז."},
+    'Z08': {"type": "cnc", "group": "Z", "name": "שלט אזור: עמדת קידוח (לוח בירץ׳, חריטת לייזר)", "w": 0.52, "d": 0.01, "h": 0.17, "extra": true, "wallMount": true, "scales": {"S": 0.77, "M": 1, "L": 1.23}, "costs": {"S": 25, "M": 30, "L": 45}, "zc": 1.65, "img": "assets/cnc/Z08.png", "place": "מעל מקדחת העמוד, ממורכז. חדרי תיכון."},
     'D01': {"type": "cnc", "group": "D", "name": "שלישיית גלגלי שיניים משתלבים (CNC בירץ׳)", "w": 0.593, "d": 0.01, "h": 0.402, "extra": true, "wallMount": true, "scales": {"S": 0.6, "M": 1, "L": 1.4}, "costs": {"S": 40, "M": 40, "L": 45}, "zc": 1.75, "img": "assets/cnc/D01.png", "place": "קיר הדגשה או פינה עליונה של קיר צד. אפשר זוג קטן (S) משני צידי הכותרת."},
     'D02': {"type": "cnc", "group": "D", "name": "רובוט (CNC בירץ׳)", "w": 0.5, "d": 0.01, "h": 0.623, "extra": true, "wallMount": true, "scales": {"S": 0.6, "M": 1, "L": 1.4}, "costs": {"S": 15, "M": 40, "L": 75}, "zc": 1.75, "img": "assets/cnc/D02.png", "place": "קיר הדגשה או ליד פינת השיח."},
     'D03': {"type": "cnc", "group": "D", "name": "פטיש (CNC בירץ׳)", "w": 0.265, "d": 0.01, "h": 0.49, "extra": true, "wallMount": true, "scales": {"S": 0.6, "M": 1, "L": 1.4}, "costs": {"S": 15, "M": 15, "L": 25}, "zc": 1.75, "img": "assets/cnc/D03.png", "place": "באשכול כלים (D03–D05) בקיר צד."},
@@ -690,7 +693,7 @@
     var find = function (id) { return items.filter(function (o) { return o.id === id; })[0]; };
     var seg = segs(opp, 1.2, 2.2, 0).sort(function (a, b) { return b[1] - b[0] - a[1] + a[0]; })[0], rugI = find('rug');
     var mid = function (wl) { var l = wallLen(room, wl); return wl !== opp ? l / 2 : rugI && rugI.wall !== cw ? at(rugI)(wl) : seg ? (seg[0] + seg[1]) / 2 : l / 2; };
-    if (lib) { var z2 = hang('Z02', [lib.wall], by(find('shelf'), CATALOG[lib.code].h + 0.2), { z0: CATALOG[lib.code].h + 0.05 }) || hang('Z02', [lib.wall], by(find('shelf'), 1.8), { z0: 1.2 }); if (z2) auto(z2); }
+    if (lib) { var z2 = ((p.sizes || {}).Z02 ? null : hang('Z02', [lib.wall], by(find('shelf'), CATALOG[lib.code].h + 0.2), { size: 'L', z0: CATALOG[lib.code].h + 0.05 }) ) || hang('Z02', [lib.wall], by(find('shelf'), CATALOG[lib.code].h + 0.2), { z0: CATALOG[lib.code].h + 0.05 }) || hang('Z02', [lib.wall], by(find('shelf'), 1.8), { z0: 1.2 }); if (z2) auto(z2); }
     var insp = 0, iWalls = [opp].concat(adjacent(cw).filter(function (w) { return !lib || w !== lib.wall; }), adjacent(cw).filter(function (w) { return lib && w === lib.wall; }));
     [1.8, 1.4, 1.0].some(function (w) { var iv = hang('I1', [opp], function (wl) { return [mid(wl), 1.45]; }, { w: w, z0: 0.95, z1: 2.0 }); if (iv) { iv.id = 'inventors'; auto(iv); } return !!iv; });
     // פריטי השראה: גלגלי שיניים בגובה הילדים, לוחות שרטוט וקיר רעיונות. נתלים רק במקום פנוי, אחרי 3 המשפטים הראשונים
@@ -706,9 +709,13 @@
     placeGears();
     notes.push('קיר השראה ב' + WALL_NAMES[opp].split(' (')[0] + ', מול קיר הכוח: ' + insp + ' משפטים באותיות עץ' + (find('inventors') ? ', תמונות של ממציאים' : '') + ((find('gallery') || {}).wall === opp ? ' וגלריית עבודות הילדים' : ''));
     if (p.zoneSigns !== false) {
-      var z1 = hang('Z01', [cw].concat(adjacent(cw)), function (wl) { return wl === cw ? [wallLen(room, wl) - 0.4, RULES.panelBottom + pw.ph + 0.25] : [wallLen(room, wl) / 2, 1.6]; }, { z0: 1.3 }); if (z1) auto(z1);
-      var tb = find('rt0') || find('rb0') || find('st0'); if (tb) { var z3 = hang('Z03', adjacent(cw).concat([opp]), by(tb, 1.75), { z0: 1.3 }); if (z3) auto(z3); }
-      if (rugI) { var z5 = hang('Z05', [opp].concat(adjacent(cw)), by(rugI, 1.5), { z0: 1.0 }); if (z5) auto(z5); }
+      var zone = function (code, walls, aim, o) { return !(p.sizes || {})[code] && hang(code, walls, aim, Object.assign({ size: 'L' }, o)) || hang(code, walls, aim, o); }; // שלט גדול, שיהיה קריא מהכניסה. במקום צר: רגיל
+      var z1 = zone('Z01', [cw].concat(adjacent(cw)), function (wl) { return wl === cw ? [wallLen(room, wl) - 0.4, RULES.panelBottom + pw.ph + 0.25] : [wallLen(room, wl) / 2, 1.6]; }, { z0: 1.3 }); if (z1) auto(z1);
+      var tb = find('rt0') || find('rb0') || find('st0'); if (tb) { var z3 = zone('Z03', adjacent(cw).concat([opp]), by(tb, 1.75), { z0: 1.3 }); if (z3) auto(z3); }
+      [['Z07', 'printer' + (items.some(function (o) { return o.id === 'printer2'; }) ? 1 : 0)], ['Z08', 'press']].forEach(function (s) { // מעל הציוד עצמו, ורק על אותו קיר
+        var m = find(s[1]); if (!m) return; var top = CATALOG[m.code].h, z = zone(s[0], [m.wall], by(m, top + 0.25), { z0: top + 0.06 }); if (z) auto(z);
+      });
+      if (rugI) { var z5 = zone('Z05', [opp].concat(adjacent(cw)), by(rugI, 1.5), { z0: 1.0 }); if (z5) auto(z5); }
     }
     if ((!stage || stage.plans) && decor('BP1', iWalls, 1.6, { z0: 1.1, z1: 2.1 })) extraInsp.push('לוחות שרטוט של המצאות');
     if ((!stage || stage.ideas) && [1.6, 1.1, 0.8].some(function (w) { return decor('CL1', iWalls, 1.1, { w: w, z0: 0.7, z1: 1.7 }); })) extraInsp.push('קיר רעיונות עם קליפסים לשרטוטי הילדים');
@@ -1731,7 +1738,7 @@
     { id: 'clay', name: 'ורוד חימר, חרדל וזית', only: true, stages: ['gan'], look: { wall: 'cream', central: 'clay', accentWall: 'auto', accent: 'blush' }, rug: ['#e3b45c', '#f3dfb6'], lego: '#e3b45c', poufs: ['#e0b252', '#d58a86', '#7d8260', '#edc3b4', '#c9785f'], mural: ['#e0b252', '#c9785f', '#f6efe2'], bins: ['#e0b252', '#d58a86', '#7d8260', '#d9b98c', '#f6efe2'] },
     { id: 'haze', name: 'כחול מאובק, דבש ואפרסק', only: true, stages: ['elementary'], look: { wall: 'cream', central: 'haze', accentWall: 'auto', accent: 'honey' }, rug: ['#f6efe2', '#7fa9a3'], lego: '#7fa9a3', poufs: ['#e6b85c', '#7fa9a3', '#d9947a', '#b9cfca', '#f0d9b0'], mural: ['#7fa9a3', '#d9947a', '#f6efe2'], bins: ['#7fa9a3', '#e6b85c', '#d9947a', '#f6efe2', '#b9cfca'] },
     // תיכון (אייל 29.12, אחרי ההדמיה): בסיס מאופק וצבע אחד נעים, לא שחור. letters = צבע הכותרת, neutral = איורים ושרטוטים באפור, one = הצבע היחיד, להדמיה
-    { id: 'ember', name: 'כתום ופחם', only: true, neutral: true, letters: '#ee7f2d', one: 'warm orange (#ee7f2d) on the title letters, storage boxes and a few tool handles, and one soft peach wall', stages: ['high'], look: { wall: 'offwhite', central: 'charcoal', accentWall: 'auto', accent: 'peach' }, rug: ['#cfcac2', '#8a857f'], lego: '#8a857f', poufs: ['#ee7f2d', '#cfcac2', '#8a857f', '#f3b283', '#4a4643'], mural: ['#ee7f2d', '#cfcac2', '#f5f2eb'], bins: ['#ee7f2d', '#4a4643', '#cfcac2', '#ee7f2d', '#8a857f'] },
+    { id: 'ember', name: 'כתום ופחם', only: true, neutral: true, letters: '#ee7f2d', one: 'warm orange (#ee7f2d) on the storage boxes and a few tool handles', stages: ['high'], look: { wall: 'offwhite', central: 'charcoal', accentWall: 'auto', accent: 'peach' }, rug: ['#cfcac2', '#8a857f'], lego: '#8a857f', poufs: ['#ee7f2d', '#cfcac2', '#8a857f', '#f3b283', '#4a4643'], mural: ['#ee7f2d', '#cfcac2', '#f5f2eb'], bins: ['#ee7f2d', '#4a4643', '#cfcac2', '#ee7f2d', '#8a857f'] },
     { id: 'olive', name: 'ירוק זית וחול', only: true, neutral: true, one: 'muted olive green (#5c6844) with sand', stages: ['high'], look: { wall: 'cream', central: 'olive', accentWall: 'auto', accent: 'warmSand' }, rug: ['#e9dfca', '#5c6844'], lego: '#5c6844', poufs: ['#5c6844', '#d8c6a5', '#97a285', '#efe5d0', '#a9896a'], mural: ['#5c6844', '#d8c6a5', '#f6efe2'], bins: ['#5c6844', '#d8c6a5', '#97a285', '#efe5d0', '#5c6844'] },
     { id: 'steel', name: 'כחול מאובק ובטון', only: true, neutral: true, one: 'dusty blue (#6d8ba0) with warm sand', stages: ['high'], look: { wall: 'offwhite', central: 'dustBlue', accentWall: 'auto', accent: 'warmSand' }, rug: ['#dfe3e4', '#6d8ba0'], lego: '#6d8ba0', poufs: ['#6d8ba0', '#cfcac2', '#a9bccb', '#f5f2eb', '#8a857f'], mural: ['#6d8ba0', '#cfcac2', '#f5f2eb'], bins: ['#6d8ba0', '#cfcac2', '#a9bccb', '#6d8ba0', '#f5f2eb'] },
     { id: 'concrete', name: 'בטון ועץ', only: true, neutral: true, stages: ['high'], look: { wall: 'grey', central: 'graphite', accentWall: 'auto', accent: 'concrete' }, rug: ['#d9d6cf', '#6c6f72'], lego: '#6c6f72', poufs: ['#6c6f72', '#bdbbb6', '#3b3e41', '#8b8e90', '#d9d6cf'], mural: ['#8b8e90', '#bdbbb6', '#f5f2eb'], bins: ['#6c6f72', '#bdbbb6', '#3b3e41', '#d9d6cf', '#8b8e90'] }
@@ -1798,10 +1805,18 @@
     });
     return { state: st, applied: applied, rejected: rejected, relayout: relayout };
   }
-  function lookPrompt(look, room, items) {
-    var l = lookOf(look); if (l.accentWall === 'auto') { var bn = (items || []).filter(function (o) { return o.id === 'bench'; })[0]; l.accentWall = accentWallOf(room, items, bn && room ? wallOfFloorItem(room, bn) : null, l); }
+  /* view = מה שהמצלמה רואה (scene.view). אז כל קיר מתואר לפי מקומו בתמונה; "קיר דרומי" לא אומר למודל כלום, והוא צבע קיר לא נכון */
+  function lookPrompt(look, room, items, view) {
+    var l = lookOf(look), cw = view && view.centralWall || null; if (!cw) { var bn = (items || []).filter(function (o) { return o.id === 'bench'; })[0]; cw = bn && room ? wallOfFloorItem(room, bn) : null; }
+    if (view && view.accentWall) l.accentWall = view.accentWall; else if (l.accentWall === 'auto') l.accentWall = accentWallOf(room, items, cw, l);
     var c = function (k) { return PALETTE[l[k]] ? PALETTE[l[k]][0] + ' (' + l[k] + ')' : l[k]; };
-    return 'Wall colours: walls ' + c('wall') + ', central wall behind the workbench ' + c('central') + (l.accentWall ? ', accent wall (' + l.accentWall + ' side) ' + c('accent') : '') + '. Floor: ' + ({ tile: 'light grey ceramic floor tiles', wood: 'light oak parquet', vinyl: 'grey-green vinyl', rubber: 'blue-grey rubber flooring' }[l.floor] || l.floor) + (FLOORS[l.floor] ? ' ' + FLOORS[l.floor][0] : '') + '.';
+    var floor = '. Floor: ', floorText = function () { return ({ tile: 'light grey ceramic floor tiles', wood: 'light oak parquet', vinyl: 'grey-green vinyl', rubber: 'blue-grey rubber flooring' }[l.floor] || l.floor) + (FLOORS[l.floor] ? ' ' + FLOORS[l.floor][0] : '') + '.'; };
+    if (view) {
+      var ws = Object.keys(view.walls).sort(function (a, b) { return view.walls[a].u - view.walls[b].u; });
+      var where = function (i) { return ws.length === 1 ? 'the wall in view' : i === 0 ? 'the wall on the left' : i === ws.length - 1 ? 'the wall on the right' : 'the back wall in the middle'; };
+      return 'Wall colours, keep each wall exactly in its own colour: ' + ws.map(function (w, i) { return where(i) + ' ' + c(w === cw ? 'central' : w === l.accentWall ? 'accent' : 'wall'); }).join(', ') + floor + floorText();
+    }
+    return 'Wall colours: walls ' + c('wall') + ', central wall behind the workbench ' + c('central') + (l.accentWall ? ', accent wall (' + l.accentWall + ' side) ' + c('accent') : '') + floor + floorText();
   }
 
   /* שלט קבוע (אייל 13.12): "מרחב המייקרים" (T01) תמיד מעל לוח הבירץ' הראשי, ומשני צדדיו מוטיבים של מייקרים
@@ -1866,22 +1881,25 @@
      קצר ומחייב: "רק חומרים ותאורה". רשימות פריטים ארוכות גרמו למודל לצייר מחדש את החדר (13.12) */
   function renderPrompt(room, items, style, look, opts) {
     var th = themeOf(look), teen = items.some(function (i) { return i.seat >= 0.42; }) || (th.neutral && !items.some(function (i) { return i.seat; }));
-    var noSigns = !!(opts && opts.signsHidden);
+    var noSigns = !!(opts && opts.signsHidden), view = opts && opts.view;
+    /* רק מה שנראה בזווית הזו (אייל 29.12, "מדפים לא קשורים"): כשהפרומפט מנה את כל החדר, המודל צייר בתמונה גם פריטים שנמצאים מאחורי המצלמה */
+    if (view) items = items.filter(function (i) { return view.items[i.id]; });
+    var island = items.some(function (i) { return /^rb\d+$/.test(i.id || ''); }), plant = items.some(function (i) { return /plant/.test((CATALOG[i.code] || {}).look || ''); });
     var has = function (t) { return items.some(function (i) { return CATALOG[i.code] && CATALOG[i.code].type === t; }); };
     var sup = items.some(function (i) { return CATALOG[i.code] && CATALOG[i.code].supplier; });
     var mats = [
       'all carpentry furniture in light birch plywood (18 mm, clear lacquer) with planed pine frames',
-      (teen ? 'adult-size' : 'child-size') + ' birch plywood chairs with CNC-cut side frames and a hand-hole in the backrest',
-      'the birch pegboards as a richly stocked, tidy shadow board, full of real tools with real depth and soft shadows: tools hang in labelled groups exactly as drawn (drills and saws at the top, all safety glasses together, all ear muffs together, measuring tools, scissors, screwdrivers, hammers, pliers and files together), each group inside a thin engraved outline, every hook filled',
+      !items.some(function (i) { return (CATALOG[i.code] || {}).type === 'chair'; }) ? '' : (teen ? 'adult-size' : 'child-size') + ' birch plywood chairs with CNC-cut side frames and a hand-hole in the backrest',
+      !has('panel') ? '' : 'the birch pegboards as a richly stocked, tidy shadow board, full of real tools with real depth and soft shadows: tools hang in labelled groups exactly as drawn (drills and saws at the top, all safety glasses together, all ear muffs together, measuring tools, scissors, screwdrivers, hammers, pliers and files together), each group inside a thin engraved outline, every hook filled',
       has('heavy') ? 'the large heavy carpentry island tables: thick solid beech tops with visible end grain and rows of round dog holes, massive square solid-wood legs with sturdy lower stretchers, a wooden-jaw vise at each short end' : '',
       has('beechbench') ? 'the professional solid beech workbench: a pale unfinished edge-glued beech top with two rows of round dog holes, two wooden-jaw vises with black metal screws and wooden handles (one on the front at one end, one on the opposite end), trestle legs on floor runners and an open lower shelf' : '',
       has('printer') ? 'the black 3D printer on its birch cabinet' : '',
       has('cabinet') ? 'closed birch cabinets with engraved doors' : '',
       has('bins') ? 'the tall birch cubby unit with transparent clear-plastic pull-out boxes' : '',
-      has('shelf') ? 'the cubby bins exactly in the colours drawn, and clear plastic' : '',
+      has('shelf') ? 'the cubby bins exactly in the colours drawn; the open cells hold only neatly sorted maker materials (wood pieces, cardboard, small parts boxes), no ornaments' : '',
       has('rug') ? 'a soft round wool rug (' + th.rug[0] + ' with a ' + th.rug[1] + ' inner circle)' + (has('pouf') ? ' with fabric poufs (round and cube) in ' + th.poufs.join(', ') + ', in the colours and places drawn' : '') + '; on the wall behind it a painted mural of three overlapping arches in ' + th.mural.join(', ') : '',
       has('shade') ? 'a cosy shade corner: a round tent-like canopy with a striped conical fabric roof in ' + th.poufs[0] + ' and white with a scalloped edge, white side curtains tied back, soft cushions and a small birch crate of picture books, standing over the rug and poufs' : '',
-      (th.neutral ? 'restrained, inviting colour scheme: neutral warm greys, white and natural wood' + (th.one ? ' with one accent colour only, ' + th.one : '') + ', no other bright colours, not dominated by black: matte painted walls exactly in the colours given, neutral white light from ' : 'warm, inviting colour scheme: matte painted walls exactly in the colours given, warm white light from ') + (items.some(function (i) { return (CATALOG[i.code] || {}).ceiling; }) ? 'the ceiling lamps drawn' : th.neutral ? 'slim dark linear LED lamps' : 'simple cream pendant lamps'),
+      (th.neutral ? 'restrained, inviting colour scheme: neutral warm greys, white and natural wood' + (th.one ? ' with one accent colour only, ' + th.one : '') + ', no other bright colours, not dominated by black: matte painted walls exactly in the colours given, neutral white light from ' : 'warm, inviting colour scheme: matte painted walls exactly in the colours given, warm white light from ') + (items.some(function (i) { return (CATALOG[i.code] || {}).ceiling; }) ? 'the ceiling lamps drawn' : th.neutral ? 'the slim dark linear LED lamps on the ceiling, exactly as drawn' : 'simple cream pendant lamps'),
       th.hills ? 'a painted mural on the power wall behind the tool boards, exactly as drawn: rolling hills in ' + th.hills[0] + ' and ' + th.hills[1] + ', a round sun in ' + th.hills[2] + ' and small white clouds' : '',
       has('model') ? 'these items exactly in the shape, size, colour and place drawn: ' + items.map(function (i) { var c = CATALOG[i.code]; return c && c.type === 'model' ? c.look : ''; }).filter(function (t, i, a) { return t && a.indexOf(t) === i; }).join(', ') : '',
       has('cnc') ? (noSigns ? 'CNC-cut birch plywood wall decor (gears, tools) exactly as drawn. There are NO signs, plaques, letters, words or logos anywhere in the room: the wall areas around the decor stay plain painted wall (the real signs are added afterwards)' : 'CNC-cut birch plywood title letters and wall decor, and zone signs as birch plywood plaques with laser-engraved dark Hebrew text, same shapes, sizes and colours as drawn') : '',
@@ -1898,14 +1916,15 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
       items.some(function (i) { return i.code === 'LG1'; }) ? 'the LEGO table: a light birch plywood table with thick rounded panel legs, a recessed grey LEGO baseplate with visible studs in the middle with small colourful LEGO models built on it, surrounded by a sunken trough all around the edge filled to the brim with loose colourful LEGO bricks, clearly recognisable as a LEGO building table' : '',
       items.some(function (i) { return i.code === 'Y5'; }) ? 'the low mobile LEGO table: its top is a green LEGO baseplate with visible round studs, with colourful LEGO bricks scattered on it and a half-built colourful LEGO model in the middle, clearly recognisable as a LEGO building table' : '',
       sup ? 'supplier furniture in natural light wood' : '',
-      'Hebrew text and logos kept exactly as drawn'
+      th.neutral && island ? 'on the long table with chairs only a few student works in progress: a laptop, a small electronics kit, a small wooden bridge model' : '',
+      noSigns ? '' : 'Hebrew text and logos kept exactly as drawn'
     ].filter(Boolean).join('; ');
     return [
       'Edit this image: turn this simple 3D render into a photorealistic photograph of the same school maker room for ' + (teen ? 'high school students aged 15 to 18, with furniture at adult height, looking like a professional workshop' : items.some(function (i) { return i.seat >= 0.36; }) ? 'children aged 8 to 12 (grades 3-6), with furniture at their height' : 'young children aged 4 to 8 (kindergarten to grade 2), with low child-size furniture') + '.',
-      'Keep the exact same camera, framing, perspective and room shape, and every object in exactly the same position, size, count, orientation and colour. Do not add, remove, duplicate, move or resize anything. Empty walls stay empty and empty floor stays empty: no whiteboard, notice board, posters, air conditioner, cabinets or furniture that are not drawn (the room is designed from an empty shell). Anything outside the room stays a plain light grey background.',
+      'Keep the exact same camera, framing, perspective and room shape, and every object in exactly the same position, size, count, orientation and colour. Do not add, remove, duplicate, move or resize anything. Empty walls stay empty and empty floor stays empty: no whiteboard, notice board, posters, air conditioner, cabinets or furniture that are not drawn (the room is designed from an empty shell). ' + (view ? 'This camera sees only part of the room: show only furniture, shelves, machines and wall pictures that are visible in the image, and invent none. ' : '') + (plant ? '' : 'No plants. ') + 'Anything outside the room stays a plain light grey background.',
       'Only upgrade materials, textures and lighting: ' + mats + '.',
       'Make it look like a real professional interior photograph: physically accurate light and soft shadows, real wood grain, fine material detail, natural colour, slight depth of field, no CGI or cartoon look.',
-      lookPrompt(look, room, items) + ' Every window stays exactly as drawn: same size, position, sill height, white aluminium frames and panes. Bright natural daylight streams in through these windows only, with soft sunlit patches on the floor exactly where they are drawn, gentle bounce light on the walls and ceiling, and through the glass a softly overexposed outdoor view of sky and trees, like a real daytime interior photograph. Clean and tidy.',
+      lookPrompt(look, room, items, view) + (view && view.windows === 0 ? ' There is NO window in this picture: every wall shown is solid, so draw no window, no glass and no outdoor view. Soft even daylight comes from behind the camera, with gentle bounce light on the walls and ceiling, like a real daytime interior photograph. Clean and tidy.' : ' Every window stays exactly as drawn: same size, position, sill height, white aluminium frames and panes. Bright natural daylight streams in through these windows only, with soft sunlit patches on the floor exactly where they are drawn, gentle bounce light on the walls and ceiling, and through the glass a softly overexposed outdoor view of sky and trees, like a real daytime interior photograph. Clean and tidy.'),
       style ? 'Extra style notes (materials and light only, never layout): ' + style : ''
     ].filter(Boolean).join('\n');
   }

@@ -27,6 +27,7 @@
   "thumb": "models/m02.webp",
   "look": "a green steel tool cart on wheels",
   "ages": "high",
+  "base": true,
   "unpriced": true
  },
  "M03": {
@@ -42,6 +43,7 @@
   "ages": "high,elementary",
   "stand": 0.5,
   "wallItem": true,
+  "base": true,
   "unpriced": true
  },
  "M04": {
@@ -56,6 +58,7 @@
   "look": "a black steel frame shelf with light wood boards",
   "ages": "high,elementary",
   "wallItem": true,
+  "base": true,
   "unpriced": true
  },
  "M05": {
@@ -70,6 +73,7 @@
   "look": "a wide black steel frame shelving unit with warm wood boards",
   "ages": "high",
   "wallItem": true,
+  "base": true,
   "unpriced": true
  },
  "M06": {
@@ -84,6 +88,7 @@
   "look": "a light wood drawer cabinet with a black metal frame and open shelves on top",
   "ages": "high,elementary",
   "wallItem": true,
+  "base": true,
   "unpriced": true
  },
  "M07": {
@@ -212,6 +217,7 @@
   "thumb": "models/m15.webp",
   "look": "a tall green plant in a terracotta pot",
   "ages": "all",
+  "base": true,
   "unpriced": true
  },
  "M16": {
@@ -225,6 +231,7 @@
   "thumb": "models/m16.webp",
   "look": "a leafy green plant in a round terracotta pot",
   "ages": "all",
+  "base": true,
   "unpriced": true
  },
  "M17": {
@@ -238,6 +245,7 @@
   "thumb": "models/m17.webp",
   "look": "a wooden planter box",
   "ages": "kinder,elementary",
+  "base": true,
   "unpriced": true
  },
  "M18": {

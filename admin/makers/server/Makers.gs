@@ -26,6 +26,7 @@ function makersRoute(body, user) {
       case 'mk_design_feedback': return mkDesignFeedback_(body, user);
       case 'mk_render': return mkRender_(body);
       case 'mk_render_status': return mkRenderStatus_(body);
+      case 'mk_render_image': return mkRenderImage_(body);
       case 'mk_config': return mkConfig_();
       default: return { ok: false, error: 'unknown action' };
     }
@@ -232,7 +233,7 @@ function mkRender_(body) {
   refs.forEach(function (r) {
     urls.push(r.url);
     prompt += r.kind === 'style'
-      ? '\nImage ' + urls.length + ' is a STYLE reference only: copy its colour palette, matte paint finish, warm golden daylight, lamps, rug and pouf fabrics and cosy editorial interior-photo mood. Never copy its layout, furniture, objects or camera. Image 1 is the only source of layout.'
+      ? '\nImage ' + urls.length + ' is a STYLE reference only: copy its colour palette, matte paint finish, ' + (/style-high/.test(r.url) ? 'neutral bright light and professional workshop interior-photo mood' : 'warm golden daylight, lamps, rug and pouf fabrics and cosy editorial interior-photo mood') + '. Never copy its layout, furniture, objects or camera. Image 1 is the only source of layout.'
       : '\nImage ' + urls.length + ' is a reference for the LEGO table only: the LEGO table in image 1 must look exactly like it.';
   });
   var payload = { prompt: prompt.slice(0, 4900), aspect_ratio: body.aspect || '4:3' };
@@ -259,4 +260,15 @@ function mkRenderStatus_(body) {
   var j = JSON.parse(r.getContentText());
   var url = (j.images && j.images[0] && j.images[0].url) || (j.image && j.image.url) || (j.output && j.output[0] && (j.output[0].url || j.output[0]));
   return { ok: true, status: j.status, url: url || null };
+}
+
+/* קובץ ההדמיה עצמו כ-data URL, כדי שהכלי יצייר עליו את השלטים ויאפשר הורדה. רק מכתובות התוצאה של Higgsfield */
+function mkRenderImage_(body) {
+  var url = String(body.url || '');
+  if (!/^https:\/\/[a-z0-9]+\.cloudfront\.net\/[\w\/.-]+\.(png|jpe?g|webp)$/i.test(url)) return { ok: false, error: 'input', message: 'כתובת תמונה לא מוכרת' };
+  var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: false });
+  if (r.getResponseCode() !== 200) return { ok: false, error: 'ai', message: 'התמונה לא זמינה (' + r.getResponseCode() + ')' };
+  var b = r.getBlob(), t = String(b.getContentType());
+  if (!/^image\//.test(t)) return { ok: false, error: 'ai', message: 'הקובץ אינו תמונה' };
+  return { ok: true, data: 'data:' + t + ';base64,' + Utilities.base64Encode(b.getBytes()) };
 }
