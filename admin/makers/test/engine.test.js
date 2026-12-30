@@ -417,3 +417,16 @@ console.log('OK12');
   ['M02', 'M03', 'M04', 'M06', 'M15'].forEach(c => assert.ok(E.CATALOG[c].base, c + ' is gallery only'));
   console.log('OK27 accurate renders');
 }
+{
+  // ערכת כלים לגן לפי חוזר מנכ״ל 0390 (אייל 30.12)
+  const g = E.toolsKit({ tier: 'age', age: 'young', stage: 'gan' }), ids = g.rows.map(r => r.id), y = E.toolsKit({ tier: 'age', age: 'young', stage: 'elementary' });
+  ['press', 'saw', 'minisaw', 'file', 'scraper', 'pliers', 'scissors', 'driver', 'ruler', 'square', 'jigsaw', 'solder', 'chisels'].forEach(id => assert.ok(!ids.includes(id), id + ' not in the kindergarten kit'));
+  assert.deepStrictEqual(g.rows.filter(r => r.g === 'power').map(r => r.id), ['drill']); assert.ok(/לצוות בלבד/.test(g.rows.find(r => r.id === 'drill').name), '9.1.5 power tools: staff only');
+  ['ghammer', 'gsaw', 'gscissors', 'ggoggles'].forEach(id => assert.ok(ids.includes(id), id));
+  assert.ok(!y.rows.concat(y.off).some(r => r.only === 'gan') && !/לצוות/.test(y.rows.map(r => r.name).join()), 'other ages unchanged');
+  assert.strictEqual(E.toolsKit({ tier: 'age', age: 'young' }).cost, y.cost); assert.ok(!g.off.some(r => r.teen != null));
+  const t = E.pricing([], { toolsTier: 'age', age: 'young', stage: 'gan' }).rows.find(r => r.code === 'TLS');
+  assert.strictEqual(t.kitName, 'חבילת כלים לגן'); assert.strictEqual(t.cost, g.cost); assert.strictEqual(t.total, Math.round(g.sellBase * 1.3));
+  assert.strictEqual(E.toolsKit({ tier: 'age', stage: 'gan', edits: { saw: { qty: 1 } } }).rows.find(r => r.id === 'saw').qty, 1, 'an explicit request still wins');
+  console.log('OK28 kindergarten tool kit');
+}
