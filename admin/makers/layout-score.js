@@ -40,7 +40,7 @@
     daylight: 'חלונות ואור יום פנויים'
   };
 
-  var FLOOR_NEUTRAL = { tile: true, wood: true, vinyl: true, rubber: false };
+  var FLOOR_NEUTRAL = { terrazzo: true, tile: true, wood: true, vinyl: true, rubber: false };
   function overlapArea(a, b) { return Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0)); }
   /* ΔE76 בין שני צבעי hex (מרחב Lab) */
   function lab(hex) {

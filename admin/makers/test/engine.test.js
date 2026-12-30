@@ -506,7 +506,11 @@ console.log('OK12');
   assert.ok(E.pegGroups({ stage: 'gan', tier: 'age', edits: { pliers: { qty: 2 } } }).main.some(x => x.key === 'pliers'), 'a tool added by hand is shown');
   const pb = [{ id: 'panel', code: 'X6', x: 1, y: 0, rot: 0, wall: 'S' }], rm = { L: 4, W: 4, H: 2.8, openings: [] };
   assert.ok(/no pliers/.test(E.renderPrompt(rm, pb, '', null, { peg: pg }))); assert.ok(!/files together/.test(E.renderPrompt(rm, pb, '', null, { peg: pg }))); assert.ok(/files together/.test(E.renderPrompt(rm, pb, '', null)));
-  console.log('OK29 kindergarten tool kit');
+  { // הרצפה והתריס שבתמונה נשארים (אייל 30.12)
+  const E2 = require('../engine.js'), rm = { L: 2.6, W: 4.7, H: 2.8, tile: 0.3, openings: [{ id: 'o1', wall: 'N', type: 'window', offset: 0.3, width: 1.4, sill: 1.2, height: 1.2, label: 'חלון עם תריס זברה' }] };
+  const t = E2.renderPrompt(rm, [], '', { floor: 'terrazzo' }, { photo: true }); require('assert').ok(/speckled terrazzo tile floor, 30 cm/.test(t) && !/parquet/.test(t) && /roller blind/.test(t) && !/sky and trees/.test(t));
+}
+console.log('OK29 kindergarten tool kit');
 }
 /* אייל 30.12: "בתמונה אחת יש חלון ובשנייה עומק לא פרופורציונלי לקיר". קיר שצולם או שיש בו חלון או דלת הוא קיר אמיתי, ולעולם לא נעלם לבד */
 {
