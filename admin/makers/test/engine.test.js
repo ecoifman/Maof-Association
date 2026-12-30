@@ -374,7 +374,7 @@ console.log('OK12');
   const mk = (L, W) => ({ L, W, H: 2.9, openings: [{ id: 'd', wall: 'S', type: 'door', offset: 0.4, width: 0.9, sill: 0, height: 2.1 }] });
   const lay = (stage, room, o) => E.autoLayout(room, Object.assign(E.stagePrefs({ seating: 'zones' }, stage), o)), n = (r, c) => r.items.filter(i => i.code === c).length, qs = r => r.items.map(i => i.code).filter(c => /^Q[A-Z]\d/.test(c));
   [mk(7, 6), mk(8, 7), mk(10, 8)].forEach(room => {
-    const g = lay('gan', room), y = lay('elementary', room), h = lay('high', room);
+    const g = lay('gan', room, { basic: false, corner: 'both' }) /* חדר גן שנשמר לפני 30.12 */, y = lay('elementary', room), h = lay('high', room);
     [g, y, h].forEach(r => assert.deepStrictEqual(E.validate(room, r.items).filter(i => i.level === 'error'), []));
     assert.strictEqual(n(g, 'LG1'), 1); assert.strictEqual(n(g, 'SH1'), 1); assert.ok(n(g, '3.1') >= 2); assert.strictEqual(n(g, 'R1'), 0);
     assert.strictEqual(n(y, 'LG1') + n(y, 'SH1') + n(y, 'R1'), 0); assert.ok(n(y, '2.1') >= 2);
@@ -383,7 +383,7 @@ console.log('OK12');
     assert.ok(h.items.filter(i => E.CATALOG[i.code].type === 'chair').every(i => i.seat === 0.46));
   });
   const R = mk(8, 7);
-  assert.strictEqual(n(lay('gan', R, { corner: 'shade' }), 'LG1'), 0); assert.strictEqual(n(lay('gan', R, { corner: 'shade' }), 'SH1'), 1);
+  assert.strictEqual(n(lay('gan', R, { basic: false, corner: 'shade' }), 'LG1'), 0); assert.strictEqual(n(lay('gan', R, { basic: false, corner: 'shade' }), 'SH1'), 1);
   assert.strictEqual(n(lay('gan', R, { corner: 'lego' }), 'LG1'), 1); assert.strictEqual(n(lay('gan', R, { corner: 'lego' }), 'SH1'), 0);
   assert.ok(n(lay('high', R, { roundTables: 1 }), 'R1') >= 1, 'asking for a round table does not drop the joiner benches');
   assert.strictEqual(n(lay('high', R, { printers: 0 }), 'P1'), 0);
@@ -416,4 +416,29 @@ console.log('OK12');
   assert.ok(!/Hebrew text and logos kept/.test(pr(all, 1)) && pr(all, 1).length < 4500);
   ['M02', 'M03', 'M04', 'M06', 'M15'].forEach(c => assert.ok(E.CATALOG[c].base, c + ' is gallery only'));
   console.log('OK27 accurate renders');
+}
+{ // 28. חבילת בסיס לגן (אייל 30.12): שולחן נגרים ולוח כלים ברוחב הקיר, 2 עגולים (110, ובצפוף 100), ספריית חומרים, ושטיח + לגו רק אם יש מקום
+  const LS = require('../layout-score.js'), door = { id: 'd', wall: 'S', type: 'door', offset: 0.3, width: 0.9, sill: 0, height: 2.1 };
+  const pf = o => Object.assign(E.stagePrefs({ seating: 'zones' }, 'gan'), o), lay = (room, o) => LS.bestLayout(room, pf(o)), n = (r, ...c) => r.items.filter(i => c.includes(i.code)).length;
+  const big = { L: 6, W: 7, H: 2.8, openings: [door] }, small = { L: 4, W: 5, H: 2.8, openings: [door] };
+  const niche = { L: 5.5, W: 6, H: 2.8, centralWall: 'N', openings: [door, { id: 'a', wall: 'N', type: 'obstacle', offset: 0, width: 1.4, sill: 0, height: 2.8, depth: 0.6 }, { id: 'b', wall: 'N', type: 'obstacle', offset: 3.5, width: 2, sill: 0, height: 2.8, depth: 0.6 }] };
+  [big, small, niche].forEach(room => {
+    const r = lay(room), b = r.items.find(i => i.id === 'bench'), p = r.items.find(i => i.id === 'panel');
+    assert.deepStrictEqual(E.validate(room, r.items).filter(i => i.level !== 'info'), []);
+    assert.strictEqual(b.code, '1.4'); assert.strictEqual(b.w, p.w, 'board as wide as the bench'); assert.strictEqual(b.wall, p.wall);
+    assert.strictEqual(n(r, '3.1', '3.3'), 2); assert.strictEqual(n(r, '5.1', '5.2', '5.3'), 1);
+    assert.strictEqual(n(r, 'SH1', 'P1', 'G1', 'GW1', 'CL1', 'I1'), 0, 'not in the base'); assert.strictEqual(n(r, 'C1'), n(r, 'LG1'), 'rug and Lego come together');
+    assert.ok(r.items.some(i => i.code === 'T01'), 'title sign stays'); assert.ok(r.score.total > 70);
+  });
+  assert.strictEqual(lay(niche).items.find(i => i.id === 'bench').w, 2.06, 'fills the niche');
+  assert.strictEqual(n(lay(big), 'LG1'), 1); assert.strictEqual(n(lay(big), '3.1'), 2);
+  assert.strictEqual(n(lay(small), 'LG1'), 0); assert.strictEqual(n(lay(small), '3.3'), 2, 'O100 when tight'); assert.ok(lay(small).notes.some(t => /שטיח ושולחן לגו לא נכנסו/.test(t)));
+  assert.strictEqual(n(lay(big, { corner: 'none' }), 'C1', 'LG1'), 0); assert.strictEqual(n(lay(big, { corner: 'both' }), 'SH1'), 1); assert.strictEqual(n(lay(big, { printers: 1 }), 'P1'), 1);
+  const cost = w => E.pricing([{ id: 'bench', code: '1.4', x: 1, y: 1, rot: 0, w }], {}).rows.find(r => r.code === '1.4').cost; assert.deepStrictEqual([cost(2), cost(2.4), cost(4.8)], [1652, 1652, 3304]);
+  assert.strictEqual(E.pricing([{ id: 'a', code: '3.3', x: 1, y: 1, rot: 0 }], {}).rows.find(r => r.code === '3.3').cost, 2537);
+  // לוח הצל: מחיר יאשה + 50%
+  const o = E.shadowOffer(); assert.deepStrictEqual([o.cost, o.price, o.profit, o.markup], [1787, 2681, 894, 50]); assert.ok(!/יאשה/.test(o.name));
+  assert.strictEqual(E.pricing([{ id: 'y', code: 'Y1', x: 1, y: 1, rot: 0 }], {}).rows.find(r => r.code === 'Y1').markup, 50);
+  assert.ok(!E.stagePrefs(pf(), 'elementary').basic);
+  console.log('OK28 kindergarten base package');
 }

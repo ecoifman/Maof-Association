@@ -9,13 +9,13 @@
   else root.MakerDesignRules = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  var VERSION = '2026-12-29.1';
+  var VERSION = '2026-12-30.1';
   var RULEBOOK = [
     '# Maof maker-room design rulebook (v' + VERSION + ')',
     'Goal: a highly designed, usable and impressive maker room that a principal photographs on day one. Calm base, a few confident accents, everything in its place.',
     '',
     '## Age stage comes first (pref stage), everything follows from it',
-    '- gan (kindergarten): childlike, happy colours; round low tables; a shade corner (SH1 fabric canopy with rug and poufs) and/or a LEGO table (pref corner both|shade|lego); short playful lines QK1-QK3; no inventor lectures.',
+    '- gan (kindergarten): childlike, happy colours. BASE PACKAGE: one bench (1.4) and one tool board as wide as the free wall or niche, 2 round tables (110 cm, or 100 cm when tight), materials library. Rug + LEGO table only when there is room. Canopy (SH1), gallery, gear wall, printer only when the brief asks (pref corner both|shade|lego|none); short playful lines QK1-QK3; no inventor lectures.',
     '- elementary: a step more mature but soft and calm: one muted wall colour with two warm accents, square team tables 2.1, inventors, blueprints and gears, quotes QW1-QW5; LEGO only when asked.',
     '- high (high school): inviting and restrained: warm greys, white and natural wood with ONE pleasant accent (orange, olive, dusty blue), few colours, never dominated by black; REAL beech joiner benches R1 in the middle with a seated table for electronics, a benchtop drill press (the engine adds it), 3D printers; advanced inventor quotes QH1-QH3 only. No rug, poufs, LEGO, gear wall, kids gallery or cute motifs.',
     '- When STATE has a stage, use only its themes and quotes, and let its rules win over the general rules below. Change pref stage only when the brief says who the room is for. Rooms without a stage follow the general rules.',
@@ -65,7 +65,7 @@
     'ops are applied to the CURRENT STATE in order, then the rules engine places everything. Allowed ops:',
     '- {"op":"add","code":"<catalog code>","qty":1,"size":"S|M|L (only items with sizes)"}',
     '- {"op":"remove","code":"<catalog code>","qty":<optional>}',
-    '- {"op":"pref","key":"<prefKey>","value":<value>}  seating zones|auto|round|benchRows, middle auto|round|square|bench|heavy|pro, stage gan|elementary|high, corner both|shade|lego, printers 0-4, age young|older|teen, roundTables, chairsPerRound, benchRows, benchesPerRow, chairsPerSide, benchChairs, softCorner, cart, panelFull, chairCode, roundCode',
+    '- {"op":"pref","key":"<prefKey>","value":<value>}  seating zones|auto|round|benchRows, middle auto|round|square|bench|heavy|pro, stage gan|elementary|high, corner both|shade|lego|none, printers 0-4, age young|older|teen, roundTables, chairsPerRound, benchRows, benchesPerRow, chairsPerSide, benchChairs, softCorner, cart, panelFull, chairCode, roundCode',
     '- {"op":"look","key":"theme|wall|central|accent|accentWall|floor","value":"<theme id | palette key | floor key | N/E/S/W | null>"}',
     '- {"op":"material","value":"pine|birch"}',
     '- {"op":"note","text":"<short English note for the photoreal render: light and mood only>"}',
