@@ -27,7 +27,7 @@
     'W1': { type: 'heavy', name: 'שולחן נגרים כבד מעץ מלא, רגליים מסיביות, 2 מלחציים (מחיר משוער)', w: 2.0, d: 1.0, h: 0.6, extra: true, table: true, costNet: 4500 },
     // שולחן נגרים קנוי (אייל 24.12): מידות ומחיר מדף המוצר, 24.12.2026. המידה כוללת מלחציים; המשטח עצמו 184×50. המחיר לצרכן כולל מע״מ, בלי הובלה והרכבה
     'R1': { type: 'beechbench', name: 'שולחן נגרים מקצועי מעץ בוק, 2 מלחציים ומדף (RAMIA ADVANCED 2000, צלח)', w: 2.0, d: 0.65, h: 0.85, extra: true, table: true, supplier: 'צלח', price: 2898, sku: 'HB-N2000', url: 'https://www.z-tools.co.il/page_24974', img: 'https://www.z-tools.co.il/Media/Uploads/bsmedium/HB-N2000_1021_766.webp' },
-    '3.3': { type: 'round', name: 'שולחן עגול Ø1000', w: 1.0, d: 1.0, h: 0.55 }, // אייל 30.12: "בקוטר 100 או 110 אם נכנס". מחיר כמו Ø110 (הערכה)
+    '3.3': { type: 'round', name: 'שולחן עגול Ø1000', w: 1.0, d: 1.0, h: 0.55 }, // אייל 30.12: "בקוטר 100 או 110 אם נכנס". מחיר כמו Ø110 (אייל אישר 30.12)
     '4.1': { type: 'chair', name: 'כיסא בירץ׳ מושב 300', w: 0.35, d: 0.35, h: 0.6, seat: 0.3 },
     '4.2': { type: 'chair', name: 'כיסא בירץ׳ מושב 340', w: 0.35, d: 0.35, h: 0.64, seat: 0.34 },
     '5.1': { type: 'shelf', name: 'כוורת 1600 (ספריית חומרים)', w: 1.6, d: 0.4, h: 1.6 },
@@ -1434,7 +1434,7 @@
   }
   function stdCostNet(r, vat, exempt) {
     var c = CATALOG[r.code];
-    if (r.material) return Math.round(RFQ_COSTS[c.type][r.material] * (c.fitWall ? Math.max(1, r.w / 2.4) : 1)); // לפי מידה: מחיר ה-240 יחסית לרוחב, ולא פחות ממנו. הערכה, עד הצעה של יאשה
+    if (r.material) return RFQ_COSTS[c.type][r.material]; // שולחן לפי מידה: אותו מחיר כמו 240 בכל רוחב (אייל 30.12: "אותו מחיר כמו שולחן בגודל קטן")
     if (c.costs) return c.costs[r.size || 'M'];
     if (c.costNet != null) return c.costNet;
     if (c.type === 'panel') return Math.round(FLAT_COSTS.panel * (r.code === 'X6' ? r.w / 2.4 : 1));

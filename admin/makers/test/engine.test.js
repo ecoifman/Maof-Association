@@ -434,7 +434,7 @@ console.log('OK12');
   assert.strictEqual(n(lay(big), 'LG1'), 1); assert.strictEqual(n(lay(big), '3.1'), 2);
   assert.strictEqual(n(lay(small), 'LG1'), 0); assert.strictEqual(n(lay(small), '3.3'), 2, 'O100 when tight'); assert.ok(lay(small).notes.some(t => /שטיח ושולחן לגו לא נכנסו/.test(t)));
   assert.strictEqual(n(lay(big, { corner: 'none' }), 'C1', 'LG1'), 0); assert.strictEqual(n(lay(big, { corner: 'both' }), 'SH1'), 1); assert.strictEqual(n(lay(big, { printers: 1 }), 'P1'), 1);
-  const cost = w => E.pricing([{ id: 'bench', code: '1.4', x: 1, y: 1, rot: 0, w }], {}).rows.find(r => r.code === '1.4').cost; assert.deepStrictEqual([cost(2), cost(2.4), cost(4.8)], [1652, 1652, 3304]);
+  const cost = w => E.pricing([{ id: 'bench', code: '1.4', x: 1, y: 1, rot: 0, w }], {}).rows.find(r => r.code === '1.4').cost; assert.deepStrictEqual([cost(2), cost(2.4), cost(4.8)], [1652, 1652, 1652], "same price at any width");
   assert.strictEqual(E.pricing([{ id: 'a', code: '3.3', x: 1, y: 1, rot: 0 }], {}).rows.find(r => r.code === '3.3').cost, 2537);
   // לוח הצל: מחיר יאשה + 50%
   const o = E.shadowOffer(); assert.deepStrictEqual([o.cost, o.price, o.profit, o.markup], [1787, 2681, 894, 50]); assert.ok(!/יאשה/.test(o.name));
