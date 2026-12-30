@@ -164,7 +164,21 @@
     };
     ['openings', 'shut'].forEach(function (f) { if (r[f]) r[f] = r[f].map(one); }); return r;
   }
+  /* מצלמה שלא יכולה להיות נכונה: עומדת מאחורי קיר אמיתי, כלומר מצלמת דרכו. מחוץ לצד פתוח או מעל מחיצה נמוכה זה בסדר */
+  function camBad(room, c, tol) {
+    if (!c) return true; var t = tol == null ? 0.15 : tol, H = room.H || 2.8;
+    var ok = function (w) { return (room.open || []).indexOf(w) >= 0 || (room.openings || []).some(function (o) { return o.wall === w && o.type === 'low' && c.h > o.sill; }); };
+    return !(c.h > 0.3 && c.h < H) || c.x < -t && !ok('W') || c.x > room.L + t && !ok('E') || c.y < -t && !ok('S') || c.y > room.W + t && !ok('N');
+  }
+  /* האם ההדמיה שחזרה היא של אותה סצנה: משווים מפות קווים מטושטשות (96×72, RGBA). הדמיות תקינות יוצאות 0.69 ומעלה, תמונה אחרת 0.3 ומטה */
+  function edgeMap(px, w, h) {
+    var g = new Float64Array(w * h), out = new Float64Array(w * h), i, x, y, k, at = function (X, Y, K) { return px[(Math.max(0, Math.min(h - 1, Y)) * w + Math.max(0, Math.min(w - 1, X))) * 4 + K]; };
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) { var s = 0; for (k = 0; k < 3; k++) { var a = (at(x + 1, y, k) - at(x - 1, y, k)) / 2, b = (at(x, y + 1, k) - at(x, y - 1, k)) / 2; s += Math.sqrt(a * a + b * b); } g[y * w + x] = Math.min(120, s); }
+    var m = 0, v = 0; for (y = 0; y < h; y++) for (x = 0; x < w; x++) { var t = 0; for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) t += g[Math.max(0, Math.min(h - 1, y + dy)) * w + Math.max(0, Math.min(w - 1, x + dx))]; out[y * w + x] = t; m += t; }
+    m /= w * h; for (i = 0; i < out.length; i++) { out[i] -= m; v += out[i] * out[i]; } v = Math.sqrt(v) || 1; for (i = 0; i < out.length; i++) out[i] /= v; return out;
+  }
+  function sameScene(a, b, w, h) { var p = edgeMap(a, w, h), q = edgeMap(b, w, h), s = 0; for (var i = 0; i < p.length; i++) s += p[i] * q[i]; return s; }
   var scaleCam = function (c, k) { return Object.assign({}, c, { x: c.x * k, y: c.y * k, h: c.h * k }); };
   function strength(room, marks) { var hs = {}, g = GRID.every(function (k) { return (marks || {})[k]; }); handles(room).forEach(function (h) { hs[h.id] = h; }); return Object.keys(marks || {}).reduce(function (a, k) { return a + (GRID.indexOf(k) >= 0 ? (g ? 0.5 : 0) : !hs[k] ? 0 : hs[k].kind === 'pt' ? 2 : 1); }, 0); }
-  return { GRID: GRID, SIZES: SIZES, gridPoint: gridPoint, floorPoint: floorPoint, references: references, scaleRoom: scaleRoom, scaleCam: scaleCam, tileCheck: tileCheck, project: project, handles: handles, fit: fit, strength: strength, NEED: 7 };
+  return { GRID: GRID, SIZES: SIZES, gridPoint: gridPoint, floorPoint: floorPoint, references: references, scaleRoom: scaleRoom, scaleCam: scaleCam, camBad: camBad, sameScene: sameScene, SAME: 0.5, tileCheck: tileCheck, project: project, handles: handles, fit: fit, strength: strength, NEED: 7 };
 });

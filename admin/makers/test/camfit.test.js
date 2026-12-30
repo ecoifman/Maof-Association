@@ -54,3 +54,12 @@ console.log('OK camera fit');
   near(a.L, 2.59, 0.005, 'L'); near(a.W, 4.55, 0.005, 'W'); assert.strictEqual(a.H, 2.8); near(a.openings[0].sill, 1.14, 0.005, 'sill'); assert.strictEqual(a.openings[1].width, a.W); near(a.openings[1].sill + a.openings[1].height, 2.8, 0.005, 'partition stays under the ceiling');
   const b = F.scaleRoom({ L: 3, W: 4, H: 2.8, openings: [{ id: 'w', wall: 'N', type: 'window', offset: 1, width: 1.5, sill: 1, height: 1.2 }] }, 1.5, { window: true }); assert.strictEqual(b.openings[0].width, 1.5); assert.strictEqual(b.openings[0].offset, 1.5);
 }
+/* הדמיה שלא דומה לסצנה, ומצלמה מאחורי קיר (אייל 30.12) */
+{
+  const R = { L: 3.31, W: 4.05, H: 2.8, openings: [], open: ['S'] }, c = { x: 4.4, y: 2.13, h: 1.87 };
+  assert.ok(F.camBad(R, c), 'behind the east wall'); assert.ok(!F.camBad(Object.assign({}, R, { open: ['E'] }), c)); assert.ok(!F.camBad(Object.assign({}, R, { openings: [{ wall: 'E', type: 'low', sill: 1.2 }] }), c), 'above a low partition');
+  assert.ok(!F.camBad(R, { x: 1.7, y: -1.2, h: 1.6 })); assert.ok(F.camBad(R, { x: 1, y: 1, h: 3.4 }));
+  const img = f => { const a = new Uint8ClampedArray(96 * 72 * 4); for (let y = 0; y < 72; y++) for (let x = 0; x < 96; x++) for (let k = 0; k < 3; k++) a[(y * 96 + x) * 4 + k] = f(x, y, k); return a; };
+  const A1 = img((x, y) => (x > 20 && x < 50 && y > 30 ? 180 : 90)), A2 = img((x, y, k) => (x > 20 && x < 50 && y > 30 ? 230 : 120) - k * 20), B1 = img((x, y) => (y > 10 && y < 25 && x > 55 ? 220 : 60));
+  assert.ok(F.sameScene(A1, A2, 96, 72) > 0.9, 'same layout, other colours'); assert.ok(F.sameScene(A1, B1, 96, 72) < F.SAME, 'another picture');
+}

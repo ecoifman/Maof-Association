@@ -129,7 +129,7 @@ textarea.prompt{min-height:180px;font-size:12px;direction:ltr;text-align:left}
 .seltools[hidden]{display:none}
 .stale > :not(.stalenote){opacity:.55}
 .stale:hover > *{opacity:1}
-.stalenote{background:#fff4e0;border:1px solid #e8c27a;color:#7a4b00;border-radius:8px;padding:6px 8px;font-size:12.5px;margin-bottom:6px}
+.stalenote{background:#fff4e0;border:1px solid #e8c27a;color:#7a4b00;border-radius:8px;padding:6px 8px;font-size:12.5px;margin-bottom:6px;grid-column:1/-1}
 
 /* מחיר לפי חבילות והצעת מחיר ללקוח */
 table.pk td{vertical-align:top;padding:8px 4px}table.pk input[type=number]{width:110px}table.pk input.man{border-color:var(--brand);background:var(--soft);font-weight:700}

@@ -408,7 +408,7 @@ function renderHeader() {
   $('dsList').textContent = 'העיצובים שלי' + (n ? ' (' + n + ')' : '');
   document.querySelectorAll('#steps button').forEach(b => b.classList.toggle('on', b.dataset.step === step));
 }
-$('projSel').onchange = async e => { const p = await store.load(e.target.value); if (p) { P = p; const ix = store.index(); ix.cur = p.id; store.saveIndex(ix); fixNiche(P); save(); go('room'); } };
+$('projSel').onchange = async e => { const p = await store.load(e.target.value); if (p) { P = p; const ix = store.index(); ix.cur = p.id; store.saveIndex(ix); fixNiche(P); fixFloor(P); save(); go('room'); } };
 $('projNew').onclick = () => { P = newProject(false); save(); go('room'); };
 $('projMore').onclick = async () => {
   const a = prompt('פעולות: 1 = ייצוא לקובץ, 2 = ייבוא מקובץ, 3 = שכפול, 4 = מחיקה, 5 = טעינת חדר 1 לדוגמה', '1');
@@ -575,6 +575,14 @@ function measurePill() {
     : `<span class="pill ${P.estimate.confidence < 0.6 ? 'warn' : ''}">ביטחון ${estPct(P)}%</span>${n ? ` <span class="pill">נמדדו ${n} מתוך ${MEASURES.length}</span>` : ''}`;
 }
 // החדר מתוכנן כקנבס ריק והכלי בוחר את הקיר המרכזי, ולכן משפטים של ה-AI על קיר מרכזי (ועל ארון שתופס אותו) לא מוצגים
+/* הרצפה היא הרצפה שבתמונה (אייל 30.12: "לא טוב שהרצפה הופכת לפרקט"). מה שה-AI זיהה, ובהערכות ישנות לפי ההערות. בחירה ידנית קובעת */
+const floorSeen = est => { if (!est) return null; if (E.FLOORS[est.floor]) return est.floor; const t = String(est.notes || ''); return /טרצו|terrazzo/i.test(t) ? 'terrazzo' : /פרקט/.test(t) ? 'wood' : /PVC|לינוליאום/i.test(t) ? 'vinyl' : /אריח|מרצפ|קרמיק|פורצלן/.test(t) ? 'tile' : null; };
+function fixFloor(p) {
+  const f = p && !p.floorSet && p.photos && p.photos.length && floorSeen(p.estimate); if (!f || E.lookOf(p.look).floor === f) return false;
+  p.look = Object.assign({}, E.lookOf(p.look), { floor: f }); p.prompt = null; return true;
+}
+const floorField = id => `<div class="f"><label for="${id}">הרצפה בחדר (כמו שהיא היום)</label><select id="${id}">${Object.keys(E.FLOORS).map(k => `<option value="${k}"${E.lookOf(P.look).floor === k ? ' selected' : ''}>${esc(E.FLOORS[k][1])}</option>`).join('')}</select></div>`;
+const setFloor = v => { P.look = Object.assign({}, E.lookOf(P.look), { floor: v }); P.floorSet = true; if (!P.promptManual) P.prompt = null; themeShots = {}; save(); };
 const estNotes = t => String(t || '').split(/(?<=[.!?])\s+/).filter(x => !/קיר (ה)?מרכזי/.test(x)).join(' ');
 /* ---------- למי החדר (אייל 29.12): ההחלטה הראשונה. ממנה נגזרים הגבהים, הסידור, הצבעים, ההשראה והציוד ---------- */
 const curStage = () => (P.prefs && E.STAGES[P.prefs.stage]) ? P.prefs.stage : null;
@@ -751,7 +759,7 @@ function tileTable(refs, cur) {
   if (!refs.length) return ''; const all = CF.tileCheck(cur, refs, CF.SIZES.filter(s => Math.abs(s - cur) >= 0.004).concat([cur])), best = all.find(a => a.best);
   const show = [all.find(a => a.size === cur), best].concat(all.filter(a => [0.3, 0.4].includes(a.size)), all.slice().sort((a, b) => a.miss - b.miss)).filter((a, i, l) => a && l.indexOf(a) === i).slice(0, 4).sort((a, b) => a.size - b.size);
   return `<table class="t ttab"><thead><tr><th>מרצפת</th>${show.map(a => `<th${a.size === cur ? ' class="on"' : ''}>${cm(a.size)}</th>`).join('')}<th>מקובל</th></tr></thead><tbody>${refs.map((r, i) => `<tr><td>${esc(r.name)}</td>${show.map(a => `<td class="${a.rows[i].ok ? 'ok' : 'no'}">${cm(a.rows[i].val)} <span aria-label="${a.rows[i].ok ? 'סביר' : 'לא סביר'}">${a.rows[i].ok ? '✓' : '✗'}</span></td>`).join('')}<td>${cm(r.lo)}–${cm(r.hi)}</td></tr>`).join('')}</tbody></table>
-    <p class="hint">המספרים בס״מ. ${best.size === cur ? `${cm(cur)} ס״מ הוא הגודל הסביר ביותר.` : `<b>${cm(best.size)} ס״מ סביר יותר.</b>`}${(l => l.length ? ` גם ${l.map(a => cm(a.size)).join(' או ')} אפשרי, ומדידה של מרצפת אחת בסרט תכריע.` : '')(all.filter(a => a.ok && a !== best && a.size !== cur || a.ok && a.size === cur && a !== best))}</p>`;
+    <p class="hint">המספרים בס״מ. ${best.size === cur ? `${cm(cur)} ס״מ הוא הגודל הסביר ביותר.` : `<b>${cm(cur)} ס״מ לא מסתדר עם מה שרואים: ${refs.filter((r, i) => !all.find(a => a.size === cur).rows[i].ok).slice(0, 2).map(r => `${esc(r.name)} יוצא ${cm(r.val)}`).join(', ') || 'יש גודל מתאים יותר'}.</b> <button class="btn sm" data-tilefix="${best.size}">לעבור ל-${cm(best.size)}</button>`}${(l => l.length ? ` גם ${l.map(a => cm(a.size)).join(' או ')} אפשרי, ומדידה של מרצפת אחת בסרט תכריע.` : '')(all.filter(a => a.ok && a !== best && a.size !== cur || a.ok && a.size === cur && a !== best))}</p>`;
 }
 const estRefs = () => ((P.estimate && P.estimate.refs) || []).map(r => ({ name: r.name, val: r.tiles * tileOf(), lo: r.lo, hi: r.hi }));
 function tileHtml() {
@@ -768,6 +776,7 @@ function setTile(v) {
 }
 function bindTile() {
   document.querySelectorAll('[data-tile]').forEach(b => b.onclick = () => setTile(+b.dataset.tile));
+  document.querySelectorAll('.tilebox [data-tilefix]').forEach(b => b.onclick = () => setTile(+b.dataset.tilefix));
   $('tileOther').onclick = () => { const b = $('tileOther'), i = document.createElement('input'); i.type = 'number'; i.min = 5; i.max = 150; i.id = 'tileCm'; i.placeholder = 'ס״מ'; i.setAttribute('aria-label', 'גודל מרצפת בס״מ'); i.onchange = () => setTile(parseFloat(i.value) / 100); b.replaceWith(i); i.focus(); };
   if ($('tileBack')) $('tileBack').onclick = () => { P.room = tileUndo.room; P.photos.forEach((p, i) => { if (tileUndo.cams[i]) p.cam = tileUndo.cams[i]; }); P.tileSet = tileUndo.set; tileUndo = null; save(); viewRoom(); };
 }
@@ -785,14 +794,14 @@ async function estimate() {
     ['L', 'W', 'H', 'tile'].forEach(k => { if (room[k] > 0 && !ms[k] && !(kept && k !== 'H' && k !== 'tile') && !(k === 'tile' && byTiles)) P.room[k] = r2(room[k]); });
     if (Array.isArray(room.openings) && !(ms.door || ms.window) && !kept) { P.room.openings = room.openings.map((o, i) => Object.assign({ id: 'o' + (i + 1), sill: 0, depth: 0, height: o.type === 'door' ? 2.1 : 1.2 }, o)).map(o => o.type === 'wall' ? Object.assign(o, { sill: 0, height: P.room.H || 2.8, label: 'קטע קיר' }) : o).map(o => o.type === 'low' && o.seen !== false ? Object.assign(o, o.width > 0.3 && o.width < 0.85 * E.wallLen(P.room, o.wall) ? {} : { offset: 0, width: E.wallLen(P.room, o.wall) }, { sill: o.sill > 0.4 ? o.sill : 1.2, height: r2((P.room.H || 2.8) - (o.sill > 0.4 ? o.sill : 1.2)) }) : o); E.emptyCanvas(P.room); delete P.room.shut; if (E.isCorner(P.room)) E.setOpen(P.room, P.room.open); }
     // קנבס ריק: הקיר המרכזי נבחר מהחלל עצמו, לא לפי מה שעומד בו היום (ה-AI נמנע מקיר הלוח)
-    P.room.centralWall = null; P.estimate = { confidence: r.confidence, notes: r.notes, refs: (r.refs || []).filter(x => x && x.name && x.tiles > 0 && x.lo > 0 && x.hi >= x.lo).slice(0, 8) }; delete P.doubts; dropGuesses(P); // לפני שקובעים אילו קירות יש: ניחוש לא מוכיח קיר
+    P.room.centralWall = null; P.estimate = { floor: r.floor, confidence: r.confidence, notes: r.notes, refs: (r.refs || []).filter(x => x && x.name && x.tiles > 0 && x.lo > 0 && x.hi >= x.lo).slice(0, 8) }; delete P.doubts; dropGuesses(P); // לפני שקובעים אילו קירות יש: ניחוש לא מוכיח קיר
     delete P.nicheFix; P.nicheSeen = true;
     (r.cameras || []).forEach(c => { const ph = P.photos[c.photo]; if (ph && !ph.matched) ph.cam = { x: c.x, y: c.y, h: c.h || 1.5, yaw: c.yaw || 0, pitch: c.pitch || 0, fov: c.fov || 60 }; });
     if (E.isCorner(P.room) && !P.wallsSet && !kept) { // אחרי המצלמות: קיר שצולם או שיש בו פתח נשאר. צד שה-AI ראה שהוא פתוח קודם לניחוש שלנו
       const seenOpen = (room.openSides || []).filter(w => E.WALLS.includes(w) && !P.room.openings.concat(P.room.shut || []).some(o => o.wall === w && !E.isBorder(o)));
       E.setOpen(P.room, seenOpen.length && seenOpen.length < 4 ? seenOpen : E.defaultOpen(P.room, photoYaws()));
     }
-    relayout(P); save(); toast(P.doubts ? 'המידות עודכנו. יש פתח שלא רואים בתמונות: ענו עליו לפני שממשיכים.' : 'המידות עודכנו. בדקו ותקנו לפני שממשיכים.'); viewRoom();
+    fixFloor(P); relayout(P); save(); toast(P.doubts ? 'המידות עודכנו. יש פתח שלא רואים בתמונות: ענו עליו לפני שממשיכים.' : 'המידות עודכנו. בדקו ותקנו לפני שממשיכים.'); viewRoom();
   } catch (e) { $('estSt').textContent = e.message; $('est').disabled = false; }
 }
 
@@ -971,7 +980,7 @@ function paletteCardHtml() {
   return `<div class="card"><h2>צבעים ואווירה</h2>
     <div class="themes" role="radiogroup" aria-label="פלטת צבעים">${stageThemes().map(t => `<button class="theme${t.id === cur ? ' on' : ''}" role="radio" aria-checked="${t.id === cur}" data-theme="${t.id}">${(themeShots[t.id] || []).map(u => `<img src="${u}" alt="">`).join('')}<span class="sws">${[t.look.central, t.look.accent, t.look.wall].map(k => sw(E.PALETTE[k][0])).join('')}${t.poufs.slice(0, 3).map(sw).join('')}</span><b>${esc(t.name)}</b></button>`).join('')}</div>
     <div class="row"><button class="btn ghost sm" id="cmpThemes">להראות את כל הפלטות על החדר</button></div>
-    <div class="f"><label>הרצפה בחדר (כמו שהיא היום)</label><select id="floorSel">${Object.keys(E.FLOORS).map(k => `<option value="${k}"${l.floor === k ? ' selected' : ''}>${esc(E.FLOORS[k][1])}</option>`).join('')}</select></div>
+    ${floorField('floorSel')}
     ${LS && DR ? `<div class="f"><label for="dzBrief">סוכן מעצב: אווירה ותוספות</label><textarea id="dzBrief" rows="2" style="width:100%" placeholder="לדוגמה: חלל וטכנולוגיה, חגיגי, הרבה השראה">${esc(P.styleBrief || '')}</textarea></div>
     <div class="row"><button class="btn" id="dzGo">3 הצעות עיצוב</button>${(P.history || []).length ? '<button class="btn ghost sm" id="dUndo3">↶ ביטול</button>' : ''}</div><div class="hint" id="dzStat" role="status">הרהיטים נשארים במקום. הסוכן מציע צבעים, שילוט, משפטים וקישוטים.</div><div id="dzOut"></div>` : ''}</div>`;
 }
@@ -981,7 +990,7 @@ function bindPalette(refresh) {
     pushHistory(); const t = E.THEMES.find(x => x.id === b.dataset.theme);
     P.look = Object.assign({}, P.look, t.look, { theme: t.id }); P.prompt = null; save(); refresh();
   });
-  $('floorSel').onchange = () => { P.look = Object.assign({}, E.lookOf(P.look), { floor: $('floorSel').value }); P.prompt = null; themeShots = {}; save(); refresh(); };
+  $('floorSel').onchange = () => { setFloor($('floorSel').value); refresh(); };
   $('cmpThemes').onclick = async () => {
     const b = $('cmpThemes'); b.disabled = true; b.textContent = 'מצייר את הפלטות…'; const out = {}, sc = scene3;
     // שני מבטים לכל פלטה: קיר הכוח, וקיר ההשראה עם השטיח והפופים
@@ -1506,17 +1515,21 @@ function matchPhoto(host, ph) {
     lay.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none">${g}</svg>${dots}${tdots}`;
     status();
   }
-  const dims = () => { const d = []; [['L', 'רוחב'], ['W', 'עומק']].forEach(([k, n]) => { if (Math.abs(room[k] - P.room[k]) > 0.02) d.push(`${n} ${r2(P.room[k])} ← <b>${r2(room[k])}</b> מ׳${(k === 'L' ? ['E', 'W'] : ['N', 'S']).some(w => E.isOpen(P.room, w)) ? ' (משוער: הצד שמול פתוח ולא רואים איפה הוא נגמר)' : ''}`); }); return d; };
-  const lows = () => (P.room.open || []).filter(w => facing(w, 100)).map(w => { const d = ((yawOf[w] - cam.yaw + 540) % 360) - 180; return [w, d > 30 ? 'מימין' : d < -30 ? 'משמאל' : 'ממול']; });
+  // מידה נמדדת מתמונה רק אם באותה תמונה סומנו שני הקירות שביניהם
+  const seenBoth = k => [marks].concat(others.map(p => p.marks)).some(m => (k === 'L' ? ['E', 'W'] : ['N', 'S']).every(w => Object.keys(m).some(id => { const [t, q] = id.split(':'); return 'cvf'.includes(t) ? q.includes(w) : (P.room.openings || []).some(o => o.id === q && o.wall === w); })));
+  const dims = () => { const d = []; [['L', 'רוחב'], ['W', 'עומק']].forEach(([k, n]) => { if (Math.abs(room[k] - P.room[k]) > 0.02) d.push(`${n} ${r2(P.room[k])} ← <b>${r2(room[k])}</b> מ׳${seenBoth(k) ? '' : ' (משוער: אין תמונה אחת שרואים בה את שני הקצוות, כדאי למדוד בסרט)'}`); }); return d; };
+  const lows = () => E.WALLS.filter(w => facing(w, 100) && !(P.room.openings || []).some(o => o.wall === w && (o.type === 'low' || o.type === 'window' || o.type === 'door'))).map(w => { const d = ((yawOf[w] - cam.yaw + 540) % 360) - 180; return [w, d > 30 ? 'מימין' : d < -30 ? 'משמאל' : 'ממול']; });
   function status() {
     const st = CF.strength(room, marks), ok = st >= CF.NEED && errs < 0.012, d = dims(), c = $('matchCard'); if (!c) return;
+    const front = E.WALLS.slice().sort((a, b) => Math.abs(((cam.yaw - yawOf[a] + 540) % 360) - 180) - Math.abs(((cam.yaw - yawOf[b] + 540) % 360) - 180))[0];
     const html = `<h3>התאמה לתמונה ${ph.matched && !Object.keys(marks).length ? '<span class="pill">✓ הותאמה ידנית</span>' : ok ? '<span class="pill">✓ יושב על התמונה</span>' : ''}</h3>
       <p class="hint">${!Object.keys(marks).length ? 'גררו על התמונה נקודות לבנות למקום הנכון. מתחילים מפינות החלון ומפינת הרצפה. נקודה שלא רואים בתמונה פשוט משאירים.' : st < CF.NEED ? 'עוד נקודה או שתיים, עדיף על קיר אחר או על הרצפה.' : errs >= 0.012 ? 'הנקודות לא מסתדרות זו עם זו. כדאי לבדוק אם אחת מהן לא במקום. לחיצה כפולה מוחקת סימון.' : 'הקווים הירוקים אמורים לשבת על הקירות והחלון. אם כן, שומרים.'}</p>
       ${d.length ? `<p class="hint">לפי התמונה המידות הן: ${d.join(', ')}. ${measuredOf(P).length ? '' : 'מדידה אחת בסרט מידה בשלב 1 תדייק את כולן.'}</p>` : ''}
+      <div class="f"><label for="mkFace">איזה קיר רואים ממול בתמונה? (לפי התוכנית בשלב 1)</label><select id="mkFace">${E.WALLS.map(w => `<option value="${w}"${w === front ? ' selected' : ''}>${esc(E.WALL_NAMES[w])}${E.isOpen(P.room, w) ? ', מסומן פתוח' : ''}</option>`).join('')}</select></div>
       ${tileCard()}
       <div class="row"><button class="btn" id="mkSave"${st >= CF.NEED ? '' : ' disabled'}>שמירת ההתאמה</button><button class="btn ghost sm" id="mkClear"${Object.keys(marks).length ? '' : ' disabled'}>ניקוי הסימונים</button></div>
       ${lows().map(([w, n]) => `<button class="btn ghost sm" data-low="${w}" style="margin-top:6px">רואים ${n} מחיצה נמוכה? להוסיף אותה</button>`).join(' ')}`;
-    if (c._h !== html) { c._h = html; c.innerHTML = html; c.querySelectorAll('[data-low]').forEach(b => b.onclick = () => { pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room)); ph.marks = marks; addLow(b.dataset.low); relayoutToRoom(P); save(); view3d(); }); bindTiles(); $('mkSave').onclick = keep; $('mkClear').onclick = () => { marks = {}; tiles = null; tile = tileOf(); grid = null; refs = []; room = JSON.parse(JSON.stringify(P.room)); cam = Object.assign({}, ph.cam || defaultCam()); errs = 0; scene3.setCamera(cam); paint(); }; }
+    if (c._h !== html) { c._h = html; c.innerHTML = html; c.querySelectorAll('[data-low]').forEach(b => b.onclick = () => { pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room)); ph.marks = marks; addLow(b.dataset.low); relayoutToRoom(P); save(); view3d(); }); bindTiles(); $('mkFace').onchange = () => faceWall($('mkFace').value); $('mkSave').onclick = keep; $('mkClear').onclick = () => { marks = {}; tiles = null; tile = tileOf(); grid = null; refs = []; room = JSON.parse(JSON.stringify(P.room)); cam = Object.assign({}, ph.cam || defaultCam()); errs = 0; scene3.setCamera(cam); paint(); }; }
   }
   // מדידה לפי מרצפות: 4 פינות של מלבן מרצפות שלמות, כמה יש בו, ומה גודל כל אחת
   function tileCard() {
@@ -1530,15 +1543,26 @@ function matchPhoto(host, ph) {
     if ($('tgOn')) $('tgOn').onclick = () => { tiles = { nx: 2, ny: 2 }; again(); };
     if ($('tgOff')) $('tgOff').onclick = () => { tiles = null; CF.GRID.forEach(k => delete marks[k]); tile = tileOf(); if (Object.keys(marks).length) again(); else $('mkClear').onclick(); };
     [['tgX', 'nx'], ['tgY', 'ny']].forEach(([id, k]) => { if ($(id)) $(id).onchange = () => { tiles[k] = Math.max(1, Math.min(20, Math.round(+$(id).value) || 1)); again(); }; });
+    document.querySelectorAll('#matchCard [data-tilefix]').forEach(b => b.onclick = () => { tile = +b.dataset.tilefix; again(); });
     document.querySelectorAll('[data-mtile]').forEach(b => b.onclick = () => { tile = +b.dataset.mtile; again(); });
+  }
+  /* התמונה מסתכלת לקיר אחר ממה שה-AI חשב (30.12: תמונה של הקצה השני קיבלה מצלמה מחוץ לקיר). מתחילים מחדש מול הקיר הנכון. קיר שצולם הוא קיר אמיתי */
+  function faceWall(w) {
+    pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room));
+    ph.cam = Object.assign(defaultCam(w), { h: 1.5, pitch: -16, fov: 55 }); ph.marks = {}; ph.matched = false; delete ph.tiles;
+    if (E.isOpen(P.room, w) && !(P.room.openings || []).some(o => o.wall === w && E.isBorder(o))) {
+      let open = P.room.open.filter(x => x !== w); if (!open.length) open = E.nicheOpen(P.room, photoYaws()).filter(x => x !== w);
+      P.wallsSet = true; E.setOpen(P.room, open); relayoutToRoom(P); P.prompt = null; themeShots = {}; toast(`${E.WALL_NAMES[w]} היה מסומן פתוח. הוא מצולם, ולכן הוא חזר להיות קיר${open.length ? ', והחזית הפתוחה עברה אל ' + E.WALL_NAMES[open[0]] : ''}. ↶ בשלב 2 מחזיר`, 8000);
+    }
+    save(); view3d();
   }
   function keep() {
     const rd = o => { const q = {}; for (const k in o) q[k] = typeof o[k] === 'number' ? Math.round(o[k] * 1000) / 1000 : o[k]; return q; };
     const next = CF.scaleRoom(P.room, gridOn() ? tile / tileOf() : 1, ms); next.L = r2(room.L); next.W = r2(room.W); if (gridOn()) { next.tile = tile; P.tileSet = true; tileUndo = null; }
     next.openings = (room.openings || []).map(o => { const len = E.wallLen(next, o.wall); if (o.type === 'low') return Object.assign({}, o, Object.assign(o.width >= E.wallLen(P.room, o.wall) - 0.05 ? { offset: 0, width: len } : { offset: r2(Math.min(o.offset, len - 0.3)), width: r2(Math.min(o.width, len - Math.min(o.offset, len - 0.3))) }, { sill: r2(o.sill), height: r2((next.H || 2.8) - o.sill) })); const w = Math.min(len, r2(o.width)), sill = r2(o.sill || 0); return Object.assign({}, o, { width: w, offset: r2(Math.max(0, Math.min(len - w, o.offset))), sill, height: r2(Math.min(o.height, (next.H || 2.8) - sill)) }); });
-    const scale = tile / tileOf(), moved = roomKey(next) !== roomKey(P.room);
+    const L0 = P.room.L, W0 = P.room.W, scale = tile / tileOf(), moved = roomKey(next) !== roomKey(P.room);
     if (moved) { pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room)); P.room = next; } else if (gridOn()) P.room.tile = tile;
-    if (gridOn() && Math.abs(scale - 1) > 0.001) P.photos.forEach(p => { if (p !== ph && !others.includes(p) && p.cam) p.cam = CF.scaleCam(p.cam, scale); });
+    P.photos.forEach(p => { if (p !== ph && !others.includes(p) && p.cam) p.cam = Object.assign({}, p.cam, { x: p.cam.x * r2(room.L) / L0, y: p.cam.y * r2(room.W) / W0, h: p.cam.h * scale }); }); // תמונה שעוד לא הותאמה נשארת באותו מקום יחסי בחדר
     if (!gridOn()) { CF.GRID.forEach(k => delete marks[k]); delete ph.tiles; } else ph.tiles = tiles;
     Object.assign(ph, { cam: rd(cam), marks, matched: true, aspect: Math.round(asp() * 1000) / 1000 }); others.forEach((p, i) => { p.cam = rd(otherCams[i]); });
     if (moved) { relayoutToRoom(P); P.lastDesign = null; P.prompt = null; themeShots = {}; }
@@ -1558,14 +1582,15 @@ function matchPhoto(host, ph) {
 }
 /* לפני הדמיה מתמונה שהמצלמה שלה היא רק ניחוש של ה-AI: מציעים לסמן קודם נקודות. מחזיר true אם ממשיכים */
 function askMatch(list) {
-  const todo = list.filter(p => p && p.cam && !p.matched); if (!todo.length || P.skipMatch) return Promise.resolve(true);
+  // מצלמה שעומדת מאחורי קיר לא יכולה להיות נכונה, ואי אפשר לדלג עליה. דילוג תקף לסבב הזה בלבד (אייל 30.12: דילוג אחד השאיר ניחוש לתמיד)
+  const todo = list.filter(p => p && p.cam && !p.matched), bad = todo.filter(p => CF.camBad(P.room, p.cam)), ready = list.filter(p => p && p.matched); if (!todo.length) return Promise.resolve(true);
   return new Promise(res => {
     const m = document.createElement('div'); m.className = 'modal3d';
     m.innerHTML = `<div class="box" role="dialog" aria-modal="true" aria-label="התאמה לתמונה" style="width:min(520px,94vw)"><div class="hd"><b>${todo.length === 1 ? 'התמונה עוד לא הותאמה' : todo.length + ' תמונות עוד לא הותאמו'}</b></div>
-      <p>המצלמה והמידות הן ניחוש מהתמונות. בלי התאמה, העומק והקירות בהדמיה עלולים לא להתאים לתמונה. סימון של 4 נקודות לוקח בערך חצי דקה.</p>
-      <div class="row"><button class="btn" data-a="mark">סימון נקודות בתמונה</button><button class="btn ghost" data-a="skip">הדמיה בלי התאמה</button></div></div>`;
+      <p>המצלמה והמידות הן ניחוש מהתמונות. בלי התאמה, העומק והקירות בהדמיה עלולים לא להתאים לתמונה. סימון של 4 נקודות לוקח בערך חצי דקה.${bad.length ? ` <b>${bad.length === 1 ? 'באחת התמונות' : 'ב-' + bad.length + ' תמונות'} המצלמה יוצאת מאחורי קיר, ולכן אי אפשר ליצור ממנה הדמיה לפני התאמה.</b>` : ''}</p>
+      <div class="row"><button class="btn" data-a="mark">סימון נקודות בתמונה</button>${ready.length ? '<button class="btn ghost" data-a="ready">רק התמונות שהותאמו</button>' : ''}${bad.length ? '' : '<button class="btn ghost" data-a="skip">הדמיה בלי התאמה, לא לדוח</button>'}</div></div>`;
     document.body.appendChild(m); m.querySelector('[data-a="mark"]').focus();
-    m.onclick = ev => { const a = ev.target.closest('[data-a]'); if (!a && ev.target !== m) return; m.remove(); if (a && a.dataset.a === 'skip') { P.skipMatch = true; save(); return res(true); } if (a) { photoSel = todo[0].id; go('3d'); } res(false); };
+    m.onclick = ev => { const a = ev.target.closest('[data-a]'); if (!a && ev.target !== m) return; m.remove(); if (a && a.dataset.a === 'skip') return res(true); if (a && a.dataset.a === 'ready') return res('ready'); if (a) { photoSel = (bad[0] || todo[0]).id; go('3d'); } res(false); };
   });
 }
 
@@ -1831,6 +1856,7 @@ function viewRender() {
         ${(f => f.length ? `<div class="fitbox"><b>בחדר יש פריטים שאינם מהריהוט שלנו:</b> ${f.map(c => esc(C[c].name)).join(', ')}. הם יופיעו גם בהדמיה.<div class="row"><button class="btn ghost sm" id="dropForeign">הסרת הפריטים האלה</button></div></div>` : '')(foreignCodes(P))}
         <p class="hint">בלי תמונות: ההדמיה נוצרת ישירות מהתלת-ממד, במבט מהכניסה אל הקיר המרכזי. לזווית אחרת: בשלב 3 מסובבים את המבט ולוחצים "הדמיה מהזווית הזו".<br>לכל תמונה מכוילת (📷) נשלחת הסצנה התלת-ממדית מאותה זווית. ה-AI (Higgsfield) מחליף רק חומרים ותאורה, בלי לשנות גדלים, מיקומים או זווית. בפינת כל הדמיה מוצג התלת-ממד שממנו נוצרה, להשוואה.</p>
         ${lostHtml()}${photosHtml(true)}
+        ${floorField('floorR')}
         <div class="row"><div class="f"><label>מודל הדמיה</label><select id="rModel">${E.RENDER_MODELS.map(m => `<option value="${m.id}"${(P.renderModel || 'sunburst') === m.id ? ' selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div>
           <label class="hint" style="align-self:end"><input type="checkbox" id="usePhoto"${P.usePhoto ? ' checked' : ''}> לשלוח גם את התמונה המקורית (פחות מדויק)</label>
           <label class="hint" style="align-self:end"><input type="checkbox" id="styleRef"${P.styleRef !== false ? ' checked' : ''}> ${styleRefs(P).length ? 'לפי תמונות הייחוס: ' + styleRefs(P).map(r => r.kind === 'style' ? 'סגנון (' + E.themeOf(P.look).name + ')' : 'שולחן הלגו').join(' ו') : 'תמונות ייחוס (אין כאלה לעיצוב הזה)'}</label></div>
@@ -1848,6 +1874,7 @@ function viewRender() {
   $('rebuild').onclick = () => { P.promptManual = false; P.prompt = promptOf(); $('prompt').value = P.prompt; save(); };
   $('rModel').onchange = () => { P.renderModel = $('rModel').value; save(); };
   $('usePhoto').onchange = () => { P.usePhoto = $('usePhoto').checked; save(); };
+  $('floorR').onchange = () => { setFloor($('floorR').value); viewRender(); toast('הרצפה עודכנה. הדמיות קיימות נשארות עם הרצפה הקודמת, צריך ליצור חדשה', 6000); };
   $('styleRef').onchange = () => { P.styleRef = $('styleRef').checked; save(); };
   bindLost(viewRender);
   if ($('fixPlan')) $('fixPlan').onclick = () => go('plan');
@@ -1882,8 +1909,8 @@ const otherDesign = r => { if (!P.designId) return null; const ds = (P.designs |
 const staleRender = r => !!otherDesign(r) || (r.model !== 'local' && r.stamp !== designStamp(P));
 function paintRenders() {
   const host = $('renders'); if (!host) return;
-  host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure${staleRender(r) && r.status === 'done' ? ' class="stale"' : ''}>${staleRender(r) && r.status === 'done' ? '<div class="stalenote">' + (otherDesign(r) ? 'ההדמיה שייכת לעיצוב "' + esc(otherDesign(r).name) + '", ולכן היא לא נכנסת לדוח של העיצוב הפתוח.</div>' : '⚠ ההדמיה הזו נוצרה לפני השינויים האחרונים בתכנון, ולכן היא לא תואמת לחדר כפי שהוא עכשיו. היא נשמרת כאן, אבל לא נכנסת לדוח. כדי לקבל הדמיה עדכנית מאותה זווית, לחצו שוב על יצירת ההדמיות.</div>') : ''}${(() => { const ph = r.photoId && P.photos.find(p => p.id === r.photoId); return ph ? `<div class="vsphoto"><img src="${ph.data}" alt=""><span>התמונה שבחרת${ph.cam ? '' : ' (לא מכוילת)'}</span></div>` : ''; })()}${r.url ? `<div class="pair"><button type="button" class="ropen" data-ropen="${esc(r.id)}" title="פתיחה בגדול והורדה, עם השלטים">${withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r)}</button>${r.scene ? `<img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה">` : ''}</div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
-    <figcaption><span>${r.overview ? '<b>המרחב כולו</b> · ' : ''}${r.status === 'pending' ? '⏳ בעבודה…' : r.status === 'done' ? '✅ ' + new Date(r.created).toLocaleString('he-IL') : '⛔ ' + esc(r.error || 'נכשל')}${r.model === 'local' ? ' · תמונה ריאליסטית מהתלת-ממד' : r.model ? ' · ' + esc((E.RENDER_MODELS.find(m => m.id === r.model) || {}).name || r.model) : ''}</span>
+  host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure${staleRender(r) && r.status === 'done' ? ' class="stale"' : ''}>${staleRender(r) && r.status === 'done' ? '<div class="stalenote">' + (otherDesign(r) ? 'ההדמיה שייכת לעיצוב "' + esc(otherDesign(r).name) + '", ולכן היא לא נכנסת לדוח של העיצוב הפתוח.</div>' : '⚠ ההדמיה הזו נוצרה לפני השינויים האחרונים בתכנון, ולכן היא לא תואמת לחדר כפי שהוא עכשיו. היא נשמרת כאן, אבל לא נכנסת לדוח. כדי לקבל הדמיה עדכנית מאותה זווית, לחצו שוב על יצירת ההדמיות.</div>') : ''}${(() => { const ph = r.photoId && P.photos.find(p => p.id === r.photoId); return ph ? `<div class="vsphoto"><img src="${ph.data}" alt=""><span>התמונה שבחרת${ph.cam ? '' : ' (לא מכוילת)'}</span></div>` : ''; })()}${r.off ? '<div class="stalenote">⛔ ההדמיה הזו לא תואמת לחדר: ה-AI צייר משהו אחר מהתלת-ממד. היא לא נכנסת לדוח. כדאי ליצור שוב.</div>' : r.loose ? '<div class="stalenote">⚠ התמונה הזו לא הותאמה, ולכן הזווית היא ניחוש. ההדמיה לא נכנסת לדוח. בשלב 3 מסמנים בה נקודות ויוצרים שוב.</div>' : ''}${r.url ? `<div class="pair"><button type="button" class="ropen" data-ropen="${esc(r.id)}" title="פתיחה בגדול והורדה, עם השלטים">${withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r)}</button>${r.scene ? `<img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה">` : ''}</div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
+    <figcaption><span>${r.overview ? '<b>המרחב כולו</b> · ' : ''}${r.status === 'pending' ? '⏳ בעבודה…' : r.status === 'done' ? (r.off ? '⛔ לא תואמת לחדר · ' : '✅ ') + new Date(r.created).toLocaleString('he-IL') : '⛔ ' + esc(r.error || 'נכשל')}${r.model === 'local' ? ' · תמונה ריאליסטית מהתלת-ממד' : r.model ? ' · ' + esc((E.RENDER_MODELS.find(m => m.id === r.model) || {}).name || r.model) : ''}</span>
     <span><label><input type="checkbox" data-pick="${r.id}"${r.inReport && !staleRender(r) ? ' checked' : ''}${staleRender(r) ? ' disabled title="ההדמיה לא תואמת לעיצוב הפתוח"' : ''}> בדוח</label> <button data-rdel="${r.id}">🗑</button></span></figcaption></figure>`).join('') : '<p class="hint">עוד אין הדמיות.</p>';
   paintSignFix(host); tidyLabels(host);
   host.querySelectorAll('[data-ropen]').forEach(b => b.onclick = () => openRender(P.renders.find(r => r.id === b.dataset.ropen)));
@@ -1893,14 +1920,15 @@ function paintRenders() {
 /* כל מה שהדמיה צריכה מהזווית הנוכחית: shot = הצילום כפי שהוא; aiShot = בלי שלטים, נשלח למודל; layer = השלטים בלבד על רקע שקוף, מונחים על ההדמיה;
    view = הפריטים והקירות שהמצלמה רואה, כדי שהמודל לא ימציא את מה שמאחוריה */
 function capture(sc) {
-  const signs = signsFor(sc, P.items), hide = signs.length && signFixOn(), shot = sc.snapshot(1280), view = Object.assign(sc.view(), { centralWall: P.centralWall, accentWall: E.accentWallOf(P.room, P.items, P.centralWall, P.look) });
-  return { shot, signs, view, labels: labelsFor(sc, P.items), aiShot: hide ? sc.snapshot(1280, { hideSigns: true }) : null, layer: signs.length ? sc.signLayer(2336) : null };
+  const signs = signsFor(sc, P.items), layer = sc.signLayer(2336), hide = (signs.length || layer) && signFixOn(), shot = sc.snapshot(1280), view = Object.assign(sc.view(), { centralWall: P.centralWall, accentWall: E.accentWallOf(P.room, P.items, P.centralWall, P.look) });
+  return { shot, signs, view, labels: labelsFor(sc, P.items), aiShot: hide ? sc.snapshot(1280, { hideSigns: true }) : null, layer };
 }
 async function renderShot({ shot, aiShot, labels, signs, layer, view }, ph, all) {
-  const rec = { overview: all ? all.mode : undefined, id: E.uid('r'), stamp: designStamp(P), designs: P.designId ? [P.designId] : [], photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], layer: layer || null, model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };
+  const rec = { overview: all ? all.mode : undefined, id: E.uid('r'), stamp: designStamp(P), designs: P.designId ? [P.designId] : [], photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], layer: layer || null, model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true, loose: !!(ph && !ph.matched) };
+  if (rec.loose) rec.inReport = false; // הזווית היא ניחוש: לא נכנסת לדוח מעצמה
   P.renders.push(rec); P.lastScene = shot; save(); paintRenders();
   try {
-    const r = await api('mk_render', { prompt: (P.promptManual && P.prompt && !all ? P.prompt : promptOf({ signsHidden: !!aiShot, view, photo: !!ph || !!(all && P.photos.length), overview: all && all.mode, matched: all && all.refs.length })) + (ph && P.usePhoto ? '\nThe real-room photo shows the room as it is today. Treat it as an empty shell: take only bare wall paint, floor, ceiling, windows, doors and daylight from it. Remove everything that is in it today (whiteboard, boards, posters, cabinets, AC units, furniture); none of it appears in the result.' : ''), scene: aiShot || shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, refs: (P.styleRef !== false ? styleRefs(P).filter(x => !(all && all.refs.length && x.kind === 'style')) : []).concat(all ? all.refs : []), model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
+    const r = await api('mk_render', { prompt: (P.promptManual && P.prompt && !all ? P.prompt : promptOf({ signsHidden: !!aiShot, view, photo: !!ph || !!(all && P.photos.length), overview: all && all.mode, matched: all && all.refs.length })) + (ph && P.usePhoto ? '\nThe real-room photo shows the room as it is today. Treat it as an empty shell: take only bare wall paint, floor, ceiling, windows, doors and daylight from it. Remove everything that is in it today (whiteboard, boards, posters, cabinets, AC units, furniture); none of it appears in the result.' : ''), scene: aiShot || shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, refs: (P.styleRef !== false ? styleRefs(P).filter(x => !(all && all.refs.length && x.kind === 'style') && !(x.kind === 'lego' && !P.items.some(i => i.code === 'LG1' && view.items[i.id] && view.items[i.id].share > 0.015))) : []).concat(all ? all.refs : []), model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
     rec.request_id = r.request_id; save(); poll(rec);
   } catch (e) { rec.status = 'error'; rec.error = e.message; save(); paintRenders(); }
   return rec;
@@ -1928,7 +1956,7 @@ async function overviewShot(sc) {
   return Object.assign(capture(sc), { mode: pick.cut ? 'cut' : 'room' });
 }
 /* ההדמיות הגמורות של התמונות, האחרונה לכל תמונה: מהן ההדמיה הכוללת לוקחת חומרים, צבעים ואור */
-const photoRenders = () => { const seen = new Set(); return P.renders.slice().reverse().filter(r => r.photoId && r.model !== 'local' && r.status === 'done' && r.url && !staleRender(r) && !seen.has(r.photoId) && seen.add(r.photoId)); };
+const photoRenders = () => { const seen = new Set(); return P.renders.slice().reverse().filter(r => r.photoId && r.model !== 'local' && r.status === 'done' && r.url && !r.off && !r.loose && !staleRender(r) && !seen.has(r.photoId) && seen.add(r.photoId)); };
 const renderOverview = cap => renderShot(cap, null, { mode: cap.mode, refs: photoRenders().slice(0, 2).map(r => ({ kind: 'match', url: r.url })) });
 async function startOverview() {
   $('goAll').disabled = true;
@@ -1942,7 +1970,7 @@ async function startRenders() {
   let targets = photoSel ? P.photos.filter(p => p.id === photoSel) : P.photos.filter(p => p.cam);
   const fromScene = !targets.length;
   if (fromScene) targets = [null];
-  if (!await askMatch(targets)) return;
+  const okd = await askMatch(targets); if (!okd) return; if (okd === 'ready') targets = targets.filter(p => p.matched);
   $('go').disabled = true;
   try { await need3d(); } catch (e) { if ($('go')) $('go').disabled = false; return toast(e.message, 6000); }
   if (!$('three')) return;
@@ -1979,6 +2007,15 @@ function defaultCam(toWall) {
   });
   return Object.assign({ h: 1.6, pitch: -10, fov: 70 }, pos);
 }
+/* הדמיה שלא דומה לתלת-ממד שממנו נוצרה לא מוצגת כגמורה (אייל 30.12: יצא תקריב של שולחן לגו מתמונת הייחוס) */
+async function checkRender(rec) {
+  if (!rec.scene) return;
+  try {
+    const px = im => { const c = document.createElement('canvas'); c.width = 96; c.height = 72; const m = document.createElement('canvas'); m.width = 384; m.height = 288; const g = m.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, 384, 288); const q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(m, 0, 0, 96, 72); return q.getImageData(0, 0, 96, 72).data; };
+    const read = async () => { try { return px(await loadImg(rec.url + (rec.url.includes('?') ? '&' : '?') + 'c=1', true)); } catch (e) { return px(await loadImg((await api('mk_render_image', { url: rec.url }, 60000)).data)); } };
+    rec.match = Math.round(CF.sameScene(px(await loadImg(rec.scene)), await read(), 96, 72) * 100) / 100; if (rec.match < CF.SAME) { rec.off = true; rec.inReport = false; }
+  } catch (e) { console.warn('render check', e); }
+}
 const polling = new Set();
 async function poll(rec) {
   if (polling.has(rec.id) || !rec.request_id) return; polling.add(rec.id);
@@ -1986,7 +2023,7 @@ async function poll(rec) {
     await new Promise(r => setTimeout(r, 5000));
     try {
       const r = await api('mk_render_status', { request_id: rec.request_id }, 30000);
-      if (r.status === 'completed' && r.url) { rec.status = 'done'; rec.url = r.url; }
+      if (r.status === 'completed' && r.url) { rec.url = r.url; await checkRender(rec); rec.status = 'done'; }
       else if (/failed|nsfw|cancel/.test(r.status)) { rec.status = 'error'; rec.error = r.status; }
     } catch (e) { if (i > 3) { rec.status = 'error'; rec.error = e.message; } }
   }
@@ -2185,7 +2222,7 @@ document.addEventListener('visibilitychange', checkVersion); setInterval(checkVe
   const ix = store.index();
   P = ix.cur && await store.load(ix.cur);
   setTimeout(() => store.tidy().catch(() => {}), 8000);
-  if (!P) P = newProject(true); fixNiche(P);
+  if (!P) P = newProject(true); fixNiche(P); fixFloor(P);
   save(); // שומר גם עדכון גרסה של פרויקט ישן
   go('room');
 })();
@@ -2195,6 +2232,6 @@ function styleRefs(p) {
   const base = new URL('ref/', location.href).href.replace(/^http:\/\/localhost:\d+/, 'https://ecoifman.github.io/Maof-Association');
   // תמונת סגנון רק לפלטה שיש לה הדמיה שאייל אישר; תמונה בפלטה אחרת תטה את הצבעים. בתיכון: ההדמיות מ-29.12
   const st = { terracotta: 'style-terracotta-sage.jpg', ember: 'style-high-ember.jpg', olive: 'style-high-olive.jpg' }[E.themeOf(p.look).id], out = st ? [{ kind: 'style', url: base + st }] : [];
-  if ((p.items || []).some(i => i.code === 'LG1')) out.push({ kind: 'lego', url: base + 'lego-table.jpg' });
+  if ((p.items || []).some(i => i.code === 'LG1')) out.push({ kind: 'lego', url: base + 'lego-table-cut.jpg' });
   return out;
 }

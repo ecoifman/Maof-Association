@@ -200,13 +200,14 @@ function woodGrain(x, W, H, px) { // סיבי עץ מצולמים על לוח ש
   if (!photoTex.wood) return; const im = photoTex.wood.image; x.save(); x.globalCompositeOperation = 'multiply';
   for (let i = 0; i < W; i += px) for (let j = 0; j < H; j += px) x.drawImage(im, i, j, px, px); x.restore();
 }
-function pegTex(w, h, kind) {
+/* part = 'text': רק שמות הקבוצות, על רקע שקוף. הם לוחית נפרדת, כדי שאפשר יהיה להסתיר אותם מהמודל ולהדביק אותם מדויקים על ההדמיה */
+function pegTex(w, h, kind, part) {
   // לוח בירץ' מסודר בקבוצות (shadow board): כל סוג כלי במקום אחד, בתוך מסגרת חרוטה עם שם (אייל 13.12)
   const px = 400, c = document.createElement('canvas'); c.width = Math.round(px * w); c.height = Math.round(px * h);
-  const x = c.getContext('2d'), W = c.width, H = c.height, P = v => v * px;
-  x.fillStyle = '#ecd8b6'; x.fillRect(0, 0, W, H); woodGrain(x, W, H, px);
+  const x = c.getContext('2d'), W = c.width, H = c.height, P = v => v * px, text = part === 'text';
+  if (!text) { x.fillStyle = '#ecd8b6'; x.fillRect(0, 0, W, H); woodGrain(x, W, H, px); }
   x.fillStyle = '#c9ad80';
-  for (let i = 0.075; i < w; i += 0.075) for (let j = 0.1; j < h; j += 0.1) x.fillRect(P(i) - 6, P(j) - 1.2, 12, 2.4);
+  if (!text) for (let i = 0.075; i < w; i += 0.075) for (let j = 0.1; j < h; j += 0.1) x.fillRect(P(i) - 6, P(j) - 1.2, 12, 2.4);
   const k = h / 1.2, bands = { top: [0.03 * k, 0.32 * k], mid: [0.37 * k, 0.72 * k], low: [0.77 * k, 1.17 * k] };
   const groups = (peg && peg[kind === 'side' ? 'side' : 'main']) || [];
   const R = (cx, cy, tw, th, col) => { x.fillStyle = col; x.fillRect(P(cx - tw / 2), P(cy - th / 2), P(tw), P(th)); };
@@ -238,8 +239,8 @@ function pegTex(w, h, kind) {
     let gx = margin; const avail = w - 2 * margin - gap * (gs.length - 1);
     gs.forEach(g => {
       const gw = avail * Math.max(g.n, 2) / tot;
-      x.strokeStyle = '#a9875a'; x.lineWidth = 3; x.beginPath(); if (x.roundRect) x.roundRect(P(gx), P(y0), P(gw), P(y1 - y0), 10); else x.rect(P(gx), P(y0), P(gw), P(y1 - y0)); x.stroke();
-      x.fillStyle = '#7c5a2e'; x.font = `bold ${Math.round(P(0.045 * Math.max(k, 0.8)))}px Rubik, Arial, sans-serif`; x.textAlign = 'center'; x.direction = 'rtl'; x.fillText(g.he, P(gx + gw / 2), P(y0 + 0.05 * k), P(gw - 0.02));
+      if (!text) { x.strokeStyle = '#a9875a'; x.lineWidth = 3; x.beginPath(); if (x.roundRect) x.roundRect(P(gx), P(y0), P(gw), P(y1 - y0), 10); else x.rect(P(gx), P(y0), P(gw), P(y1 - y0)); x.stroke(); }
+      if (text) { x.fillStyle = '#7c5a2e'; x.font = `bold ${Math.round(P(0.045 * Math.max(k, 0.8)))}px Rubik, Arial, sans-serif`; x.textAlign = 'center'; x.direction = 'rtl'; x.fillText(g.he, P(gx + gw / 2), P(y0 + 0.05 * k), P(gw - 0.02)); gx += gw + gap; return; }
       const cy = (y0 + 0.075 * k + y1) / 2, step = gw / g.n;
       // צל קטן מתחת לכל כלי, כדי שהלוח ייראה מלא בכלים אמיתיים ולא מצויר; כלים צפופים מוקטנים
       const sc = Math.min(1, step / 0.1);
@@ -274,6 +275,17 @@ function floorTex(tile, L, W, base) {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(L / tile, W / tile); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
+/* טרצו: 4×4 מרצפות שונות זו מזו, עם שברי אבן, כדי שלא יראו חזרה */
+function terrazzoTex(tile, L, W, base) {
+  const n = 4, px = 256, S = n * px, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'); let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  x.fillStyle = base; x.fillRect(0, 0, S, S);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { x.fillStyle = `rgba(${rnd() < 0.5 ? '120,95,60' : '255,255,255'},${rnd() * 0.07})`; x.fillRect(i * px, j * px, px, px); }
+  const cols = ['#a98d6b', '#8c7a66', '#c9b797', '#f3eee2', '#b9ab98', '#7d736a'];
+  for (let i = 0; i < 5200; i++) { const r = 1.2 + Math.pow(rnd(), 3) * 9, a = rnd() * 6.3, X = rnd() * S, Y = rnd() * S; x.fillStyle = cols[Math.floor(rnd() * cols.length)]; x.globalAlpha = 0.35 + rnd() * 0.4; x.beginPath(); for (let k = 0; k < 5; k++) { const q = a + k * 1.257, d = r * (0.6 + rnd() * 0.5); x[k ? 'lineTo' : 'moveTo'](X + Math.cos(q) * d, Y + Math.sin(q) * d); } x.closePath(); x.fill(); }
+  x.globalAlpha = 1; x.strokeStyle = 'rgba(95,82,66,0.55)'; x.lineWidth = 3; for (let i = 0; i <= n; i++) { x.beginPath(); x.moveTo(i * px, 0); x.lineTo(i * px, S); x.moveTo(0, i * px); x.lineTo(S, i * px); x.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(L / tile / n, W / tile / n); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
 /* --- רהיטים, בקואורדינטות מקומיות: w לאורך X, d לאורך Z, חזית לכיוון +Z --- */
 const isSign = it => { const c = C[it.code]; return !!(c && c.type === 'cnc' && ['T', 'Z', 'L', 'Q'].indexOf(c.group) >= 0); };
 function buildItem(it, room) {
@@ -296,7 +308,7 @@ function buildItem(it, room) {
     g.add(box(w - 0.15, 0.045, 0.045, PINE, 0, 0.18, 0));
     wheels(g, [[-w / 2 + 0.06, -d / 2 + 0.06], [w / 2 - 0.06, -d / 2 + 0.06], [-w / 2 + 0.06, d / 2 - 0.06], [w / 2 - 0.06, d / 2 - 0.06]]);
     const lg = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.11), new THREE.MeshBasicMaterial({ map: getLogoTex(), transparent: true }));
-    lg.position.set(0, h - 0.078, d / 2 + 0.001); g.add(lg);
+    lg.position.set(0, h - 0.078, d / 2 + 0.002); lg.userData.print = true; g.add(lg);
     // מלחציים בשני הקצוות
     [-1, 1].forEach(s => g.add(box(0.1, 0.08, 0.14, 0x475569, s * (w / 2 - 0.08), h, d / 2 - 0.08)));
   } else if (c.type === 'heavy') { // שולחן נגרים כבד (אייל 24.12): משטח עבה מעץ מלא, רגליים 12×12, קושרות ומלחצי עץ בקצוות
@@ -367,11 +379,13 @@ function buildItem(it, room) {
     const z0 = it.z != null ? it.z : E.RULES.panelBottom;
     const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.018), [mat(BIRCH), mat(BIRCH), mat(BIRCH), mat(BIRCH), new THREE.MeshStandardMaterial({ map: pegTex(w, h, it.id === 'panel' || it.id === 'panelB' ? 'main' : 'side'), roughness: 0.8 }), mat(BIRCH)]);
     p.position.set(0, z0 + h / 2, 0); p.castShadow = true; g.add(p);
+    const nm = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: pegTex(w, h, it.id === 'panel' || it.id === 'panelB' ? 'main' : 'side', 'text'), transparent: true }));
+    nm.position.set(0, z0 + h / 2, 0.011); nm.userData.print = true; g.add(nm);
     if (it.id !== 'panel' || it.hasT01) return g; // לוגו + "מרחב המייקרים" רק מעל הלוח הראשי, ורק אם אין כותרת CNC
     const lg = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.22), new THREE.MeshBasicMaterial({ map: getLogoTex(), transparent: true }));
-    lg.position.set(0.55, z0 + h + 0.2, 0.0); g.add(lg);
+    lg.position.set(0.55, z0 + h + 0.2, 0.0); lg.userData.print = true; g.add(lg);
     const tx = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.2), new THREE.MeshBasicMaterial({ map: textTex('מרחב המייקרים', 1100, 200, '#0f3d3a'), transparent: true }));
-    tx.position.set(-0.45, z0 + h + 0.2, 0.0); g.add(tx);
+    tx.position.set(-0.45, z0 + h + 0.2, 0.0); tx.userData.print = true; g.add(tx);
   } else if (c.type === 'bins') {
     // כוורת נגרות עם קופסאות שקופות נשלפות
     const t = 0.018, cols = c.cols || 4, rows = c.rows || 6, cw = (w - t) / cols, rh = (h - t) / rows;
@@ -814,7 +828,7 @@ export function createScene(host) {
     const op = w => beyond(w) ? EXT : 0, fx0 = latX ? -EXT : -op('W'), fx1 = latX ? L + EXT : L + op('E'), fy0 = latY ? -EXT : -op('S'), fy1 = latY ? W + EXT : W + op('N'), FL = fx1 - fx0, FW = fy1 - fy0, fcx = (fx0 + fx1) / 2, fcy = (fy0 + fy1) / 2;
     const fk = [lk.floor, room.tile, FL, FW].join(); let fm = floorMats.get(fk);
     if (!fm) {
-    fm = new THREE.MeshStandardMaterial({ map: floorTex(lk.floor === 'tile' ? (room.tile || 0.6) : 0.3, FL, FW, (E.FLOORS[lk.floor] || E.FLOORS.tile)[0]), roughness: 0.55 });
+    fm = new THREE.MeshStandardMaterial({ map: lk.floor === 'terrazzo' ? terrazzoTex(room.tile || 0.3, FL, FW, E.FLOORS.terrazzo[0]) : floorTex(lk.floor === 'tile' ? (room.tile || 0.6) : 0.3, FL, FW, (E.FLOORS[lk.floor] || E.FLOORS.tile)[0]), roughness: 0.55 });
     if (lk.floor === 'wood' && photoTex.planks) { const t = photoTex.planks.clone(); t.repeat.set(FL / TEX_M.planks, FW / TEX_M.planks); fm.map = t; fm.color.set((E.FLOORS.wood || E.FLOORS.tile)[0]); fm.roughness = 0.5; } // פרקט מצולם, בגוון מהבנק
     if (floorMats.size > 12) { const k0 = floorMats.keys().next().value, m0 = floorMats.get(k0); m0.map.dispose(); m0.dispose(); floorMats.delete(k0); }
     floorMats.set(fk, fm);
@@ -1002,8 +1016,10 @@ export function createScene(host) {
   /* opts.hideSigns: שלטי CNC (כותרת, שלטי אזור, לוגו) מוסתרים רק בצילום הזה, כדי שמודל ההדמיה יקבל קיר נקי ולא ימציא עברית.
      השלטים האמיתיים מודבקים אחר כך מעל ההדמיה (signFix), מתוך צילום רגיל שבו הם גלויים */
   function snapshot(maxW, opts) { return shoot(maxW, opts).toDataURL('image/jpeg', 0.9); }
+  /* כיתוב שהוא חלק מרהיט: שמות הקבוצות על לוח הכלים, הלוגו על השולחן. גם אותו המודל כותב בשגיאות (אייל 30.12: "פטעים קטנים") */
+  const prints = () => { const out = []; Object.values(groups).forEach(g => { if (g.visible) g.traverse(o => { if (o.userData.print && o.visible) out.push(o); }); }); return out; };
   function shoot(maxW, opts) {
-    const hid = opts && opts.hideSigns ? Object.values(groups).filter(g => g.userData.sign && g.visible) : [];
+    const hid = opts && opts.hideSigns ? Object.values(groups).filter(g => g.userData.sign && g.visible).concat(prints()) : [];
     hid.forEach(g => { g.visible = false; });
     try { setLow(false); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); if (composer !== false) hqRender(); }
     finally { hid.forEach(g => { g.visible = true; }); if (hid.length) { renderer.shadowMap.needsUpdate = true; invalidate(); } }
@@ -1013,9 +1029,12 @@ export function createScene(host) {
     return c;
   }
   /* השלטים בלבד, על רקע שקוף ובחדות מלאה: מצוירים ישר מקובצי השלטים, בלי תאורת התלת-ממד. כל שאר החדר מצויר "שקוף", כך שמה שעומד לפני שלט מסתיר אותו גם כאן */
+  const facing = g => { const f = g.getWorldDirection(new THREE.Vector3()), p = g.getWorldPosition(new THREE.Vector3()); return f.dot(camera.position.clone().sub(p)) > 0; };
   function signLayer(w) {
     const signs = new Set(), h = Math.round(w / camera.aspect), undo = [], tmp = [], bg = scene.background, tm = renderer.toneMapping, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
-    Object.values(groups).forEach(g => { if (g.userData.sign && g.visible) g.traverse(o => signs.add(o)); }); if (!signs.size) return null;
+    Object.values(groups).forEach(g => { if (g.userData.sign && g.visible && facing(g)) g.traverse(o => signs.add(o)); }); // שלט שרואים מאחור לא מצויר על ההדמיה
+    prints().forEach(o => { if (facing(o)) signs.add(o); });
+    if (!signs.size) return null;
     const rt = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType }), px = new Uint16Array(w * h * 4), hide = new THREE.MeshBasicMaterial({ color: 0, opacity: 0, transparent: false, blending: THREE.NoBlending, side: THREE.DoubleSide, toneMapped: false });
     hide.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace(/}\s*$/, ' gl_FragColor = vec4( 0.0 ); }'); }; tmp.push(hide);
     scene.traverse(o => {

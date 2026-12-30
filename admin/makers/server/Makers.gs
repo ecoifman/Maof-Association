@@ -61,11 +61,13 @@ var MK_ESTIMATE_PROMPT = [
   'WINDOWS matter most for the render: list every window separately at its true size. Measure from frame edge to frame edge; school windows often run almost the whole wall, so do not shrink them. Count the panes (usually 0.9-1.2 m each) to check the width. Give sill (bottom of the glass above the floor) and height (glass to top of frame).',
   'Do not choose or mention a central wall: the planning tool chooses it from the empty room.',
   'Also estimate the camera for each photo: x,y (m), h = camera height (m), yaw in degrees (0 = looking north, 90 = east, -90 = west, 180 = south), pitch (degrees, negative = down), fov = vertical field of view in degrees.',
+  'PHOTOS OFTEN LOOK IN OPPOSITE DIRECTIONS. Before placing the cameras, find objects that appear in more than one photo (a cabinet, a partition, a chair) and use them to decide which end of the space each photo shows. A photo whose back wall has no window cannot be looking at the window wall. Every camera stands inside the space or beyond an open side, never behind a wall it would have to see through.',
+  'floor = what the floor is made of today: terrazzo (speckled stone chips), tile (plain ceramic or porcelain), wood, vinyl or rubber.',
   '',
   'Reply with JSON only, no prose, exactly in this shape:',
   '{"room":{"L":0,"W":0,"H":0,"tile":0,"openSides":[],"openings":[{"wall":"N","type":"window","seen":true,"label":"חלון","offset":0,"width":0,"sill":0,"height":0,"depth":0}]},',
   ' "cameras":[{"photo":0,"x":0,"y":0,"h":1.5,"yaw":0,"pitch":-5,"fov":60}],',
-  ' "refs":[{"name":"גובה הדלת","tiles":6.9,"lo":2.0,"hi":2.1}],',
+  ' "floor":"terrazzo", "refs":[{"name":"גובה הדלת","tiles":6.9,"lo":2.0,"hi":2.1}],',
   ' "confidence":0.0, "notes":"בעברית: אילו ייחוסים שימשו, מה לא בטוח, ומה כדאי למדוד בסרט מדידה"}',
   'refs = every reference you measured in tile units: tiles = its size counted in floor tiles (a decimal number), lo and hi = its usual real size in metres, name = short Hebrew name. Leave it empty if no tiles are visible.',
   'Labels and notes in Hebrew. confidence between 0 and 1: how sure you are of the room length, width, ceiling height and the openings, and nothing else.'
@@ -95,7 +97,7 @@ function mkEstimate_(body) {
   var out = JSON.parse(txt), text = (out.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('');
   var j = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
   var parsed = JSON.parse(j);
-  return { ok: true, room: parsed.room, cameras: parsed.cameras || [], confidence: parsed.confidence, notes: parsed.notes, refs: parsed.refs || [] };
+  return { ok: true, room: parsed.room, cameras: parsed.cameras || [], confidence: parsed.confidence, notes: parsed.notes, refs: parsed.refs || [], floor: parsed.floor };
 }
 
 /* ---------- עיצוב בטקסט: Claude מתרגם בקשה חופשית לפעולות מובנות. הלקוח מאמת מול הקטלוג והחוקים ומסדר מחדש ---------- */
@@ -244,7 +246,7 @@ function mkRender_(body) {
     urls.push(r.url);
     tail += r.kind === 'style'
       ? '\nImage ' + urls.length + ' is a STYLE reference only: copy its colour palette, matte paint finish, ' + (/style-high/.test(r.url) ? 'neutral bright light and professional workshop interior-photo mood' : 'warm golden daylight, lamps, rug and pouf fabrics and cosy editorial interior-photo mood') + '. Never copy its layout, furniture, objects or camera. Image 1 is the only source of layout.'
-      : '\nImage ' + urls.length + ' is a reference for the LEGO table only: the LEGO table in image 1 must look exactly like it.';
+      : '\nImage ' + urls.length + ' is a product cut-out of the LEGO table only, for its material and details: the LEGO table in image 1 must look like it, at the place, size and angle it has in image 1. Never use image ' + urls.length + ' as the scene, the camera or the background; the room is image 1.';
   });
   match.forEach(function (r) {
     urls.push(r.url);
