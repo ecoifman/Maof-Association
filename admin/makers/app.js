@@ -563,12 +563,14 @@ function stageOptsHtml() {
   const opt = (v, n, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${n}</option>`;
   return `<div class="f3 stopts">
     ${s === 'gan' ? `<div class="f"><label for="stCorner">בפינה הרכה</label><select id="stCorner">${Object.keys(E.CORNERS).map(k => opt(k, E.CORNERS[k], p.corner || (p.basic ? 'lego' : 'both'))).join('')}</select></div>` : ''}
+    ${s === 'gan' && p.basic ? `<div class="f"><label>מעבר לחבילת הבסיס</label><label class="chk"><input type="checkbox" id="stFill"${p.fill ? ' checked' : ''}> למלא את החדר בפריטים לפי המקום</label></div>` : ''}
     ${s === 'elementary' ? `<div class="f"><label for="stAge">כיתות (גובה הריהוט)</label><select id="stAge">${opt('young', 'א׳ וב׳: שולחן 55, מושב 30', p.age)}${opt('older', 'ג׳ עד ו׳: שולחן 64, מושב 38', p.age)}</select></div>` : ''}
     <div class="f"><label for="stPrn">מדפסות תלת-ממד</label><select id="stPrn">${[0, 1, 2, 3, 4].map(n => opt(n, n || 'בלי', E.stagePrinters(p))).join('')}</select></div></div>`;
 }
 function bindStage(refresh) {
   const set = o => { pushHistory(); const ex = collectExtras(P, !!(P.prefs && P.prefs.cart)); P.prefs = Object.assign({}, P.prefs, { extras: ex.extras, sizes: ex.sizes }, o); P.lastDesign = null; P.prompt = null; relayout(P); save(); refresh(); };
   if ($('stCorner')) $('stCorner').onchange = () => { const rm = Object.assign({}, P.prefs.removed); delete rm.SH1; delete rm.LG1; set({ corner: $('stCorner').value, removed: rm }); };
+  if ($('stFill')) $('stFill').onchange = () => set({ fill: $('stFill').checked });
   if ($('stAge')) $('stAge').onchange = () => set({ age: $('stAge').value });
   if ($('stPrn')) $('stPrn').onchange = () => { const rm = Object.assign({}, P.prefs.removed); delete rm.P1; set({ printers: +$('stPrn').value, removed: rm }); };
   document.querySelectorAll('[data-stage]').forEach(b => b.onclick = () => {
@@ -752,7 +754,7 @@ function viewPlan() {
   const val = (id, d) => $(id) ? +$(id).value : d;
   // כמות השולחנות באמצע. roundTables = בקשה מפורשת לשולחנות עגולים (נכנסים בכל מקרה), לכן כשבאמצע יש סוג אחר הכמות נרשמת ב-midTables
   const midPref = () => { const n = $('pT').value ? +$('pT').value : null, m = $('pMid') ? $('pMid').value : 'auto', old = (P.prefs || {}).roundTables; return stage || (zones && m !== 'auto' && m !== 'round') ? { midTables: n, roundTables: stage && old != null ? old : null } : { midTables: null, roundTables: n }; };
-  const prefs = () => { const ex = collectExtras(); return { seating: $('pSeat').value, middle: $('pMid') ? $('pMid').value : pr.middle, benchRows: val('pBR', pr.benchRows), benchesPerRow: val('pBP', pr.benchesPerRow), chairsPerSide: val('pCS', pr.chairsPerSide), ...midPref(), stage: stage || undefined, ...(P.prefs && P.prefs.basic ? { basic: true } : {}), corner: P.prefs && P.prefs.corner, printers: P.prefs ? P.prefs.printers : undefined, chairsPerRound: +$('pCR').value, ...benchPref(), roundCode: $('pRC').value, chairCode: $('pCC').value, age: $('pAge').value, softCorner: $('pSC').checked, cart: $('pCart').checked, panelFull: true, extras: ex.extras, sizes: ex.sizes, removed: Object.assign({}, P.prefs && P.prefs.removed), powerRows: P.prefs && P.prefs.powerRows }; };
+  const prefs = () => { const ex = collectExtras(); return { seating: $('pSeat').value, middle: $('pMid') ? $('pMid').value : pr.middle, benchRows: val('pBR', pr.benchRows), benchesPerRow: val('pBP', pr.benchesPerRow), chairsPerSide: val('pCS', pr.chairsPerSide), ...midPref(), stage: stage || undefined, ...(P.prefs && P.prefs.basic ? { basic: true, fill: !!P.prefs.fill } : {}), corner: P.prefs && P.prefs.corner, printers: P.prefs ? P.prefs.printers : undefined, chairsPerRound: +$('pCR').value, ...benchPref(), roundCode: $('pRC').value, chairCode: $('pCC').value, age: $('pAge').value, softCorner: $('pSC').checked, cart: $('pCart').checked, panelFull: true, extras: ex.extras, sizes: ex.sizes, removed: Object.assign({}, P.prefs && P.prefs.removed), powerRows: P.prefs && P.prefs.powerRows }; };
   ['pSeat', 'pMid', 'pBR', 'pBP', 'pCS', 'pT', 'pCR', 'pBC', 'pRC', 'pCC', 'pAge', 'pSC', 'pCart'].filter(id => $(id)).forEach(id => $(id).onchange = () => { pushHistory(); const next = prefs(); if (id === 'pSeat') { adopt(); next.extras = collectExtras().extras; next.sizes = collectExtras().sizes; } if (stage && (id === 'pT' || id === 'pMid')) next.roundTables = null; P.prefs = next; P.lastDesign = null; relayout(P); P.prompt = null; save(); viewPlan(); });
   bindStage(viewPlan); if ($('stChange')) $('stChange').onclick = () => go('room');
   $('see3d').onclick = () => open3d(P.name + ' · הסידור הנוכחי', P.room, P.items, P.centralWall, P.look, offerList(P.items));

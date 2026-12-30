@@ -419,7 +419,7 @@ console.log('OK12');
 }
 { // 28. חבילת בסיס לגן (אייל 30.12): שולחן נגרים ולוח כלים ברוחב הקיר, 2 עגולים (110, ובצפוף 100), ספריית חומרים, ושטיח + לגו רק אם יש מקום
   const LS = require('../layout-score.js'), door = { id: 'd', wall: 'S', type: 'door', offset: 0.3, width: 0.9, sill: 0, height: 2.1 };
-  const pf = o => Object.assign(E.stagePrefs({ seating: 'zones' }, 'gan'), o), lay = (room, o) => LS.bestLayout(room, pf(o)), n = (r, ...c) => r.items.filter(i => c.includes(i.code)).length;
+  const pf = o => Object.assign(E.stagePrefs({ seating: 'zones' }, 'gan'), { fill: false }, o), lay = (room, o) => LS.bestLayout(room, pf(o)), n = (r, ...c) => r.items.filter(i => c.includes(i.code)).length;
   const big = { L: 6, W: 7, H: 2.8, openings: [door] }, small = { L: 4, W: 5, H: 2.8, openings: [door] };
   const niche = { L: 5.5, W: 6, H: 2.8, centralWall: 'N', openings: [door, { id: 'a', wall: 'N', type: 'obstacle', offset: 0, width: 1.4, sill: 0, height: 2.8, depth: 0.6 }, { id: 'b', wall: 'N', type: 'obstacle', offset: 3.5, width: 2, sill: 0, height: 2.8, depth: 0.6 }] };
   [big, small, niche].forEach(room => {
@@ -441,6 +441,16 @@ console.log('OK12');
   assert.strictEqual(E.pricing([{ id: 'y', code: 'Y1', x: 1, y: 1, rot: 0 }], {}).rows.find(r => r.code === 'Y1').markup, 50);
   assert.ok(!E.stagePrefs(pf(), 'elementary').basic);
   console.log('OK28 kindergarten base package');
+  // מילוי החדר לפי המקום (אייל 30.12)
+  assert.strictEqual(E.stagePrefs({}, 'gan').fill, true); assert.ok(!E.stagePrefs(pf({ fill: true }), 'high').fill);
+  [[small, 0], [niche, 1], [big, 2], [{ L: 7, W: 8, H: 2.8, openings: [door] }, 3]].forEach(([room, min]) => {
+    const a = lay(room), b = lay(room, { fill: true }), add = b.items.filter(i => /^fill-/.test(i.id)), money = r => E.pricing(r.items, { stage: 'gan' });
+    assert.ok(add.length >= min, 'filled ' + add.length); assert.ok(add.every(i => i.auto), 'removing one is remembered');
+    assert.deepStrictEqual(E.validate(room, b.items).filter(i => i.level !== 'info'), []); assert.ok(money(b).profit > money(a).profit);
+    assert.ok(n(b, 'LG1') >= n(a, 'LG1')); assert.strictEqual(n(b, 'Y1', 'SH1', 'P1'), 0); assert.strictEqual(b.items.filter(i => /^quote-/.test(i.id)).length, 3);
+    add.forEach(i => { const f = E.bbox(E.footprint(i)); b.items.filter(t => /^(rt|lego)/.test(t.id)).forEach(t => { const g = E.bbox(E.footprint(t)); assert.ok(Math.hypot(Math.max(0, g.x0 - f.x1, f.x0 - g.x1), Math.max(0, g.y0 - f.y1, f.y0 - g.y1)) >= 0.59, i.id + ' near ' + t.id); }); });
+  });
+  console.log('OK30 kindergarten fill');
 }
 {
   // ערכת כלים לגן לפי חוזר מנכ״ל 0390 (אייל 30.12)
