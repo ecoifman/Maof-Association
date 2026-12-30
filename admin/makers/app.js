@@ -1422,7 +1422,7 @@ function matchPhoto(host, ph) {
   function keep() {
     const rd = o => { const q = {}; for (const k in o) q[k] = typeof o[k] === 'number' ? Math.round(o[k] * 1000) / 1000 : o[k]; return q; };
     const next = JSON.parse(JSON.stringify(P.room)); next.L = r2(room.L); next.W = r2(room.W);
-    next.openings = (room.openings || []).map(o => { const len = E.wallLen(next, o.wall); if (o.type === 'low') return Object.assign({}, o, { offset: 0, width: len, sill: r2(o.sill), height: r2((next.H || 2.8) - o.sill) }); const w = Math.min(len, r2(o.width)), sill = r2(o.sill || 0); return Object.assign({}, o, { width: w, offset: r2(Math.max(0, Math.min(len - w, o.offset))), sill, height: r2(Math.min(o.height, (next.H || 2.8) - sill)) }); });
+    next.openings = (room.openings || []).map(o => { const len = E.wallLen(next, o.wall); if (o.type === 'low') return Object.assign({}, o, Object.assign(o.width >= E.wallLen(P.room, o.wall) - 0.05 ? { offset: 0, width: len } : { offset: r2(Math.min(o.offset, len - 0.3)), width: r2(Math.min(o.width, len - Math.min(o.offset, len - 0.3))) }, { sill: r2(o.sill), height: r2((next.H || 2.8) - o.sill) })); const w = Math.min(len, r2(o.width)), sill = r2(o.sill || 0); return Object.assign({}, o, { width: w, offset: r2(Math.max(0, Math.min(len - w, o.offset))), sill, height: r2(Math.min(o.height, (next.H || 2.8) - sill)) }); });
     const moved = roomKey(next) !== roomKey(P.room);
     if (moved) { pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room)); P.room = next; }
     Object.assign(ph, { cam: rd(cam), marks, matched: true, aspect: Math.round(asp() * 1000) / 1000 }); others.forEach((p, i) => { p.cam = rd(otherCams[i]); });
@@ -1721,7 +1721,7 @@ function viewRender() {
           <label class="hint" style="align-self:end"><input type="checkbox" id="styleRef"${P.styleRef !== false ? ' checked' : ''}> ${styleRefs(P).length ? 'לפי תמונות הייחוס: ' + styleRefs(P).map(r => r.kind === 'style' ? 'סגנון (' + E.themeOf(P.look).name + ')' : 'שולחן הלגו').join(' ו') : 'תמונות ייחוס (אין כאלה לעיצוב הזה)'}</label></div>
         <div class="f"><label>הערות סגנון (לא חובה)</label><input id="style" value="${esc(P.style || '')}" placeholder="למשל: תאורת בוקר, רצפה בהירה"></div>
         <details><summary class="hint" style="cursor:pointer">הפרומפט (נבנה מהתכנון, ובשליחה מתואר רק מה שרואים בכל זווית)</summary><textarea class="prompt" id="prompt">${esc(P.prompt)}</textarea><button class="btn ghost sm" id="rebuild">↻ בנייה מחדש מהתכנון</button></details>
-        <div class="row" style="margin-top:10px"><button class="btn" id="go">✨ יצירת הדמיה ${photoSel ? 'לתמונה הנבחרת' : P.photos.some(p => p.cam) ? 'לכל התמונות המכוילות' : 'מהתלת-ממד'}</button><span class="hint" id="rst"></span></div>
+        <div class="row" style="margin-top:10px"><button class="btn" id="go">✨ יצירת הדמיה ${photoSel ? 'לתמונה הנבחרת' : P.photos.some(p => p.cam) ? 'לכל התמונות המכוילות' : 'מהתלת-ממד'}</button><button class="btn ghost" id="goAll" title="תמונה אחת של כל המרחב, המשך של ההדמיות מהתמונות">הדמיה כוללת</button><span class="hint" id="rst"></span></div>
         <div class="card" style="margin-top:12px;background:#fbf7ef"><h3>🎨 עיצוב קירות ואווירה</h3><p class="hint">הרהיטים נעולים. הסוכן מציע 3 אפשרויות לצבע הקירות, קיר הדגשה, שילוט, קישוטי מייקרים, מדפי תצוגה לעבודות ותוספות שהופכות את המרחב לחם ומזמין. בוחרים אחת ומייצרים הדמיה חדשה.</p>
           <div class="row"><button class="btn ghost" id="wallOpts">🎨 3 אפשרויות לקירות ולאווירה</button></div></div>
       </div>
@@ -1740,7 +1740,7 @@ function viewRender() {
     const f = foreignCodes(P); pushHistory(); P.items = P.items.filter(i => !f.includes(i.code)); P.prefs = Object.assign({}, P.prefs, { extras: ((P.prefs || {}).extras || []).filter(c => !f.includes(c)) });
     P.prompt = null; save(); viewRender(); toast('הוסר. כדי לנצל את המקום שהתפנה (למשל למדפסות), אפשר ללחוץ "סידור" בשלב 2', 7000);
   };
-  $('go').onclick = startRenders;
+  $('go').onclick = startRenders; $('goAll').onclick = startOverview;
   $('wallOpts').onclick = () => {
     go('3d');
     const br = $('dzBrief'); if (!br || !$('dzGo')) return toast('הסוכן המעצב לא זמין כרגע');
@@ -1765,7 +1765,7 @@ const staleRender = r => !!otherDesign(r) || (r.model !== 'local' && r.stamp !==
 function paintRenders() {
   const host = $('renders'); if (!host) return;
   host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure${staleRender(r) && r.status === 'done' ? ' class="stale"' : ''}>${staleRender(r) && r.status === 'done' ? '<div class="stalenote">' + (otherDesign(r) ? 'ההדמיה שייכת לעיצוב "' + esc(otherDesign(r).name) + '", ולכן היא לא נכנסת לדוח של העיצוב הפתוח.</div>' : '⚠ ההדמיה הזו נוצרה לפני השינויים האחרונים בתכנון, ולכן היא לא תואמת לחדר כפי שהוא עכשיו. היא נשמרת כאן, אבל לא נכנסת לדוח. כדי לקבל הדמיה עדכנית מאותה זווית, לחצו שוב על יצירת ההדמיות.</div>') : ''}${(() => { const ph = r.photoId && P.photos.find(p => p.id === r.photoId); return ph ? `<div class="vsphoto"><img src="${ph.data}" alt=""><span>התמונה שבחרת${ph.cam ? '' : ' (לא מכוילת)'}</span></div>` : ''; })()}${r.url ? `<div class="pair"><button type="button" class="ropen" data-ropen="${esc(r.id)}" title="פתיחה בגדול והורדה, עם השלטים">${withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r)}</button>${r.scene ? `<img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה">` : ''}</div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
-    <figcaption><span>${r.status === 'pending' ? '⏳ בעבודה…' : r.status === 'done' ? '✅ ' + new Date(r.created).toLocaleString('he-IL') : '⛔ ' + esc(r.error || 'נכשל')}${r.model === 'local' ? ' · תמונה ריאליסטית מהתלת-ממד' : r.model ? ' · ' + esc((E.RENDER_MODELS.find(m => m.id === r.model) || {}).name || r.model) : ''}</span>
+    <figcaption><span>${r.overview ? '<b>המרחב כולו</b> · ' : ''}${r.status === 'pending' ? '⏳ בעבודה…' : r.status === 'done' ? '✅ ' + new Date(r.created).toLocaleString('he-IL') : '⛔ ' + esc(r.error || 'נכשל')}${r.model === 'local' ? ' · תמונה ריאליסטית מהתלת-ממד' : r.model ? ' · ' + esc((E.RENDER_MODELS.find(m => m.id === r.model) || {}).name || r.model) : ''}</span>
     <span><label><input type="checkbox" data-pick="${r.id}"${r.inReport && !staleRender(r) ? ' checked' : ''}${staleRender(r) ? ' disabled title="ההדמיה לא תואמת לעיצוב הפתוח"' : ''}> בדוח</label> <button data-rdel="${r.id}">🗑</button></span></figcaption></figure>`).join('') : '<p class="hint">עוד אין הדמיות.</p>';
   paintSignFix(host); tidyLabels(host);
   host.querySelectorAll('[data-ropen]').forEach(b => b.onclick = () => openRender(P.renders.find(r => r.id === b.dataset.ropen)));
@@ -1778,14 +1778,46 @@ function capture(sc) {
   const signs = signsFor(sc, P.items), hide = signs.length && signFixOn(), shot = sc.snapshot(1280), view = Object.assign(sc.view(), { centralWall: P.centralWall, accentWall: E.accentWallOf(P.room, P.items, P.centralWall, P.look) });
   return { shot, signs, view, labels: labelsFor(sc, P.items), aiShot: hide ? sc.snapshot(1280, { hideSigns: true }) : null, layer: signs.length ? sc.signLayer(2336) : null };
 }
-async function renderShot({ shot, aiShot, labels, signs, layer, view }, ph) {
-  const rec = { id: E.uid('r'), stamp: designStamp(P), designs: P.designId ? [P.designId] : [], photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], layer: layer || null, model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };
+async function renderShot({ shot, aiShot, labels, signs, layer, view }, ph, all) {
+  const rec = { overview: all ? all.mode : undefined, id: E.uid('r'), stamp: designStamp(P), designs: P.designId ? [P.designId] : [], photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], layer: layer || null, model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true };
   P.renders.push(rec); P.lastScene = shot; save(); paintRenders();
   try {
-    const r = await api('mk_render', { prompt: (P.promptManual && P.prompt ? P.prompt : E.renderPrompt(P.room, P.items, P.style, P.look, { signsHidden: !!aiShot, view, photo: !!ph })) + (ph && P.usePhoto ? '\nThe real-room photo shows the room as it is today. Treat it as an empty shell: take only bare wall paint, floor, ceiling, windows, doors and daylight from it. Remove everything that is in it today (whiteboard, boards, posters, cabinets, AC units, furniture); none of it appears in the result.' : ''), scene: aiShot || shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, refs: P.styleRef !== false ? styleRefs(P) : [], model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
+    const r = await api('mk_render', { prompt: (P.promptManual && P.prompt && !all ? P.prompt : E.renderPrompt(P.room, P.items, P.style, P.look, { signsHidden: !!aiShot, view, photo: !!ph || !!(all && P.photos.length), overview: all && all.mode, matched: all && all.refs.length })) + (ph && P.usePhoto ? '\nThe real-room photo shows the room as it is today. Treat it as an empty shell: take only bare wall paint, floor, ceiling, windows, doors and daylight from it. Remove everything that is in it today (whiteboard, boards, posters, cabinets, AC units, furniture); none of it appears in the result.' : ''), scene: aiShot || shot, photo: ph && P.usePhoto ? ph.data : null, usePhoto: !!P.usePhoto, refs: (P.styleRef !== false ? styleRefs(P).filter(x => !(all && all.refs.length && x.kind === 'style')) : []).concat(all ? all.refs : []), model: P.renderModel || 'sunburst', aspect: '4:3' }, 120000);
     rec.request_id = r.request_id; save(); poll(rec);
   } catch (e) { rec.status = 'error'; rec.error = e.message; save(); paintRenders(); }
+  return rec;
 }
+/* ---------- הדמיה כוללת (אייל 30.12: "בסוף צריך לייצר גם תמונה שיש לה הדמייה כוללת שהיא המשך של התמונות הקיימות") ----------
+   קודם מחפשים נקודה בתוך החדר שרואים ממנה כמעט הכל. אם אין, מבט מלמעלה על דגם פתוח, בלי שני הקירות הקרובים */
+async function overviewShot(sc) {
+  const R = P.room, H = R.H || 2.8, asp = 4 / 3, big = P.items.filter(i => C[i.code] && !['chair', 'cnc', 'pouf'].includes(C[i.code].type)), cw = P.centralWall;
+  const aim = (x, y, h, tx, ty, th, fov) => ({ x, y, h, yaw: Math.atan2(tx - x, ty - y) * 180 / Math.PI, pitch: Math.atan2(th - h, Math.hypot(tx - x, ty - y)) * 180 / Math.PI, fov });
+  const frame = async (cam, cut) => { sc.setCamera(cam); sc.cutaway(cut); for (let i = 0; i < 2; i++) await nextFrame(); const v = sc.view(); return { cam, cut, v, cover: big.length ? big.filter(i => v.items[i.id]).length / big.length : 1 }; };
+  const best = l => l.sort((a, b) => b.score - a.score)[0], inside = [], cuts = [], wins = w => (R.openings || []).filter(o => o.wall === w && o.type === 'window').length;
+  for (const [sx, sy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    const wx = sx ? 'E' : 'W', wy = sy ? 'N' : 'S', px = E.isOpen(R, wx) ? -1 : 0.2, py = E.isOpen(R, wy) ? -1 : 0.2;
+    const f = await frame(aim(sx ? R.L - px : px, sy ? R.W - py : py, Math.min(2.1, H - 0.4), R.L * (sx ? 0.4 : 0.6), R.W * (sy ? 0.4 : 0.6), 0.75, 72), null);
+    inside.push(Object.assign(f, { score: f.cover + (f.v.walls[cw] ? 0.1 : 0) }));
+    // דגם פתוח: מתרחקים עד שכל החדר בתוך התמונה
+    const dx = (sx ? 1 : -1) * 0.62, dy = (sy ? 1 : -1) * 0.78, box = []; for (const x of [0, R.L]) for (const y of [0, R.W]) for (const z of [0, H]) if (!(z && (x === (sx ? R.L : 0) || y === (sy ? R.W : 0)))) box.push([x, y, z]);
+    let cam; for (let d = 3; d < 40; d += 0.25) { cam = aim(R.L / 2 + dx * d * 0.74, R.W / 2 + dy * d * 0.74, 0.7 + d * 0.67, R.L / 2, R.W / 2, 0.7, 36); if (box.every(p => { const q = CF.project(cam, asp, p); return q && q.u > 0.05 && q.u < 0.95 && q.v > 0.05 && q.v < 0.95; })) break; }
+    const backs = P.items.filter(i => C[i.code] && (i.wall === wx || i.wall === wy) && !C[i.code].wallMount && C[i.code].type !== 'panel' && C[i.code].h > 1.2).length; // רהיט גבוה על קיר שהוסר היה מראה רק את הגב שלו
+    const c = await frame(cam, [wx, wy]); const floor = big.filter(i => !C[i.code].wallMount && C[i.code].type !== 'panel' || i.wall === cw), seen = floor.filter(i => c.v.items[i.id]).length / (floor.length || 1); // קישוט על קיר שהוסר חשוב פחות מרהיט
+    cuts.push(Object.assign(c, { score: seen + 0.3 * c.cover - 0.3 * backs + (cw === wx || cw === wy ? -1 : 0) + 0.08 * (wins(sx ? 'W' : 'E') + wins(sy ? 'S' : 'N')) }));
+  }
+  const a = best(inside), pick = a.cover >= 0.95 && a.v.walls[cw] ? a : best(cuts);
+  sc.setCamera(pick.cam); sc.cutaway(pick.cut); await new Promise(r => setTimeout(r, 400)); await sc.ready(); sc.cutaway(pick.cut);
+  return Object.assign(capture(sc), { mode: pick.cut ? 'cut' : 'room' });
+}
+/* ההדמיות הגמורות של התמונות, האחרונה לכל תמונה: מהן ההדמיה הכוללת לוקחת חומרים, צבעים ואור */
+const photoRenders = () => { const seen = new Set(); return P.renders.slice().reverse().filter(r => r.photoId && r.model !== 'local' && r.status === 'done' && r.url && !staleRender(r) && !seen.has(r.photoId) && seen.add(r.photoId)); };
+const renderOverview = cap => renderShot(cap, null, { mode: cap.mode, refs: photoRenders().slice(0, 2).map(r => ({ kind: 'match', url: r.url })) });
+async function startOverview() {
+  $('goAll').disabled = true;
+  try { await need3d(); if (!$('three')) return; const sc = createScene($('three')); sc.update(P.room, P.items, P.centralWall, P.look); await sc.ready(); const cap = await overviewShot(sc); sc.dispose(); await renderOverview(cap); }
+  catch (e) { toast(e.message, 6000); } finally { if ($('goAll')) $('goAll').disabled = false; }
+}
+let allRun = 0;
 async function startRenders() {
   // תמונות מכוילות → הדמיה לכל אחת מהזווית שלה. בלי תמונות → הדמיה מזווית ברירת מחדל (מהכניסה אל הקיר המרכזי)
   if (photoSel && !(P.photos.find(p => p.id === photoSel) || {}).cam) return toast('לתמונה הזו עוד אין זווית מכוילת, ולכן אי אפשר להשוות אליה. בשלב 3 בחרו אותה, כוונו את המצלמה ולחצו "שמירת מצלמה"', 7000);
@@ -1798,15 +1830,23 @@ async function startRenders() {
   if (!$('three')) return;
   const sc = createScene($('three'));
   sc.update(P.room, P.items, P.centralWall, P.look);
-  const p0 = P;
+  const p0 = P, recs = [];
   for (const ph of targets) {
     if (P !== p0) { toast('ההדמיות שעוד לא התחילו נעצרו, כי נפתח עיצוב אחר', 6000); break; }
     sc.setCamera((ph && ph.cam) || defaultCam());
     await new Promise(r => setTimeout(r, 400)); await sc.ready();
-    await renderShot(capture(sc), ph || null);
+    recs.push(await renderShot(capture(sc), ph || null));
   }
+  // כל התמונות נשלחו: בסוף גם הדמיה כוללת. מחכים שיסתיימו, כדי שהיא תהיה המשך שלהן
+  const run = ++allRun, all = !photoSel && !fromScene && P === p0 && recs.some(x => x.status !== 'error') ? await overviewShot(sc) : null, stamp = designStamp(P);
   sc.dispose();
   if ($('go')) $('go').disabled = false;
+  if (!all) return;
+  if ($('rst')) $('rst').textContent = 'ההדמיה הכוללת תיווצר מיד אחרי שההדמיות של התמונות יסתיימו. להשאיר את הדף פתוח.';
+  for (let i = 0; i < 200 && recs.some(x => x.status === 'pending'); i++) await new Promise(r => setTimeout(r, 2000));
+  if (run !== allRun) return; // התחיל סבב חדש, וההדמיה הכוללת שלו תבוא במקום
+  if ($('rst')) $('rst').textContent = '';
+  if (P === p0 && designStamp(P) === stamp) await renderOverview(all); else toast('ההדמיה הכוללת לא נוצרה, כי העיצוב השתנה בינתיים. אפשר ליצור אותה בכפתור "הדמיה כוללת"', 7000);
 }
 function defaultCam(toWall) {
   // עומדים ליד הקיר שמול הקיר המרכזי ומסתכלים אליו
@@ -1840,7 +1880,7 @@ async function poll(rec) {
 function viewOut() {
   const issues = E.validate(P.room, P.items), b = E.bom(P.items);
   const renders = P.renders.filter(r => r.inReport && r.url && !staleRender(r)); // הדמיות מתכנון קודם לא נכנסות לדוח
-  const scene = P.lastScene;
+  const scene = P.lastScene, lastAll = renders.filter(r => r.overview).pop(), flat = renders.filter(r => !r.overview);
   $('main').innerHTML = `<div class="row noprint" style="justify-content:center;margin-bottom:12px"><button class="btn" id="print">🖨 הדפסה / שמירה כ-PDF</button><button class="btn ghost" id="snap">📸 צילום תלת-ממד עדכני</button></div>
   <div class="row noprint" style="justify-content:center;margin:-4px 0 10px"><label class="hint"><input type="checkbox" id="lblOnO"${showLabels() ? ' checked' : ''}> 🏷 תוויות הסבר על ההדמיות</label></div>
   <div class="card noprint" id="priceCard" style="max-width:1000px;margin:0 auto 14px"></div>
@@ -1867,7 +1907,8 @@ function viewOut() {
       if (!last.length) return P.photos.length ? '<section class="noprint"><p class="hint">להשוואה לפני/אחרי מאותה זווית: בשלב 3 בוחרים תמונה, מיישרים את המצלמה, שומרים מצלמה לתמונה, ויוצרים לה הדמיה.</p></section>' : '';
       return `<section><h3>השוואה: המרחב היום מול ההדמיה, מאותה זווית</h3>${last.map(x => `<div class="cmp"><figure><img class="full" src="${x.ph.data}" alt=""><figcaption>היום</figcaption></figure><figure>${withLabels(`<img class="full" src="${esc(x.r.url)}" alt="">`, x.r.labels, x.r)}<figcaption>אחרי: מרחב מייקרים מעוף</figcaption></figure></div>`).join('')}</section>`;
     })()}
-    ${renders.length ? `<section><h3>הדמיות</h3><div class="two">${renders.map(r => withLabels(`<img class="full" src="${esc(r.url)}" alt="">`, r.labels, r)).join('')}</div></section>` : ''}
+    ${flat.length ? `<section><h3>הדמיות</h3><div class="two">${flat.map(r => withLabels(`<img class="full" src="${esc(r.url)}" alt="">`, r.labels, r)).join('')}</div></section>` : ''}
+    ${lastAll ? `<section><h3>המרחב כולו: ההמשך של התמונות</h3>${withLabels(`<img class="full" src="${esc(lastAll.url)}" alt="">`, lastAll.labels, lastAll)}</section>` : ''}
     <section><h3>רשימת כמויות</h3><table class="t"><thead><tr><th>קוד</th><th>פריט</th><th>מידות (מ״מ)</th><th>כמות</th><th>הערה</th></tr></thead><tbody>
       ${b.map(r => `<tr><td class="ltr">${r.comfort ? '—' : esc(r.code)}</td><td>${esc(E.clientName(r))}</td><td class="ltr">${Math.round(r.w * 1000)}×${Math.round(r.d * 1000)}×${Math.round(r.h * 1000)}</td><td>${r.qty}</td><td class="muted">${C[r.code] && C[r.code].type === 'chair' && b.some(x => C[x.code] && C[x.code].type === 'round') ? 'כולל הכיסאות של השולחנות העגולים' : r.dimGuess ? 'מידות משוערות, ייסגרו לפני הייצור' : r.optional ? 'אופציונלי' : ''}</td></tr>`).join('')}
       <tr><td class="ltr">—</td><td>הובלה והתקנה</td><td></td><td>1</td><td></td></tr>
@@ -1919,14 +1960,14 @@ function viewQuote() {
   // ההקדמה לא מבטיחה ריהוט שהוסר מההצעה
   const defaults = () => { const gone = new Set(packs().off.map(o => String(o.id).split(':')[0])); return quoteDefaults(Object.assign({}, P, { items: P.items.filter(i => !gone.has(i.code) && !(gone.has('SFT') && (i.code === 'C1' || i.code === 'C2'))) }), E, r2, doc); };
   let def = defaults();
-  const done = P.renders.filter(r => r.url && r.status === 'done'), renders = done.filter(r => !staleRender(r)), old = done.filter(r => staleRender(r) && !otherDesign(r)).length;
+  const done = P.renders.filter(r => r.url && r.status === 'done'), renders = done.filter(r => !staleRender(r)).sort((a, b) => !!a.overview - !!b.overview), old = done.filter(r => staleRender(r) && !otherDesign(r)).length;
   const key = JSON.stringify([P.id, P.room, P.items, P.look]);
   if (!quoteShots || quoteShots.key !== key) quoteShots = null;
   // תמונות החדר היום: המכוילות, ואם אין אז ארבע הראשונות
   const today = P.photos.some(p => p.cam) ? P.photos.filter(p => p.cam).map(p => p.id) : P.photos.slice(0, 4).map(p => p.id);
   const shotPic = (n, name, caption) => { const s = quoteShots && quoteShots.list[n]; return { id: ['shot', 'shot2', 'shot3', 'shot4', 'top'][n], kind: n === 4 ? 'top' : 'shot', name, caption, on: n === 4 || renders.filter(r => r.inReport !== false).length < 3, html: s ? `<img src="${s.data}" alt="">` : '<p class="hint">מכין תמונה…</p>', plain: s && `<img src="${s.data}" alt="">` }; };
   const pics = () => P.photos.map((p, i) => ({ id: p.id, kind: 'today', name: 'החדר היום, תמונה ' + (i + 1), caption: 'המרחב היום', on: today.includes(p.id), html: `<img src="${p.data}" alt="">` }))
-    .concat(renders.map((r, i) => ({ id: r.id, kind: 'render', name: 'הדמיה ' + (i + 1), caption: 'הדמיה של המרחב', on: r.inReport !== false, html: withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r), plain: `<div class="lblwrap"><img src="${esc(r.url)}" alt="">${signFixHtml(r)}</div>` })),
+    .concat(renders.map((r, i) => ({ id: r.id, kind: r.overview ? 'overview' : 'render', name: r.overview ? 'הדמיה כוללת' : 'הדמיה ' + (i + 1), caption: r.overview ? 'המרחב כולו' : 'הדמיה של המרחב', on: r.inReport !== false, html: withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r), plain: `<div class="lblwrap"><img src="${esc(r.url)}" alt="">${signFixHtml(r)}</div>` })),
       shotPic(0, 'תלת-ממד, מבט אל קיר הכלים', 'מבט אל קיר הכלים'), shotPic(1, 'תלת-ממד, מבט לכיוון השני', 'מבט לכיוון השני'), shotPic(2, 'תלת-ממד, מהפינה', 'מבט מהפינה'), shotPic(3, 'תלת-ממד, מפינה נוספת', 'מבט מפינה נוספת'), shotPic(4, 'תלת-ממד, מבט על', 'המרחב בפריסה, מבט על'),
       { id: 'plan', kind: 'plan', name: 'תוכנית קומה', caption: 'תוכנית קומה (מ׳)', on: true, html: planSvg(P.room, P.items, P.centralWall) })
     .map(p => Object.assign(p, { on: q.pics[p.id] != null ? q.pics[p.id] : p.on }));

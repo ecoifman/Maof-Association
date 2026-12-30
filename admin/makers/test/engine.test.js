@@ -502,4 +502,12 @@ console.log('OK12');
   assert.deepStrictEqual(E.freeSegments(R, 'E', 2), []); assert.strictEqual(E.freeSegments(R, 'E', 0.6).length, 1);
   assert.notStrictEqual(E.pickCentralWall(R), 'E', 'never the power wall');
 }
-
+/* אייל 30.12: "בסוף צריך לייצר גם תמונה שיש לה הדמייה כוללת". הפרומפט מתאר רק קירות שרואים בה */
+{
+  const room = { L: 2.85, W: 5, H: 2.8, openings: [{ id: 'o', wall: 'N', type: 'window', offset: 0.46, width: 1.49, sill: 1.25, height: 1.3 }, { id: 'p', wall: 'E', type: 'low', offset: 2.4, width: 2.6, sill: 1.33, height: 1.47 }] };
+  const items = E.autoLayout(room, E.stagePrefs({}, 'gan')).items, look = E.stageLook({}, 'gan'), seen = {}; items.forEach(i => { seen[i.id] = { share: 0.1, u: 0.5 }; });
+  const view = { items: seen, walls: { S: { share: 0.2, u: 0.3 }, W: { share: 0.2, u: 0.7 } }, windows: 0 };
+  const p = E.renderPrompt(room, items, '', look, { overview: 'cut', matched: 2, view, photo: true, signsHidden: true });
+  assert.ok(/OVERALL VIEW/.test(p) && /cutaway/.test(p) && /last 2 reference images/.test(p)); assert.ok(!/LOW PARTITION|overlapping arches|sees only part/.test(p)); assert.ok(p.length < 4300, 'room for the reference notes, ' + p.length);
+  assert.ok(!/OVERALL|cutaway/.test(E.renderPrompt(room, items, '', look, { view, photo: true })), 'photo renders unchanged'); assert.ok(!/cutaway/.test(E.renderPrompt(room, items, '', look, { overview: 'room', view })));
+}
