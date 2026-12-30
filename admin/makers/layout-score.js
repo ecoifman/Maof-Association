@@ -442,11 +442,12 @@
       if (results.some(function (x) { return x.wall === w; })) return;
       var opt = zones && base.gap !== undefined ? { items: base.items, before: 0, after: 0 } : optimize(r2, base.items, opts), sc = score(r2, opt.items, opts);
       // הקיר שמנוע מעוף בחר מקבל עדיפות קטנה: חלופה צריכה להיות טובה ממנו בבירור
-      results.push({ wall: w, base: base, opt: opt, sc: sc, rank: sc.total - sc.errors * 30 - 3 * (E.unmetNotes ? E.unmetNotes(base.notes).length : 0) + (wi === 0 ? 4 : 0) + (base.items.some(function (o) { return o.id === 'bench2'; }) ? 10 : 0) + (base.items.some(function (o) { return o.id === 'drawers'; }) ? 3 : 0) }); // קיר כוח (2 שולחנות נגרים בקיר ארוך) מועדף בבירור, אייל 23.12. כל דבר שלא נכנס (שולחן, פינה רכה, שלט) מוריד
+      results.push({ wall: w, base: base, opt: opt, sc: sc, rank: sc.total - sc.errors * 30 - 3 * (E.unmetNotes ? E.unmetNotes(base.notes).length : 0) + (wi === 0 ? 4 : 0) + (base.items.some(function (o) { return o.id === 'bench2'; }) ? 10 : 0) + (base.items.some(function (o) { return o.id === 'drawers'; }) ? 3 : 0) + (prefs.basic ? (base.items.some(function (o) { return o.id === 'shelf'; }) ? 20 : 0) + (base.items.some(function (o) { return o.id === 'lego'; }) ? 25 : 0) + (base.items.some(function (o) { return o.id === 'rug'; }) ? 8 : 0) : 0) }); // בגן: קיר שמשאיר מקום ללגו קודם (אייל 30.12)
+      // קיר כוח (2 שולחנות נגרים בקיר ארוך) מועדף בבירור, אייל 23.12. כל דבר שלא נכנס (שולחן, פינה רכה, שלט) מוריד
     });
     results.sort(function (a, b) { return b.rank - a.rank; });
     var r = results[0], notes = r.base.notes.slice();
-    if (r.wall !== cands[0] && results.some(function (x) { return x.wall === cands[0]; })) notes.push('ציון אדריכלי: נבחר ' + E.WALL_NAMES[r.wall] + ' כקיר מרכזי, כי הסידור סביבו קיבל ציון גבוה יותר (' + r.sc.total + ' לעומת ' + results.filter(function (x) { return x.wall === cands[0]; })[0].sc.total + ')');
+    if (r.wall !== cands[0] && results.some(function (x) { return x.wall === cands[0]; })) notes.push(prefs && prefs.basic && r.sc.total <= results.filter(function (x) { return x.wall === cands[0]; })[0].sc.total ? 'ציון אדריכלי: נבחר ' + E.WALL_NAMES[r.wall] + ' לקיר הכוח, כי כך נכנסים יותר מפריטי החבילה' : 'ציון אדריכלי: נבחר ' + E.WALL_NAMES[r.wall] + ' כקיר מרכזי, כי הסידור סביבו קיבל ציון גבוה יותר (' + r.sc.total + ' לעומת ' + results.filter(function (x) { return x.wall === cands[0]; })[0].sc.total + ')');
     notes.push('ציון אדריכלי ' + r.sc.total + '/100' + (r.opt.after > r.opt.before ? ' (לפני שיפור ' + r.opt.before + ')' : ''));
     return { centralWall: r.wall, items: r.opt.items, notes: notes, seating: r.base.seating, score: r.sc, alternatives: results.map(function (x) { return { wall: x.wall, total: x.sc.total }; }) };
   }

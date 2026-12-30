@@ -206,17 +206,25 @@ function newProject(sample) {
   relayout(p); return p;
 }
 // גרסת חוקי הסידור: סידור שמור מגרסה קודמת מקבל הודעה עם כפתור, כדי שלא ייראה כאילו החוקים החדשים לא עובדים
-const LAYOUT_VER = '2026-12-29a'; // 29a = שלטים למדפסות ולמקדחה; c = קנבס ריק, d-e = קיר כוח, 24a = 18 מקומות גן–ב׳, 24b = סידור לפי אזורים, 24d = שולחנות נגרים כבדים בחלל גדול
-const staleLayout = p => p.layoutVer !== LAYOUT_VER && !((p.layoutVer === '2026-12-24d' || p.layoutVer === '2026-12-24c' && p.room.L * p.room.W < E.RULES.hugeRoom) && !(p.items || []).some(i => i.id === 'press' || i.id === 'printer0')); // 24d לא משנה חדרים קטנים יותר
+const LAYOUT_VER = '2026-12-30e'; // 30e = גן: קיר כוח מקצה לקצה, לגו ראשון, ספרייה אחת; 29a = שלטים למדפסות ולמקדחה; c = קנבס ריק, d-e = קיר כוח, 24a = 18 מקומות גן–ב׳, 24b = סידור לפי אזורים, 24d = שולחנות נגרים כבדים בחלל גדול
+const staleLayout = p => p.layoutVer !== LAYOUT_VER && !((p.prefs || {}).stage !== 'gan' && p.layoutVer === '2026-12-29a') && !((p.layoutVer === '2026-12-24d' || p.layoutVer === '2026-12-24c' && p.room.L * p.room.W < E.RULES.hugeRoom) && !(p.items || []).some(i => i.id === 'press' || i.id === 'printer0')); // 24d לא משנה חדרים קטנים יותר
 // המידות והפתחים שלפיהם סודר החדר. אם תוקנו אחר כך בשלב 1, הרהיטים צריכים סידור מחדש
 const roomKey = R => JSON.stringify([R.L, R.W, R.H, R.centralWall || null, (R.openings || []).map(o => [o.wall, o.type, o.offset, o.width, o.sill, o.height, o.depth || 0])].concat(E.isCorner(R) ? [R.open] : []));
 /* תיקון מידות בשלב 1: מסדרים מחדש למידות החדשות ושומרים על הפריטים שנוספו */
+const oldGan = p => !!p.prefs && p.prefs.stage === 'gan' && !p.prefs.basic;
+/* חדר גן שנשמר לפני חבילת הבסיס עובר אליה בכל סידור מחדש, גם בתיקון מידות. בלי זה הוא קיבל שוב לוח חלקי, סוכך, גלריה ומדפסת (אייל 30.12) */
+function toGanPackage(p) {
+  const x = (p.prefs.extras || []).filter(c => c !== 'P1' && c !== 'QK2');
+  p.prefs = E.stagePrefs(Object.assign({}, p.prefs, { extras: x }), 'gan'); p.promptManual = false; p.prompt = null;
+}
 function relayoutToRoom(p) {
+  if (oldGan(p)) pushHistory();
   const ex = collectExtras(p, !!(p.prefs && p.prefs.cart));
   p.prefs = Object.assign({}, p.prefs, { extras: ex.extras, sizes: ex.sizes });
   relayout(p);
 }
 function relayout(p) {
+  if (oldGan(p)) toGanPackage(p);
   delete p.roomMoved;
   p.layoutRoom = roomKey(p.room);
   const res = layoutFor(p.room, p.prefs);

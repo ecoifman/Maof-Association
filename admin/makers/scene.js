@@ -612,7 +612,7 @@ function buildItem(it, room) {
     const k = it.id.charCodeAt(it.id.length - 1) % 5, col = hexN(theme.poufs[k]);
     if (k % 2) g.add(box(w * 0.9, h, w * 0.9, col, 0, 0, 0, { roughness: 1, tex: 'linen' })); else g.add(cyl(w / 2, h, col, 0, 0, 0, 24, { roughness: 1, tex: 'linen' }));
   }
-  if (c.type === 'legotable') { // שטיח טורקיז מאובק מתחת לשולחן הלגו (מראה טרקוטה וירוק רך, 24.12)
+  if (c.type === 'legotable' && !it.under) { // under = שטיח C1 כבר פרוס מתחתיו. שטיח טורקיז מאובק מתחת לשולחן הלגו (מראה טרקוטה וירוק רך, 24.12)
     // השטיח נחתך בקו הקירות, כדי שלא יבלוט מהחדר כשהשולחן קרוב לקיר
     const a = (it.rot || 0) * Math.PI / 180, turn = Math.abs(Math.sin(a)) > 0.7, hx = (turn ? d : w) / 2 + 0.65, hy = (turn ? w : d) / 2 + 0.65;
     const r = room ? { x0: Math.max(0.03, it.x - hx), x1: Math.min(room.L - 0.03, it.x + hx), y0: Math.max(0.03, it.y - hy), y1: Math.min(room.W - 0.03, it.y + hy) } : { x0: -hx, x1: hx, y0: -hy, y1: hy };
