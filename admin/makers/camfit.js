@@ -56,26 +56,42 @@
     return x;
   }
 
-  /* room; views: [{cam, aspect, marks: {handleId: {u,v}}}]; opts.fixed: {L,W,window,door} = נמדד ולא משתנה.
+  /* מרצפות (אייל 30.12: "תסתכל על מרצפות הטרצו... תנסה להשליך מזה על השאר"): מסמנים 4 פינות של מלבן מרצפות שלמות על הרצפה,
+     וסופרים כמה מרצפות יש בו לרוחב ולעומק. מגודל המרצפת יוצא קנה המידה של כל החדר. הסימונים: g:00 קרובה שמאלית, g:10 קרובה ימנית, g:01 ו-g:11 הרחוקות */
+  var GRID = ['g:00', 'g:10', 'g:11', 'g:01'], SIZES = [0.2, 0.25, 0.3, 0.33, 0.4, 0.45, 0.6];
+  var hasGrid = function (vw) { return !!vw && !!vw.tiles && GRID.every(function (k) { return (vw.marks || {})[k]; }); };
+  /* נקודה על רשת המרצפות. g = {x,y,k}: פינה קרובה שמאלית וכיוון הצילום ברבעי סיבוב. i ימינה, j קדימה, ביחידות של מרצפת */
+  function gridPoint(g, T, i, j) { var a = g.k * Math.PI / 2, s = Math.round(Math.sin(a)), c = Math.round(Math.cos(a)); return [g.x + T * (i * c + j * s), g.y + T * (j * c - i * s), 0]; }
+
+  /* room; views: [{cam, aspect, tiles: {nx,ny}, marks: {handleId: {u,v}}}]; opts.fixed: {L,W,window,door} = נמדד ולא משתנה.
      מחזיר {room, cams, err} כאשר err = טעות ממוצעת לכל תמונה, כחלק מגובה התמונה */
   function fit(room, views, opts) {
+    // צילום באלכסון: לא ברור איזה כיוון של הרצפה הוא "קדימה", ולכן בודקים את שני הכיוונים הקרובים
+    var qs = views.map(function (vw) { if (!hasGrid(vw)) return [0]; var t = vw.cam.yaw / 90, k = Math.round(t); return Math.abs(t - k) > 0.25 ? [k, t > k ? k + 1 : k - 1] : [k]; }), combos = [[]];
+    qs.forEach(function (o) { combos = combos.reduce(function (a, c) { return a.concat(o.map(function (k) { return c.concat([k]); })); }, []); });
+    return combos.slice(0, 4).map(function (ks) { return fitOne(room, views, opts, ks); }).sort(function (a, b) { return a.cost - b.cost; })[0];
+  }
+  function fitOne(room, views, opts, quarter) {
     var fixed = (opts || {}).fixed || {}, R0 = JSON.parse(JSON.stringify(room)), vars = [], prior = [];
     var add = function (v, mean, sig, step) { vars.push(v); prior.push([mean, sig, step]); return vars.length - 1; };
     var hs = {}; handles(R0).forEach(function (h) { hs[h.id] = h; });
     var used = {}; views.forEach(function (vw) { Object.keys(vw.marks || {}).forEach(function (k) { if (hs[k]) used[k] = hs[k]; }); });
-    var ks = Object.keys(used), free = !!ks.length, iL = -1, iW = -1, ops = [];
-    if (free && !fixed.L) iL = add(R0.L, R0.L, R0.L * 0.3, 1e-4);
-    if (free && !fixed.W) iW = add(R0.W, R0.W, R0.W * 0.3, 1e-4);
+    var ks = Object.keys(used), grid = views.some(hasGrid), T = R0.tile || 0.3, wide = grid ? 1 : 0.3, free = !!ks.length, iL = -1, iW = -1, ops = [];
+    if (free && !fixed.L) iL = add(R0.L, R0.L, R0.L * wide, 1e-4);
+    if (free && !fixed.W) iW = add(R0.W, R0.W, R0.W * wide, 1e-4);
     (R0.openings || []).forEach(function (o, i) {
       if (!ks.some(function (k) { return k.split(':')[1] === o.id && /^[ot]:/.test(k); }) || fixed[o.type]) return;
-      if (o.type === 'low') { ops.push([i, 'sill', add(o.sill, o.sill, 0.12, 1e-4)]); return; }
-      ops.push([i, 'offset', add(o.offset, o.offset, 0.8, 1e-4)], [i, 'width', add(o.width, o.width, o.width * 0.12, 1e-4)], [i, 'height', add(o.height, o.height, o.height * 0.15, 1e-4)]);
-      if (o.type === 'window') ops.push([i, 'sill', add(o.sill || 0, o.sill || 0, 0.12, 1e-4)]);
+      if (o.type === 'low') { ops.push([i, 'sill', add(o.sill, o.sill, grid ? 0.5 : 0.12, 1e-4)]); return; }
+      ops.push([i, 'offset', add(o.offset, o.offset, grid ? 2 : 0.8, 1e-4)], [i, 'width', add(o.width, o.width, o.width * (grid ? 0.6 : 0.12), 1e-4)], [i, 'height', add(o.height, o.height, o.height * (grid ? 0.5 : 0.15), 1e-4)]);
+      if (o.type === 'window') ops.push([i, 'sill', add(o.sill || 0, o.sill || 0, grid ? 0.5 : 0.12, 1e-4)]);
     });
     var cams = views.map(function (vw) {
-      var c = vw.cam; return { x: add(c.x, c.x, 2.5, 1e-4), y: add(c.y, c.y, 2.5, 1e-4), h: add(c.h, 1.5, 0.15, 1e-4), yaw: add(c.yaw, c.yaw, 60, 1e-3), pitch: add(c.pitch, c.pitch, 25, 1e-3), fov: add(c.fov, 54, 5, 1e-3) }; // מצלמה ראשית של טלפון, תמונה לרוחב: כ-54 מעלות
+      var c = vw.cam; return { x: add(c.x, c.x, 2.5, 1e-4), y: add(c.y, c.y, 2.5, 1e-4), h: add(c.h, 1.5, grid ? 0.5 : 0.15, 1e-4), yaw: add(c.yaw, c.yaw, 60, 1e-3), pitch: add(c.pitch, c.pitch, 25, 1e-3), fov: add(c.fov, 54, 5, 1e-3) }; // מצלמה ראשית של טלפון, תמונה לרוחב: כ-54 מעלות
     });
-    var nHard = vars.length, res = []; // [תמונה, נקודה, סימון, אינדקס המיקום לאורך הקו]
+    var nHard = vars.length;
+    // פינת הרשת של כל תמונה: מתחילים מהמקום שהניחוש הנוכחי של המצלמה נותן
+    var grids = views.map(function (vw, i) { if (!hasGrid(vw)) return null; var q = floorPoint(vw.cam, vw.aspect, vw.marks['g:00']) || [vw.cam.x, vw.cam.y]; return { x: add(q[0], q[0], 6, 1e-4), y: add(q[1], q[1], 6, 1e-4), k: quarter[i] }; });
+    var res = []; // [תמונה, נקודה, סימון, אינדקס המיקום לאורך הקו]
     views.forEach(function (vw, i) { if (vw.aspect < 1) prior[cams[i].fov][0] = 68; Object.keys(vw.marks || {}).forEach(function (k) { var h = hs[k]; if (!h) return; var n = h.len ? h.len(R0) : 0; res.push([i, h, vw.marks[k], h.kind === 'line' ? add(n * h.t0, n * h.t0, n * 2, 1e-4) : -1]); }); });
     var roomOf = function (p) { var r = Object.assign({}, R0, { openings: (R0.openings || []).map(function (o) { return Object.assign({}, o); }) }); if (iL >= 0) r.L = p[iL]; if (iW >= 0) r.W = p[iW]; ops.forEach(function (q) { r.openings[q[0]][q[1]] = p[q[2]]; }); return r; };
     var camOf = function (p, i) { var c = {}; for (var k in cams[i]) c[k] = p[cams[i][k]]; return c; };
@@ -83,6 +99,7 @@
     var residuals = function (p) {
       var r = roomOf(p), cs = cams.map(function (_, i) { return camOf(p, i); }), out = [];
       res.forEach(function (q) { var a = views[q[0]].aspect, m = project(cs[q[0]], a, q[1].at(r, q[3] < 0 ? 0 : p[q[3]])); if (!m) { out.push(300, 300); return; } out.push(Math.max(-300, Math.min(300, (m.u - q[2].u) * a / SIG)), Math.max(-300, Math.min(300, (m.v - q[2].v) / SIG))); });
+      grids.forEach(function (g, i) { if (!g) return; var vw = views[i], at = { x: p[g.x], y: p[g.y], k: g.k }; [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(function (c, n) { var m = project(cs[i], vw.aspect, gridPoint(at, T, c[0] * vw.tiles.nx, c[1] * vw.tiles.ny)), t = vw.marks[GRID[n]]; if (!m) { out.push(300, 300); return; } out.push(Math.max(-300, Math.min(300, (m.u - t.u) * vw.aspect / SIG)), Math.max(-300, Math.min(300, (m.v - t.v) / SIG))); }); });
       prior.forEach(function (q, i) { out.push((p[i] - q[0]) / q[1]); });
       return out;
     };
@@ -106,12 +123,48 @@
     // ניחוש התחלתי של ה-AI יכול להיות רחוק: מנסים גם כמה כיוונים והטיות
     [[-20, 0], [20, 0], [0, -12], [0, 12]].forEach(function (d) { var p = vars.slice(); cams.forEach(function (c) { p[c.yaw] += d[0]; p[c.pitch] += d[1]; }); var t = run(p); if (t.c < best.c - 1e-6) best = t; });
     var p = best.p, r = roomOf(p), cs = views.map(function (_, i) { return camOf(p, i); });
-    var err = views.map(function (vw, i) { var s = 0, n = 0; res.forEach(function (q) { if (q[0] !== i) return; var m = project(cs[i], vw.aspect, q[1].at(r, q[3] < 0 ? 0 : p[q[3]])); n++; s += m ? Math.pow((m.u - q[2].u) * vw.aspect, 2) + Math.pow(m.v - q[2].v, 2) : 1; }); return n ? Math.sqrt(s / n) : 0; });
+    var gridOf = function (i) { return grids[i] && { x: p[grids[i].x], y: p[grids[i].y], k: grids[i].k }; };
+    var err = views.map(function (vw, i) { var s = 0, n = 0; res.forEach(function (q) { if (q[0] !== i) return; var m = project(cs[i], vw.aspect, q[1].at(r, q[3] < 0 ? 0 : p[q[3]])); n++; s += m ? Math.pow((m.u - q[2].u) * vw.aspect, 2) + Math.pow(m.v - q[2].v, 2) : 1; }); if (grids[i]) [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(function (c, k) { var m = project(cs[i], vw.aspect, gridPoint(gridOf(i), T, c[0] * vw.tiles.nx, c[1] * vw.tiles.ny)), t = vw.marks[GRID[k]]; n++; s += m ? Math.pow((m.u - t.u) * vw.aspect, 2) + Math.pow(m.v - t.v, 2) : 1; }); return n ? Math.sqrt(s / n) : 0; });
     // strain: כמה נאלצנו לחרוג ממה שסביר (גובה עין, עדשה, מידות). מעל 2.5 כנראה נקודה אחת סומנה לא במקום
     var strain = 0; for (var i = 0; i < nHard; i++) strain = Math.max(strain, Math.abs(p[i] - prior[i][0]) / prior[i][1]);
-    return { room: r, cams: cs, err: err, strain: strain };
+    return { room: r, cams: cs, err: err, strain: strain, cost: best.c, grids: views.map(function (_, i) { return gridOf(i); }) };
   }
   /* כמה מידע נתנו הסימונים: נקודה = 2, קו = 1. מתחת ל-7 ההתאמה עוד מנחשת */
-  function strength(room, marks) { var hs = {}; handles(room).forEach(function (h) { hs[h.id] = h; }); return Object.keys(marks || {}).reduce(function (a, k) { return a + (!hs[k] ? 0 : hs[k].kind === 'pt' ? 2 : 1); }, 0); }
-  return { project: project, handles: handles, fit: fit, strength: strength, NEED: 7 };
+  function floorPoint(cam, aspect, m, z) { // סימון בתמונה → הנקודה על הרצפה (או בגובה z)
+    var f = 0.5 / Math.tan(cam.fov * D / 2), X = (m.u - 0.5) * aspect / f, Y = (0.5 - m.v) / f, cp = Math.cos(cam.pitch * D), sp = Math.sin(cam.pitch * D), dz = Y * cp + sp, t = ((z || 0) - cam.h) / dz;
+    if (!(t > 0) || t > 60) return null; var fw = cp - Y * sp, cy = Math.cos(cam.yaw * D), sy = Math.sin(cam.yaw * D); return [cam.x + t * (fw * sy + X * cy), cam.y + t * (fw * cy - X * sy)];
+  }
+  /* הצלבה: מה יוצא לכל גודל מרצפת, ומה מזה סביר. הכל נמדד ביחידות של מרצפת, ולכן גודל אחר רק מכפיל. חדר: {name, val, lo, hi} */
+  var RULES = { cam: ['גובה הצילום', 1.3, 1.65], door: ['רוחב הדלת', 0.78, 1.02], doorH: ['גובה הדלת', 1.98, 2.15], sill: ['גובה אדן החלון', 0.75, 1.3], low: ['גובה המחיצה', 0.8, 1.35] };
+  function references(room, cams, marks) {
+    var out = [], on = function (id) { return (marks || []).some(function (m) { return Object.keys(m || {}).some(function (k) { return k.split(':')[1] === id; }); }); };
+    var push = function (k, v) { out.push({ key: k, name: RULES[k][0], val: v, lo: RULES[k][1], hi: RULES[k][2] }); };
+    (cams || []).forEach(function (c) { push('cam', c.h); });
+    (room.openings || []).forEach(function (o) { if (!on(o.id)) return; if (o.type === 'door') { push('door', o.width); push('doorH', o.height); } else if (o.type === 'window') push('sill', o.sill || 0); else if (o.type === 'low') push('low', o.sill); });
+    return out;
+  }
+  function tileCheck(tile, refs, sizes) {
+    var list = (sizes || SIZES).map(function (s) {
+      var k = s / tile, miss = 0, rows = refs.map(function (r) { var v = r.val * k, w = Math.max(0.02, (r.hi - r.lo) / 2), off = Math.max(0, Math.abs(v - (r.hi + r.lo) / 2) / w - 1); miss += off * off; return { name: r.name, val: v, ok: off < 0.15 }; });
+      return { size: s, k: k, rows: rows, ok: rows.every(function (r) { return r.ok; }), miss: miss };
+    });
+    // כמה גדלים יכולים להיות סבירים באותה מידה: 30 הוא הנפוץ בטרצו, ולכן הוא קודם בתיקו
+    var rank = function (a) { return a.miss + ({ 0.3: 0.01, 0.4: 0.02, 0.33: 0.03, 0.6: 0.04, 0.45: 0.05, 0.2: 0.05, 0.25: 0.06 }[a.size] || 0.05); }, best = refs.length ? list.slice().sort(function (a, b) { return rank(a) - rank(b); })[0] : null;
+    list.forEach(function (a) { a.best = a === best; }); return list;
+  }
+  /* גודל מרצפת אחר = כל מה שלא נמדד בסרט גדל או קטן באותו יחס. גובה התקרה נשאר, כי הוא בדרך כלל לא נמדד מהרצפה */
+  function scaleRoom(room, k, measured) {
+    var ms = measured || {}, r = JSON.parse(JSON.stringify(room)), q = function (v) { return Math.round(v * k * 100) / 100; }, H = r.H || 2.8;
+    ['L', 'W'].forEach(function (d) { if (!ms[d]) r[d] = q(r[d]); });
+    var one = function (o) {
+      var len = o.wall === 'N' || o.wall === 'S' ? r.L : r.W, len0 = o.wall === 'N' || o.wall === 'S' ? room.L : room.W, full = o.type === 'low' && o.width >= len0 - 0.05;
+      o.offset = q(o.offset || 0); if (!ms[o.type]) { o.width = q(o.width); o.sill = q(o.sill || 0); o.height = q(o.height); if (o.depth) o.depth = q(o.depth); }
+      if (full) { o.offset = 0; o.width = len; } o.width = Math.min(o.width, len); o.offset = Math.max(0, Math.min(o.offset, Math.round((len - o.width) * 100) / 100));
+      o.height = Math.round((o.type === 'low' ? H - o.sill : Math.min(o.height, H - (o.sill || 0))) * 100) / 100; return o;
+    };
+    ['openings', 'shut'].forEach(function (f) { if (r[f]) r[f] = r[f].map(one); }); return r;
+  }
+  var scaleCam = function (c, k) { return Object.assign({}, c, { x: c.x * k, y: c.y * k, h: c.h * k }); };
+  function strength(room, marks) { var hs = {}, g = GRID.every(function (k) { return (marks || {})[k]; }); handles(room).forEach(function (h) { hs[h.id] = h; }); return Object.keys(marks || {}).reduce(function (a, k) { return a + (GRID.indexOf(k) >= 0 ? (g ? 0.5 : 0) : !hs[k] ? 0 : hs[k].kind === 'pt' ? 2 : 1); }, 0); }
+  return { GRID: GRID, SIZES: SIZES, gridPoint: gridPoint, floorPoint: floorPoint, references: references, scaleRoom: scaleRoom, scaleCam: scaleCam, tileCheck: tileCheck, project: project, handles: handles, fit: fit, strength: strength, NEED: 7 };
 });

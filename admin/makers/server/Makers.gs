@@ -44,9 +44,11 @@ function mkConfig_() {
 /* ---------- הערכת מידות מתמונות (Claude Vision) ---------- */
 var MK_ESTIMATE_PROMPT = [
   'You are a careful interior surveyor. Estimate the real dimensions of ONE rectangular classroom from the photos.',
-  'Use standard references and say which you used: interior door leaf width 0.80-0.90 m (frame ~0.93 m), door height 2.05-2.10 m,',
-  'floor tiles (count them; common sizes 0.33, 0.45, 0.60 m), electrical outlets ~0.30 m above floor, light switches ~1.10 m,',
-  'school desks ~0.75 m, ceiling panels 0.60 m, window sills ~0.90 m. Cross-check at least two references.',
+  'SCALE FROM THE FLOOR TILES FIRST. If floor tiles are visible, work in tile units: count the tiles along each wall and under each object, then find the tile size that makes everything else come out right.',
+  'Israeli floors: speckled terrazzo (common in kindergartens and schools) is usually 0.30 m, sometimes 0.40 m, and 0.20 m in old buildings. Ceramic is 0.33 or 0.45 m, porcelain 0.60 m. Decide the material from the photo before choosing a size, and do not default to 0.33.',
+  'CROSS-CHECK the tile size against EVERY reference you can see, not just one: door leaf width 0.80-0.90 m (frame ~0.93), door height 2.00-2.10, ceiling height 2.60-3.00, outlets ~0.30 above the floor, light switches ~1.10, window sill 0.90-1.20,',
+  'school desk 0.70-0.76 high, kindergarten table 0.46-0.55 high, kindergarten chair seat 0.26-0.32, kindergarten bed 1.20-1.35 long, round rug 1.33, 1.60 or 2.00 across, ceiling panels 0.60, phone held at 1.35-1.65. If one tile size makes most of them right and another does not, take the first one.',
+  'If no tiles are visible, use at least two of these references instead and set tile to 0.',
   '',
   'Coordinate system (plan view): x runs along the SOUTH wall from the WEST corner (0) to the EAST corner (L).',
   'y runs from the south wall (0) to the NORTH wall (W). Choose NORTH = the wall facing the viewer in the first photo.',
@@ -63,7 +65,9 @@ var MK_ESTIMATE_PROMPT = [
   'Reply with JSON only, no prose, exactly in this shape:',
   '{"room":{"L":0,"W":0,"H":0,"tile":0,"openSides":[],"openings":[{"wall":"N","type":"window","seen":true,"label":"חלון","offset":0,"width":0,"sill":0,"height":0,"depth":0}]},',
   ' "cameras":[{"photo":0,"x":0,"y":0,"h":1.5,"yaw":0,"pitch":-5,"fov":60}],',
+  ' "refs":[{"name":"גובה הדלת","tiles":6.9,"lo":2.0,"hi":2.1}],',
   ' "confidence":0.0, "notes":"בעברית: אילו ייחוסים שימשו, מה לא בטוח, ומה כדאי למדוד בסרט מדידה"}',
+  'refs = every reference you measured in tile units: tiles = its size counted in floor tiles (a decimal number), lo and hi = its usual real size in metres, name = short Hebrew name. Leave it empty if no tiles are visible.',
   'Labels and notes in Hebrew. confidence between 0 and 1: how sure you are of the room length, width, ceiling height and the openings, and nothing else.'
 ].join('\n');
 
@@ -79,7 +83,8 @@ function mkEstimate_(body) {
     content.push({ type: 'text', text: 'Photo ' + i + ':' });
     content.push({ type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } });
   });
-  content.push({ type: 'text', text: MK_ESTIMATE_PROMPT });
+  var tile = Number(body.tile), known = tile >= 0.05 && tile <= 1.5 ? '\n\nThe user measured or chose the floor tile size: ' + tile + ' m. Use exactly this size for the scale and return it as tile.' : '';
+  content.push({ type: 'text', text: MK_ESTIMATE_PROMPT + known });
   var res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
@@ -90,7 +95,7 @@ function mkEstimate_(body) {
   var out = JSON.parse(txt), text = (out.content || []).filter(function (c) { return c.type === 'text'; }).map(function (c) { return c.text; }).join('');
   var j = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
   var parsed = JSON.parse(j);
-  return { ok: true, room: parsed.room, cameras: parsed.cameras || [], confidence: parsed.confidence, notes: parsed.notes };
+  return { ok: true, room: parsed.room, cameras: parsed.cameras || [], confidence: parsed.confidence, notes: parsed.notes, refs: parsed.refs || [] };
 }
 
 /* ---------- עיצוב בטקסט: Claude מתרגם בקשה חופשית לפעולות מובנות. הלקוח מאמת מול הקטלוג והחוקים ומסדר מחדש ---------- */
