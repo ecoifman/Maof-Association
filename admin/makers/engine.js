@@ -408,7 +408,13 @@
      כשצפוף לא מוותרים על פריטים: מקטינים את המרווחים, מדרגה אחר מדרגה. */
   var ZONE_GAPS = [1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1];
   var QUOTES = ['QW1', 'QW2', 'QW4', 'QW3', 'QW5'];
+  /* חבילת הגן: אם הספרייה לא נכנסה כי הכיסאות תפסו את הקיר הצמוד, מנסים שוב כשהיא חלק מקיר הכוח */
   function zoneLayout(room, prefs) {
+    var a = zoneLayout0(room, prefs), has = function (x) { return x && x.items.some(function (o) { return o.id === 'shelf'; }); };
+    if (!a || has(a) || !prefs || !prefs.basic) return a;
+    var b = zoneLayout0(room, Object.assign({}, prefs, { libIn: true })); return has(b) ? b : a;
+  }
+  function zoneLayout0(room, prefs) {
     var p = Object.assign({ chairCode: '4.1', roundCode: '3.1', chairsPerRound: 6, roundTables: null, middle: 'auto', softCorner: true, extras: [], sizes: {} }, prefs || {}), stage = STAGES[p.stage] || null, basic = !!(stage && p.basic), full = basic && !!p.fill;
     var nBench = p.benchChairsSet ? p.benchChairs : stage && stage.age === 'teen' ? 0 : 6, // בתיכון עובדים בקיר הכוח בעמידה
       H = room.H || 2.8, items = [], notes = [];
@@ -438,7 +444,7 @@
     /* חבילת הבסיס: שולחן אחד ולוח אחד מעליו, שניהם ברוחב הקטע הפנוי (נישה או קיר שלם) */
     // יש בקיר a מקום לספרייה (1.6 מ׳ לפחות), אחרי מה ששולחן הנגרים בקיר w תופס מהפינה
     function libRoom(a, w) {
-      if (isOpen(room, a)) return false; var c = CATALOG['5.1'], len = wallLen(room, a), cut = a === opposite(w) ? 0 : 0.6;
+      if (isOpen(room, a)) return false; var c = CATALOG['5.1'], len = wallLen(room, a), cut = a === opposite(w) ? 0 : p.libIn ? 0.6 + 0.475 : 0.6; // libIn: גם הכיסאות של שולחן הנגרים נחשבים
       return freeSegments(room, a, c.h).some(function (s) { return Math.min(s[1], w === 'N' || w === 'E' ? len - cut : len) - Math.max(s[0], w === 'S' || w === 'W' ? cut : 0) >= c.w; });
     }
     function fitOn(w) {
