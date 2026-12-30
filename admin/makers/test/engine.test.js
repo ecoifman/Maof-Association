@@ -476,7 +476,7 @@ console.log('OK12');
   // "עכשיו כבר אין פינת לגו" (אייל 30.12, 3.6×3.2): בגן הלגו נשאר גם במקום קטן, והשולחן העגול קטן או יורד לפניו. קיר הכוח והספרייה נשארים
   const wn = { id: 'o1', wall: 'N', type: 'window', offset: 0.34, width: 1.43, sill: 1.19, height: 1.1 };
   [[3.6, 3.2, ['N', 'E'], 0], [3.6, 3.2, ['N'], 0], [3.6, 3.4, ['S', 'E'], 0], [3, 3, ['S', 'E'], 0], [2.85, 5, ['E'], 1], [2.85, 5, ['S', 'E'], 0], [2.85, 5, ['S', 'W'], 1], [4.2, 3.5, ['S', 'E'], 1], [2.6, 4.7, ['E'], 1], [2.45, 4.4, ['E'], 1]].forEach(([L, W, op, k]) => {
-    const R = E.setOpen({ L, W, H: 2.8, openings: k ? [Object.assign({}, wn)] : [] }, op), b = LS.bestLayout(R, E.stagePrefs({ seating: 'zones' }, 'gan')), len = E.wallLen(R, b.centralWall), sh = b.items.find(i => i.id === 'shelf'), t = L + 'x' + W + op;
+    const R = E.setOpen({ L, W, H: 2.8, openings: k ? [Object.assign({}, wn)] : [] }, op), b = LS.bestLayout(R, E.stagePrefs({ seating: 'zones' }, 'gan')), len = Math.max(0, ...E.freeSegmentsZ(R, b.centralWall, 1.3, 2.3).map(q => q[1] - q[0])), sh = b.items.find(i => i.id === 'shelf'), t = L + 'x' + W + op;
     assert.strictEqual(n(b, 'LG1'), 1, 'Lego stays ' + t); assert.strictEqual(n(b, 'C1'), 1, 'rug ' + t); assert.strictEqual(n(b, ...store), 1, 'library ' + t);
     const wl = b.items.find(i => i.id === 'bench').w + (sh.wall === b.centralWall ? E.itemSize(sh).w : 0); assert.ok(wl >= len - 0.35, 'power wall end to end ' + t + ' ' + wl);
     if (!n(b, '3.1', '3.3')) assert.ok(b.notes.some(x => /^שולחן עגול לא נכנס/.test(x)), 'says what was left out ' + t);

@@ -502,7 +502,7 @@
     var lowSide = segs(adjacent(cw)[0], 0, 1.6, 0.4).reduce(function (a, s) { return a + s[1] - s[0]; }, 0) >= segs(adjacent(cw)[1], 0, 1.6, 0.4).reduce(function (a, s) { return a + s[1] - s[0]; }, 0);
     var slack = pw.seg[1] - pw.seg[0] - pw.need, g0 = pw.drawers ? (lowSide ? pw.seg[0] : pw.seg[1] - pw.need) + (lowSide ? 1 : -1) * Math.min(slack / 2, 0.3) : pw.seg[0] + slack / 2;
     // בפינה עם קיר צמוד אחד: השולחן נצמד לצד הפתוח, והספרייה יושבת בפינה שבין הקירות
-    if (pw.fit && isCorner(room)) { var shutA = adjacent(cw).filter(function (w) { return !isOpen(room, w); }); if (!shutA.length) g0 = pw.seg[0]; /* קיר אחד: השולחן בקצה והספרייה לידו */ else if (shutA.length === 1) g0 = shutA[0] === 'W' || shutA[0] === 'S' ? pw.seg[1] - pw.need - Math.min(slack, 0.1) : pw.seg[0] + Math.min(slack, 0.1); }
+    if (pw.fit && isCorner(room)) { var shutA = adjacent(cw).filter(function (w) { return !isOpen(room, w); }); if (!shutA.length || shutA.length === 2 && slack > 1.5) g0 = pw.seg[0]; /* קיר אחד, או נישה שהספרייה משלימה בה את הקיר: השולחן בקצה והספרייה לידו */ else if (shutA.length === 1) g0 = shutA[0] === 'W' || shutA[0] === 'S' ? pw.seg[1] - pw.need - Math.min(slack, 0.1) : pw.seg[0] + Math.min(slack, 0.1); }
     var b0 = g0 + pw.v + (pw.drawers && lowSide ? K3.w : 0), k3t = pw.drawers ? (lowSide ? g0 + K3.w / 2 : g0 + pw.need - K3.w / 2) : null;
     for (var i = 0; i < pw.n; i++) {
       var t = b0 + pw.bw * (i + 0.5), bp = onWall(room, cw, t, 0.6), pp = onWall(room, cw, t, 0.05);
@@ -553,7 +553,7 @@
     }
     var fromPower = function (w, t) { return cw === 'S' || cw === 'W' ? t : wallLen(room, w) - t; };
     var lib = null;
-    [[adjacent(cw), 0.45], [adjacent(cw), 0], [[opp], 0.45], [[cw], 0], [[opp], 0]].some(function (a) {
+    (pw.fit && isCorner(room) && pw.bw < pw.seg[1] - pw.seg[0] - 1.5 ? [[[cw], 0]] : []).concat([[adjacent(cw), 0.45], [adjacent(cw), 0], [[opp], 0.45], [[cw], 0], [[opp], 0]]).some(function (a) {
       ['5.3', '5.2', '5.1'].forEach(function (code) {
         var s = wallSpot(code, a[0], function (w, t) { return fromPower(w, t) - CATALOG[code].w / 2 + (2 - CATALOG[code].w) * 1.5; }, a[1]);
         if (s && (!lib || s.sc < lib.sc)) lib = s;
