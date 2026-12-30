@@ -163,6 +163,18 @@
     return WALLS.filter(function (w) { return best.c.indexOf(w) < 0 && seen.indexOf(w) < 0; });
   }
 
+  /* נישה (אייל 30.12): 3 קירות וחזית פתוחה. החזית = צד בלי חלון ובלי דלת, שלא צולם, ומביניהם הארוך; מחיצה נמוכה היא סימן לחזית */
+  function nicheOpen(room, yaws) {
+    var all = (room.openings || []).concat(room.shut || []), best = null;
+    ['S', 'E', 'W', 'N'].forEach(function (w) {
+      var sc = wallLen(room, w) * 0.1, on = all.filter(function (o) { return o.wall === w; });
+      if (on.some(function (o) { return o.type === 'window'; })) sc -= 10; if (on.some(function (o) { return o.type === 'door'; })) sc -= 5; if (on.some(function (o) { return o.type === 'low'; })) sc += 5;
+      if ((yaws || []).some(function (y) { return ['N', 'E', 'S', 'W'][((Math.round(y / 90) % 4) + 4) % 4] === w; })) sc -= 3;
+      if (!best || sc > best.sc + 1e-6) best = { sc: sc, w: w };
+    });
+    return [best.w];
+  }
+
   /* פתחים על קיר, כקטעים [a,b] לאורך הציר שלו */
   function wallSpans(room, wall, opts) {
     opts = opts || {};
@@ -424,6 +436,11 @@
 
     // 1. קיר הכוח: לכל קיר, ההרכב העשיר ביותר שנכנס בו
     /* חבילת הבסיס: שולחן אחד ולוח אחד מעליו, שניהם ברוחב הקטע הפנוי (נישה או קיר שלם) */
+    // יש בקיר a מקום לספרייה (1.6 מ׳ לפחות), אחרי מה ששולחן הנגרים בקיר w תופס מהפינה
+    function libRoom(a, w) {
+      if (isOpen(room, a)) return false; var c = CATALOG['5.1'], len = wallLen(room, a), cut = a === opposite(w) ? 0 : 0.6;
+      return freeSegments(room, a, c.h).some(function (s) { return Math.min(s[1], w === 'N' || w === 'E' ? len - cut : len) - Math.max(s[0], w === 'S' || w === 'W' ? cut : 0) >= c.w; });
+    }
     function fitOn(w) {
       var best = null;
       [1.2, 1.0].forEach(function (ph) {
@@ -431,6 +448,7 @@
           freeSegmentsZ(room, w, RULES.panelBottom, RULES.panelBottom + ph).forEach(function (q) {
             var s = [Math.max(f[0], q[0]), Math.min(f[1], q[1])], bw = Math.floor((s[1] - s[0] - 0.04) * 100 + 1e-6) / 100; if (bw < 1.2) return;
             if (isCorner(room)) bw = room.open.length === 3 ? Math.min(bw, Math.max(1.8, bw - CATALOG['5.3'].w)) : bw; // קיר הכוח תמיד מקצה לקצה (אייל 30.12). רק כשיש קיר אחד נשאר בו מקום לספרייה
+            if (isCorner(room) && room.open.length < 3 && !WALLS.some(function (a) { return a !== w && libRoom(a, w); })) bw = bw >= 4.2 ? round2(bw - CATALOG['5.3'].w - 0.14) : bw >= 3.4 ? round2(bw - CATALOG['5.1'].w - 0.14) : bw; // חלון תופס את הקיר השני: הספרייה משלימה את קיר הכוח
             var sc = Math.min(bw, 3.6) * 8 + ph * 3;
             if (!best || sc > best.score) best = { score: sc, wall: w, seg: s, n: 1, drawers: false, bc: '1.4', bw: bw, pc: 'X6', ph: ph, v: 0.02, need: bw + 0.04, fit: true };
           });
@@ -504,7 +522,7 @@
         }
       });
     });
-    if (pw.fit) notes.push('קיר כוח ב' + WALL_NAMES[cw].split(' (')[0] + ': שולחן נגרים ולוח כלים מעליו, שניהם ברוחב ' + Math.round(pw.bw * 100) + ' ס״מ' + (isCorner(room) && room.open.length === 3 ? ', והספרייה לידם' : ', מקצה לקצה'));
+    if (pw.fit) notes.push('קיר כוח ב' + WALL_NAMES[cw].split(' (')[0] + ': שולחן נגרים ולוח כלים מעליו, שניהם ברוחב ' + Math.round(pw.bw * 100) + ' ס״מ' + (isCorner(room) && pw.bw < wallLen(room, cw) - 1.5 ? ', והספרייה משלימה את הקיר' : ', מקצה לקצה'));
     else notes.push('קיר כוח ב' + WALL_NAMES[cw].split(' (')[0] + ': ' + (pw.n === 2 ? '2 שולחנות נגרים צמודים' : 'שולחן נגרים') + (pw.drawers ? (pw.n === 2 ? ', ספריית מגירות' : ' וצמודה אליו ספריית מגירות') : '') + ', ולוחות כלים לאורך הקיר');
 
     // 2. ספריית חומרים: קיר צמוד, הכי קרוב לקיר הכוח; אם אין, בכל קיר אחר
@@ -514,7 +532,7 @@
       var cc = CATALOG[code], best = null;
       walls.forEach(function (w) {
         freeSegments(room, w, cc.h).forEach(function (s) {
-          for (var t = s[0] + cc.w / 2; t <= s[1] - cc.w / 2 + 1e-9; t += 0.05) {
+          for (var t0 = s[0] + cc.w / 2, t1 = s[1] - cc.w / 2, t = t0, tn = false; t <= t1 + 1e-9 && !tn; tn = t >= t1 - 1e-9, t = Math.min(t + 0.05, t1)) { // כולל המיקום הצמוד לקצה
             var r = band(w, t - cc.w / 2, t + cc.w / 2, cc.d);
             if (occupied(r, -0.001) || hidesPanel(w, t - cc.w / 2, t + cc.w / 2, cc.h)) continue;
             if (front && occupied(band(w, t - cc.w / 2, t + cc.w / 2, cc.d + front), -0.001)) continue;
@@ -729,6 +747,10 @@
           var ch0 = p.chairsPerRound; p.chairsPerRound = 4; nWanted = 1; p.roundCode = user110 === '3.1' ? '3.3' : user110; big = solve(kd, more, 0.45);
           if (big) notes.push('סביב השולחן העגול 4 כיסאות במקום 6, כדי ששולחן הלגו ייכנס'); else p.chairsPerRound = ch0;
         }
+        if (!big && free) { // הלגו תמיד נשאר (אייל 30.12: "עכשיו כבר אין פינת לגו"): השולחן העגול יורד
+          nWanted = 0; p.softCorner = true; big = corner();
+          if (!big) { p.softCorner = false; [0.5, 0.4, 0.3].some(function (g) { big = solve(kd, more, g); return big; }); }
+        }
         if (big) pick = big;
       }
       if (!big) { // גם הלגו לבדו לא נכנס
@@ -736,7 +758,7 @@
         if (big && !big.rug) big = null;
         if (big && wantLego) notes.push('נכנסו שטיח ופופים, בלי שולחן לגו: לא נשאר לו מקום');
       }
-      if (big && wantLego && nWanted < nBase) { notes.push('שולחן עגול שני לא נכנס: שולחן הלגו קודם לו, וביחד היו נשארים מעברים של פחות מ-50 ס״מ'); askedN = nWanted; }
+      if (big && wantLego && free && nWanted < askedN && big.objs.some(function (o) { return o.pre === 'lg'; })) { notes.push((nWanted ? 'שולחן עגול שני לא נכנס' : 'שולחן עגול לא נכנס') + ': שולחן הלגו קודם לו, וביחד היו נשארים מעברים של פחות מ-50 ס״מ'); askedN = nWanted; }
       if (big) pick = big; else notes.push(wantLego ? 'שטיח ושולחן לגו לא נכנסו: אחרי חבילת הבסיס לא נשאר להם מקום עם מעברים של 50 ס״מ' : 'השטיח והפופים לא נכנסו: אחרי חבילת הבסיס לא נשאר להם מקום');
     }
     // מילוי החדר (אייל 30.12: "לדחוף כמה שיותר מהפריטים במרחב"): שולחן עגול שלישי, רק בחדר גדול ובמעברים של 90 ס״מ
@@ -2006,7 +2028,7 @@
     var title = items.filter(function (o) { return o.code === 'T01'; })[0];
     var p2 = items.filter(function (o) { return o.id === 'panelB'; })[0], tmid = p2 ? (along(panel) + along(p2)) / 2 : along(panel); // קיר כוח: באמצע בין שני הלוחות
     if (!title) {
-      var tc = CATALOG.T01, ts = room.H && room.H < 2.6 ? 'S' : 'M', tsc = tc.scales[ts] || 1;
+      var tc = CATALOG.T01, ts = room.H && room.H < 2.6 || ps.w < CATALOG.T01.w ? 'S' : 'M', tsc = tc.scales[ts] || 1;
       var tp = onWall(room, wall, tmid, tc.d);
       title = { id: 'ttl', code: 'T01', x: round2(tp.x), y: round2(tp.y), rot: tp.rot, wall: wall, z: round2(pz + ps.h + 0.12), w: round2(tc.w * tsc), h: round2(tc.h * tsc), size: ts };
       items.push(title); added.push(title);
@@ -2410,7 +2432,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
     PACKAGES: PACKAGES, shadowOffer: shadowOffer, stagePrinters: stagePrinters, pressModels: pressModels, pressCount: pressCount, cleanName: cleanName, labelText: labelText, THEMES: THEMES, themeOf: themeOf, zoneLayout: zoneLayout, tightSpots: tightSpots, autoLayout: autoLayout, AGE_GROUPS: AGE_GROUPS, STAGES: STAGES, CORNERS: CORNERS, stagePrefs: stagePrefs, stageLook: stageLook, themesFor: themesFor, applyAge: applyAge, YOUNG_SET: YOUNG_SET, PAINT: PAINT, validate: validate, bom: bom, pricing: pricing, quotePackages: quotePackages, clientQuote: clientQuote, clientName: clientName, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, LOOK_OLD_DEFAULT: LOOK_OLD_DEFAULT, accentWallOf: accentWallOf, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_TIERS: TOOL_TIERS, TOOL_ADDONS: TOOL_ADDONS, PRINTER_TIERS: PRINTER_TIERS, FILAMENT: FILAMENT, printerCost: printerCost, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
-    archWall: archWall, isOpen: isOpen, isCorner: isCorner, setOpen: setOpen, defaultOpen: defaultOpen, footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
+    archWall: archWall, isOpen: isOpen, isCorner: isCorner, setOpen: setOpen, defaultOpen: defaultOpen, nicheOpen: nicheOpen, footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace, attachedGroup: attachedGroup, wallOfFloorItem: wallOfFloorItem, wallCaps: wallCaps, emptyCanvas: emptyCanvas, labelPoints: labelPoints, LABELS: LABELS
   };
 });
