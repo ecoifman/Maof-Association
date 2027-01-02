@@ -436,7 +436,7 @@ function renderHeader() {
 const NO_NAME = 'חדר חדש', unnamed = n => !String(n || '').trim() || /^חדר חדש( \d+)?$/.test(String(n).trim());
 const freeRoom = (name, id) => freeName(store.index().list.filter(r => r.id !== id), name);
 function useRoom(p) {
-  P = p; themeShots = {}; designerRun = null; const ix = store.index(); ix.cur = p.id; store.saveIndex(ix); fixNiche(P); fixHalf(P); fixPower(P); fixFloor(P); save(); go('room');
+  P = p; themeShots = {}; designerRun = null; const ix = store.index(); ix.cur = p.id; store.saveIndex(ix); fixNiche(P); fixEntry(P); fixHalf(P); fixPower(P); fixFloor(P); save(); go('room');
 }
 async function openRoom(id) { if (id === P.id) return true; const p = await store.load(id); if (p) useRoom(p); else toast('החדר לא נטען. נסו לרענן את הדף'); return !!p; }
 function renameRoom(id, v) { // מחזיר את השם שנקבע. שם ריק לא נשמר, ושם שכבר קיים מקבל מספר
@@ -672,7 +672,7 @@ const estNotes = t => String(t || '').split(/(?<=[.!?])\s+/).filter(x => !/קי�
 const curStage = () => (P.prefs && E.STAGES[P.prefs.stage]) ? P.prefs.stage : null;
 /* פינה או חדר (אייל 30.12: "בגנים ברוב המקרים מדובר בפינה שרוצים להקצות"): בגן ברירת המחדל היא פינה עם 2 קירות. walls = הקירות שיש */
 const WALL_SETS = [['NW', 'שניים: למעלה ומשמאל'], ['NE', 'שניים: למעלה ומימין'], ['SW', 'שניים: למטה ומשמאל'], ['SE', 'שניים: למטה ומימין'], ['ENW', 'שלושה: פתוח למטה'], ['ESW', 'שלושה: פתוח למעלה'], ['ENS', 'שלושה: פתוח משמאל'], ['NSW', 'שלושה: פתוח מימין'], ['N', 'אחד: למעלה'], ['S', 'אחד: למטה'], ['W', 'אחד: משמאל'], ['E', 'אחד: מימין']];
-const photoYaws = () => P.photos.filter(p => p.cam).map(p => p.cam.yaw); // לאן מסתכלות התמונות: קיר שצולם הוא קיר אמיתי
+const photoYaws = () => P.photos.filter(p => p.cam && (!p.other || p.matched)).map(p => p.cam.yaw); // לאן מסתכלות התמונות: קיר שצולם הוא קיר אמיתי
 const wallSet = R => E.WALLS.filter(w => !E.isOpen(R, w)).sort().join('');
 // בחרת "פינה" במפורש: תמיד 2 קירות, גם אם זוהו 3
 const cornerOpen = () => { const o = E.defaultOpen(P.room, photoYaws()); return o.length === 2 ? o : E.defaultOpen(Object.assign({}, P.room, { openings: [], shut: [] })); };
@@ -741,6 +741,44 @@ function openNiche(p) {
   const len = E.wallLen(R, o.wall), n = Math.min(halfLen(len), r2(len - 0.9)); if (n < 0.4) return false;
   o.offset = halfAtEnd(o.wall, p) ? r2(len - n) : 0; o.width = n; o.est = true; return true;
 }
+/* איפה הפתח (אייל 2.1.2027: "צריך לאתר את הפתח מהתמונה", "שמת ספריית חומרים במעבר שאמור להיות פתוח").
+   הניתוח מחזיר לכל צד איזה קטע ממנו כל תמונה מראה (seen), בלי תמונות של פינה אחרת. קטע שנראה פתוח הוא הפתח. אם לא נראה פתח:
+   צד שלם שאף תמונה לא מראה הוא המעבר (משם צילמו), ורק אחריו קטע לא מצולם ליד חצי קיר */
+const OPPO = { N: 'S', S: 'N', E: 'W', W: 'E' };
+const yawWall = y => ['N', 'E', 'S', 'W'][((Math.round((y || 0) / 90) % 4) + 4) % 4];
+const behindPhoto = p => { const ph = (p.photos || [])[0]; return OPPO[ph && ph.cam ? yawWall(ph.cam.yaw) : 'N']; };
+function openSide(p, w, keep) { // w הוא המעבר. חצי קיר בצד אחר נשאר, וצד אחר נשאר קיר
+  const R = p.room, all = (R.openings || []).concat(R.shut || []); R.openings = all.filter(o => o.wall !== w || o.type === 'low' && keep); delete R.shut;
+  E.setOpen(R, E.WALLS.filter(x => x === w || R.openings.some(o => o.wall === x && o.type === 'low')));
+}
+function placeEntry(p, seen, openSides) {
+  delete p.entry; const R = p.room, H = R.H || 2.8, had = (R.openings || []).some(o => o.type === 'door'); if (p.wallsSet && E.isCorner(R) || !Array.isArray(seen) || !seen.length || had) return false;
+  const spans = seen.filter(s => s && E.WALLS.includes(s.wall) && s.to > s.from).map(s => ({ wall: s.wall, kind: s.kind, a: Math.max(0, +s.from), b: Math.min(E.wallLen(R, s.wall), +s.to) })).filter(s => s.b - s.a > 0.1);
+  const on = w => spans.filter(s => s.wall === w), cand = [], also = []; if (!spans.length) return false;
+  E.WALLS.forEach(w => { const len = E.wallLen(R, w), hint = (on(w).some(s => s.kind === 'low') ? 2 : 0) + ((openSides || []).includes(w) ? 1 : 0); let cur = 0;
+    on(w).filter(s => s.kind === 'open' && s.b - s.a >= 0.6).forEach(s => cand.push({ wall: w, a: s.a, b: s.b, seen: true, n: 20 + hint }));
+    if (!on(w).length) { cand.push({ wall: w, a: 0, b: len, seen: false, n: w === behindPhoto(p) ? 12 : 10 }); return; }
+    on(w).sort((x, y) => x.a - y.a).concat([{ a: len, b: len }]).forEach(s => { if (s.a - cur >= 0.6) cand.push({ wall: w, a: cur, b: s.a, seen: false, n: hint }); cur = Math.max(cur, s.b); }); });
+  const c = cand.sort((x, y) => y.n - x.n || y.b - y.a - x.b + x.a)[0]; if (!c) return false;
+  cand.forEach(x => { if (x.wall !== c.wall && !also.includes(x.wall)) also.push(x.wall); });
+  const whole = c.b - c.a > E.wallLen(R, c.wall) - 0.05, border = (w, s) => { // מה שנראה בצד פתוח הוא הגבול שלו
+    const len = E.wallLen(R, w); let x = R.openings.find(o => o.wall === w && o.type === s.kind && Math.min(o.offset + o.width, s.b) - Math.max(o.offset, s.a) > 0.1);
+    if (!x) { x = { id: E.uid('o'), wall: w, type: s.kind, depth: 0, sill: s.kind === 'low' ? 1.2 : 0, height: s.kind === 'low' ? r2(H - 1.2) : H, label: s.kind === 'low' ? 'חצי קיר' : 'קטע קיר' }; R.openings.push(x); }
+    Object.assign(x, { offset: r2(s.a), width: r2(s.b - s.a) }); if (s.kind === 'low') { x.est = true; if (whole) { x.offset = 0; x.width = len; } } }; // הנישה נפתחת בצד אחר, ולכן חצי הקיר נמשך עד סוף הצד
+  openSide(p, c.wall, !whole); E.setOpen(R, E.WALLS.filter(w => w === c.wall || E.isOpen(R, w) || on(w).some(s => s.kind === 'low')));
+  E.WALLS.filter(w => E.isOpen(R, w)).forEach(w => { const l = on(w).filter(s => s.kind === 'low' || s.kind === 'wall' && !whole); if (l.length) R.openings = R.openings.filter(o => o.wall !== w || o.type !== 'wall'); l.forEach(s => border(w, s)); });
+  p.entry = { wall: c.wall, seen: c.seen, also }; return true;
+}
+/* חדר גן ששמור סגור מארבעה צדדים ובלי דלת: אין איך להיכנס. הצד שמאחורי המצלם נפתח, פעם אחת ועם ביטול */
+function fixEntry(p) {
+  if (!p || p.entrySeen || p.askStage || !LS || !p.prefs || p.prefs.stage !== 'gan' || !(p.items || []).length || !(p.photos || []).length || E.isCorner(p.room) || (p.room.openings || []).concat(p.doubts || []).some(o => o.type === 'door')) return;
+  const room = JSON.parse(JSON.stringify(p.room)), was = Object.assign(snapshot(), { layoutVer: p.layoutVer, room, doubts: p.doubts || [], wallsSet: p.wallsSet, why: 'entry' }), w = behindPhoto(p); if ((p.room.openings || []).some(o => o.wall === w && o.type === 'window')) return;
+  p.entrySeen = p.halfSeen = p.powerSeen = true; pushHistory(); p.history[p.history.length - 1].room = room; openSide(p, w); delete p.wallsSet; p.entry = { wall: w, seen: false, also: [] };
+  relayoutToRoom(p); p.powerFix = was; p.lastDesign = null; p.prompt = null;
+}
+const entryHtml = () => { const e = P.entry, g = e && E.isOpen(P.room, e.wall) && E.openGaps(P.room, e.wall).sort((a, b) => b[1] - b[0] - a[1] + a[0])[0]; if (!g) return '';
+  const side = (sideNames().find(x => x[0] === e.wall) || [0, E.WALL_NAMES[e.wall]])[1];
+  return `<div class="fitbox"><b>המעבר: ${esc(side)}, כ-${r2(g[1] - g[0])} מ׳.</b> ${e.seen ? 'הוא נראה בתמונות.' : 'הצד הזה לא מצולם כקיר, ולכן הוא נשאר פתוח ובלי רהיטים. אם הכניסה בצד אחר, משנים כאן למעלה.'}</div>`; };
 function fixHalf(p) {
   if (!p || p.halfSeen || p.askStage || !LS || !p.prefs || p.prefs.stage !== 'gan' || !(p.items || []).length) return;
   const room = JSON.parse(JSON.stringify(p.room)), was = Object.assign(snapshot(), { layoutVer: p.layoutVer, room, doubts: p.doubts || [] }); // doubts מוחלפים ברשימה חדשה ולא משתנים במקום
@@ -749,7 +787,7 @@ function fixHalf(p) {
   relayoutToRoom(p); p.powerFix = was; p.lastDesign = null; p.prompt = null;
 }
 function powerHtml() {
-  return P.powerFix ? `<div class="fitbox">${P.powerFix.why === 'niche' ? '<b>החלל הוא שוב נישה, פתוחה לצד אחד.</b> חצי הקיר נמשך לאורך כל הצד וסגר אותה. עכשיו הוא צמוד לקיר החלון, וההמשך שלו פתוח. האורך הוא אומדן.' : P.powerFix.room ? '<b>נוסף חצי הקיר שרואים בתמונה.</b> הגודל הוא אומדן, והחדר סודר מחדש לפיו.' : '<b>קיר הכוח עבר לקיר שמול הצד הפתוח.</b> כך רואים אותו מהכיוון של התמונה, יחד עם הצד הפתוח. החדר סודר מחדש.'}<div class="row"><button class="btn sm" data-power="ok">מצוין</button><button class="btn ghost sm" data-power="back">להחזיר למה שהיה</button></div></div>` : '';
+  return P.powerFix ? `<div class="fitbox">${P.powerFix.why === 'entry' ? '<b>המעבר נפתח.</b> החדר היה שמור סגור מארבעה צדדים. הצד שמאחורי המצלם הוא עכשיו הכניסה, ואין בו רהיטים.' : P.powerFix.why === 'niche' ? '<b>החלל הוא שוב נישה, פתוחה לצד אחד.</b> חצי הקיר נמשך לאורך כל הצד וסגר אותה. עכשיו הוא צמוד לקיר החלון, וההמשך שלו פתוח. האורך הוא אומדן.' : P.powerFix.room ? '<b>נוסף חצי הקיר שרואים בתמונה.</b> הגודל הוא אומדן, והחדר סודר מחדש לפיו.' : '<b>קיר הכוח עבר לקיר שמול הצד הפתוח.</b> כך רואים אותו מהכיוון של התמונה, יחד עם הצד הפתוח. החדר סודר מחדש.'}<div class="row"><button class="btn sm" data-power="ok">מצוין</button><button class="btn ghost sm" data-power="back">להחזיר למה שהיה</button></div></div>` : '';
 }
 function bindPower(refresh) {
   document.querySelectorAll('[data-power]').forEach(b => b.onclick = () => { const q = P.powerFix; delete P.powerFix; if (b.dataset.power === 'back') { delete q.open; delete q.why; Object.assign(P, q); P.lastDesign = null; themeShots = {}; } save(); refresh(); });
@@ -845,7 +883,7 @@ function viewRoom() {
         </div>
         ${tileHtml()}
         <p class="hint">"מרחק" = מתחילת הקיר: בקירות צפון/דרום מהפינה המערבית (שמאל בתוכנית), בקירות מזרח/מערב מהפינה הדרומית (למטה).</p>
-        ${doubtsHtml()}<table class="t"><thead><tr><th>קיר</th><th>סוג</th><th>תיאור</th><th>מרחק</th><th>רוחב</th><th>אדן</th><th>גובה</th><th>בולט</th><th></th></tr></thead><tbody>
+        ${doubtsHtml()}${entryHtml()}<table class="t"><thead><tr><th>קיר</th><th>סוג</th><th>תיאור</th><th>מרחק</th><th>רוחב</th><th>אדן</th><th>גובה</th><th>בולט</th><th></th></tr></thead><tbody>
         ${(R.openings || []).map((o, i) => `<tr data-o="${i}">
           <td><select data-k="wall">${E.WALLS.filter(w => o.type === 'low' || (o.type === 'wall') === E.isOpen(R, w)).map(w => `<option${o.wall === w ? ' selected' : ''}>${w}</option>`).join('')}</select></td>
           <td><select data-k="type">${[['door', 'דלת'], ['window', 'חלון'], ['low', 'חצי קיר']].concat(o.type === 'wall' ? [['wall', 'קטע קיר']] : []).map(t => `<option value="${t[0]}"${o.type === t[0] ? ' selected' : ''}>${t[1]}</option>`).join('')}</select></td>
@@ -932,12 +970,13 @@ async function estimate() {
     // קנבס ריק: הקיר המרכזי נבחר מהחלל עצמו, לא לפי מה שעומד בו היום (ה-AI נמנע מקיר הלוח)
     P.room.centralWall = null; P.estimate = { floor: r.floor, confidence: r.confidence, notes: r.notes, refs: (r.refs || []).filter(x => x && x.name && x.tiles > 0 && x.lo > 0 && x.hi >= x.lo).slice(0, 8) }; delete P.doubts; dropGuesses(P); // לפני שקובעים אילו קירות יש: ניחוש לא מוכיח קיר
     delete P.nicheFix; P.nicheSeen = true;
+    P.photos.forEach((ph, i) => { if ((r.otherSpace || []).includes(i) && i) ph.other = true; else delete ph.other; }); // צילום של פינה אחרת לא קובע קירות בחלל הזה
     (r.cameras || []).forEach(c => { const ph = P.photos[c.photo]; if (ph && !ph.matched) ph.cam = { x: c.x, y: c.y, h: c.h || 1.5, yaw: c.yaw || 0, pitch: c.pitch || 0, fov: c.fov || 60 }; });
     if (E.isCorner(P.room) && !P.wallsSet && !kept) { // אחרי המצלמות: קיר שצולם או שיש בו פתח נשאר. צד שה-AI ראה שהוא פתוח קודם לניחוש שלנו
       const seenOpen = (room.openSides || []).filter(w => E.WALLS.includes(w) && !P.room.openings.concat(P.room.shut || []).some(o => o.wall === w && !E.isBorder(o)));
       E.setOpen(P.room, seenOpen.length && seenOpen.length < 4 ? seenOpen : E.defaultOpen(P.room, photoYaws()));
     }
-    toHalfWall(P) || halfFromNotes(P); openNiche(P); fixFloor(P); relayout(P); save(); toast(P.doubts ? 'המידות עודכנו. יש פתח שלא רואים בתמונות: ענו עליו לפני שממשיכים.' : 'המידות עודכנו. בדקו ותקנו לפני שממשיכים.'); viewRoom();
+    toHalfWall(P); if (kept || !placeEntry(P, (r.seen || []).filter(q => q && !(r.otherSpace || []).includes(q.photo)), room.openSides)) halfFromNotes(P); openNiche(P); fixFloor(P); relayout(P); save(); toast(P.doubts ? 'המידות עודכנו. יש פתח שלא רואים בתמונות: ענו עליו לפני שממשיכים.' : 'המידות עודכנו. בדקו ותקנו לפני שממשיכים.'); viewRoom();
   } catch (e) { $('estSt').textContent = e.message; $('est').disabled = false; }
 }
 
@@ -1554,7 +1593,7 @@ function sideNames() {
   const ph = P.photos.find(p => p.cam), ring = ['N', 'E', 'S', 'W']; if (!ph) return ring.map(w => [w, E.WALL_NAMES[w]]);
   const k = ((Math.round(ph.cam.yaw / 90) % 4) + 4) % 4; return [['מימין בתמונה', 1], ['משמאל בתמונה', 3], ['ממול', 0], ['מאחורי המצלם', 2]].map(([n, d]) => [ring[(k + d) % 4], n]);
 }
-const sidesHtml = () => !(E.isCorner(P.room) || (P.prefs || {}).basic) ? '' : `<div class="card" id="sidesCard"><h3>מה יש בכל צד?</h3><div class="f3">${sideNames().map(([w, n]) => `<div class="f"><label for="sd${w}">${esc(n)}</label><select id="sd${w}" data-sd="${w}">${[['wall', 'קיר'], ['open', 'פתוח'], ['low', 'חצי קיר']].map(([v, t]) => `<option value="${v}"${sideKind(w) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`).join('')}</div>${halfHtml()}<p class="hint">שינוי כאן מסדר את החדר מחדש. ↶ בשלב 2 מחזיר.</p></div>`;
+const sidesHtml = () => !(E.isCorner(P.room) || (P.prefs || {}).basic) ? '' : `<div class="card" id="sidesCard"><h3>מה יש בכל צד?</h3><div class="f3">${sideNames().map(([w, n]) => `<div class="f"><label for="sd${w}">${esc(n)}</label><select id="sd${w}" data-sd="${w}">${[['wall', 'קיר'], ['open', 'פתוח'], ['low', 'חצי קיר']].map(([v, t]) => `<option value="${v}"${sideKind(w) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`).join('')}</div>${entryHtml()}${halfHtml()}<p class="hint">שינוי כאן מסדר את החדר מחדש. ↶ בשלב 2 מחזיר.</p></div>`;
 /* הגודל של חצי הקיר: אומדן מהתמונה, ואפשר לתקן כאן */
 const halves = () => (P.room.openings || []).filter(o => o.type === 'low' && E.isOpen(P.room, o.wall));
 const halfHtml = () => halves().map(o => `<div class="f3" style="margin-top:8px"><div class="f"><label for="hh${o.id}">גובה חצי הקיר (מ׳)</label><input id="hh${o.id}" type="number" step="0.05" min="0.5" max="2" value="${o.sill}" data-half="${o.id}" data-k="sill"></div><div class="f"><label for="hl${o.id}">אורך (מ׳)</label><input id="hl${o.id}" type="number" step="0.05" min="0.3" max="${E.wallLen(P.room, o.wall)}" value="${o.width}" data-half="${o.id}" data-k="width"></div></div>${o.est === 'len' ? '<p class="hint">הגובה לפי הסימון בתמונה. האורך הוא אומדן, כי הקצה לא סומן. כדאי למדוד אותו ולתקן כאן.</p>' : o.est ? '<p class="hint">הגודל הוא אומדן. בוחרים את התמונה וגוררים את הנקודות של חצי הקיר למקומן, או מתקנים כאן.</p>' : ''}`).join('') + (noWayIn(P.room) ? '<div class="fitbox"><b>אין פתח לנישה.</b> החלל סגור מכל הצדדים. מקצרים את חצי הקיר, או בוחרים "פתוח" באחד הצדדים.</div>' : '');
@@ -2402,7 +2441,7 @@ document.addEventListener('visibilitychange', checkVersion); setInterval(checkVe
   const ix = store.index();
   P = ix.cur && await store.load(ix.cur);
   setTimeout(() => store.tidy().catch(() => {}), 8000);
-  if (!P) P = newProject(true); fixNiche(P); fixHalf(P); fixPower(P); fixFloor(P);
+  if (!P) P = newProject(true); fixNiche(P); fixEntry(P); fixHalf(P); fixPower(P); fixFloor(P);
   save(); // שומר גם עדכון גרסה של פרויקט ישן
   go('room');
 })();

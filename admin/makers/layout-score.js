@@ -433,6 +433,19 @@
     var area = room.L * room.W, n = p.roundTables != null ? p.roundTables : area < 25 ? 1 : area < 50 ? 2 : 3;
     return n * p.chairsPerRound;
   }
+  /* המעבר אל הנישה נשאר פנוי (אייל 2.1.2027: "שמת ספריית חומרים במעבר שאמור להיות פתוח"). אם אין בצד הפתוח מסלול של 90 ס"מ בין הרהיטים,
+     הקבוצה שבאמצע (שולחן עגול, לגו, שטיח) זזה יחד פנימה, כמה שצריך ובלי לפגוע בכלל אחר */
+  function clearPassage(room, items) {
+    var side = (room.open || []).filter(function (w) { var g = E.openGaps(room, w); return g.length === 1 && g[0][1] - g[0][0] > E.wallLen(room, w) - 0.05; })[0]; if (!side) return;
+    var len = E.wallLen(room, side), mid = items.filter(function (o) { return !o.wall && o.group !== 'bench'; }), solid = function (o) { var c = E.CATALOG[o.code] || {}; return c.type !== 'rug' && !(E.isWallItem && E.isWallItem(o.code)) && (!o.z || o.z < 0.3); };
+    var lane = function () { var cur = 0, best = 0; items.filter(solid).map(function (o) { return E.bbox(E.footprint(o)); }).filter(function (b) { return side === 'S' ? b.y0 < 0.9 : side === 'N' ? b.y1 > room.W - 0.9 : side === 'W' ? b.x0 < 0.9 : b.x1 > room.L - 0.9; })
+      .map(function (b) { return side === 'S' || side === 'N' ? [b.x0, b.x1] : [b.y0, b.y1]; }).sort(function (a, b) { return a[0] - b[0]; }).concat([[len, len]]).forEach(function (q) { best = Math.max(best, q[0] - cur); cur = Math.max(cur, q[1]); }); return best; };
+    var bad = function () { return E.validate(room, items).filter(function (i) { return i.level !== 'info'; }).length; }, before = bad(), d = { S: [0, 1], N: [0, -1], W: [1, 0], E: [-1, 0] }[side], at = mid.map(function (o) { return [o.x, o.y]; }); if (!mid.length || lane() >= 0.9) return;
+    var inside = function () { return mid.every(function (o) { var b = E.bbox(E.footprint(o)); return b.x0 > 0.02 && b.y0 > 0.02 && b.x1 < room.L - 0.02 && b.y1 < room.W - 0.02; }); };
+    for (var s = 0.1; s <= 1.5; s += 0.05) { mid.forEach(function (o, i) { o.x = Math.round((at[i][0] + d[0] * s) * 100) / 100; o.y = Math.round((at[i][1] + d[1] * s) * 100) / 100; }); if (!inside()) break; if (lane() >= 0.9 && bad() <= before) return; }
+    mid.forEach(function (o, i) { o.x = at[i][0]; o.y = at[i][1]; });
+  }
+
   function bestLayout(room, prefs, opts) {
     opts = Object.assign({ seatsWanted: seatsWanted(room, prefs) }, opts || {});
     var cands = wallCandidates(room), results = [], zones = !!prefs && (prefs.seating === 'zones' || prefs.seating === 'young');
@@ -459,6 +472,7 @@
     if (faceLow(r.wall)) notes.splice(1, 0, (room.openings || []).some(function (o) { return o.type === 'low'; }) ? 'קיר הכוח מול חצי הקיר, ורואים אותו מעליו גם מחוץ לפינה' : 'קיר הכוח מול הצד הפתוח, ורואים אותו גם מחוץ לפינה');
     if (r.wall !== cands[0] && results.some(function (x) { return x.wall === cands[0]; })) notes.push(prefs && prefs.basic && r.sc.total <= results.filter(function (x) { return x.wall === cands[0]; })[0].sc.total ? 'ציון אדריכלי: נבחר ' + E.WALL_NAMES[r.wall] + ' לקיר הכוח, כי כך נכנסים יותר מפריטי החבילה' : 'ציון אדריכלי: נבחר ' + E.WALL_NAMES[r.wall] + ' כקיר מרכזי, כי הסידור סביבו קיבל ציון גבוה יותר (' + r.sc.total + ' לעומת ' + results.filter(function (x) { return x.wall === cands[0]; })[0].sc.total + ')');
     notes.push('ציון אדריכלי ' + r.sc.total + '/100' + (r.opt.after > r.opt.before ? ' (לפני שיפור ' + r.opt.before + ')' : ''));
+    if (zones) clearPassage(room, r.opt.items);
     return { centralWall: r.wall, items: r.opt.items, notes: notes, seating: r.base.seating, score: r.sc, alternatives: results.map(function (x) { return { wall: x.wall, total: x.sc.total }; }) };
   }
 

@@ -44,6 +44,13 @@ assert.strictEqual(flat.metrics.find(x => x.key === 'contrast').score, 0, 'birch
 // כוורת צמודה לדלת: אין מקום לעמדת בטיחות
 const crowd = L.items.concat([{ id: 'k1', code: '5.1', x: 1.3, y: 0.2, rot: 0, wall: 'S' }, { id: 'k2', code: '5.1', x: 0.2, y: 3.2, rot: 90, wall: 'W' }]);
 console.log('crowded safety:', LS.score(room, crowd, lo).metrics.find(x => x.key === 'safetyPoint').detail);
+// המעבר בצד שמאחורי המצלם נשאר פנוי: אין עליו פריט, ויש מסלול של 90 ס"מ (אייל 2.1.2027)
+{
+  const En = require('../engine.js'), Ls = require('../layout-score.js'), as = require('assert');
+  const R = { L: 3, W: 3.9, H: 2.8, tile: 0.3, open: ['S', 'E'], openings: [{ id: 'a', wall: 'N', type: 'window', offset: 0.55, width: 1.5, sill: 1.25, height: 1.1 }, { id: 'b', wall: 'E', type: 'low', offset: 0, width: 3.9, sill: 1.3, height: 1.5 }] };
+  const r = Ls.bestLayout(R, En.stagePrefs({ seating: 'zones', age: 'young', fill: true, corner: 'lego' }, 'gan'));
+  as.ok(!r.items.some(o => o.wall === 'S'), 'nothing stands in the passage'); as.ok(r.items.filter(o => !o.wall && o.group !== 'bench' && En.CATALOG[o.code].type !== 'rug').every(o => En.bbox(En.footprint(o)).y0 >= 0.85), 'the middle furniture leaves the passage free');
+}
 console.log('OK layout-score', s.total, sb.total, op.before + '->' + op.after, b.score.total, rows.score.total);
 // ספר כללי העיצוב: כל קוד שמוזכר בו קיים בקטלוג
 const DR = require('../design-rules.js');
