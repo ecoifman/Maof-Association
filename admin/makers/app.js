@@ -631,10 +631,12 @@ function fixPower(p) {
 }
 /* חצי קיר (אייל 2.1.2027: "יש שם חומה, חצי קיר, שצריך לתת אומדן של הגודל שלו, ולא משהו אחר"). ניתוח התמונות קרא לו "קיר עם אולי חלון גבוה מעליו":
    פתח גבוה על צד פתוח הוא האוויר שמעל חצי קיר. האורך מהניתוח; הגובה 1.2, כי האדן של מה שרואים מעל הקיר הוא לא הגובה שלו */
+const halfLen = len => r2(Math.min(len, Math.max(1.8, len / 2)));
 function toHalfWall(p) {
   const R = p.room, H = R.H || 2.8, high = o => o.type === 'window' && !o.byHand && o.sill >= 0.8 && E.isOpen(R, o.wall) && !(R.openings || []).some(x => x.wall === o.wall && E.isBorder(x));
   const hit = (p.doubts || []).concat(R.shut || []).filter(high); if (!hit.length) return false;
   hit.forEach((o, i) => { if (hit.findIndex(x => x.wall === o.wall) !== i) return; const len = E.wallLen(R, o.wall); let a = Math.max(0, o.offset), b = Math.min(len, a + o.width); if (a < 0.4) a = 0; if (len - b < 0.4) b = len;
+    if (b - a < halfLen(len)) { if (b === len) a = len - halfLen(len); else if (!a) b = halfLen(len); } // הוא יוצא מהתמונה, ולכן לא קצר ממה שרואים בה
     R.openings.push({ id: E.uid('o'), wall: o.wall, type: 'low', offset: r2(a), width: r2(b - a), sill: 1.2, height: r2(H - 1.2), depth: 0, label: 'חצי קיר', est: true }); });
   p.doubts = (p.doubts || []).filter(o => !hit.includes(o)); if (!p.doubts.length) delete p.doubts;
   if (R.shut) { R.shut = R.shut.filter(o => !hit.includes(o)); if (!R.shut.length) delete R.shut; }
@@ -1467,7 +1469,7 @@ function setSide(w, v) {
   pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room));
   ['openings', 'shut'].forEach(k => { if (P.room[k]) P.room[k] = P.room[k].filter(o => o.wall !== w || !E.isBorder(o)); });
   E.setOpen(P.room, open); P.wallsSet = true;
-  if (v === 'low' && !toHalfWall(P)) { const len = E.wallLen(P.room, w), n = r2(Math.min(len, Math.max(1.8, len / 2))); P.room.openings.push(Object.assign(lowWall(w), { label: 'חצי קיר', offset: halfAtEnd(w) ? r2(len - n) : 0, width: n, est: true })); }
+  if (v === 'low' && !toHalfWall(P)) { const len = E.wallLen(P.room, w), n = halfLen(len); P.room.openings.push(Object.assign(lowWall(w), { label: 'חצי קיר', offset: halfAtEnd(w) ? r2(len - n) : 0, width: n, est: true })); }
   relayoutToRoom(P); P.lastDesign = null; P.prompt = null; themeShots = {}; save(); return true;
 }
 function bindSides() { document.querySelectorAll('[data-sd]').forEach(s => s.onchange = () => { const w = s.dataset.sd; if (setSide(w, s.value)) toast(s.value === 'wall' ? 'הצד סומן כקיר, והחדר סודר מחדש' : s.value === 'low' ? 'נוסף חצי קיר, והחדר סודר מחדש' : 'הצד פתוח עכשיו, והחדר סודר מחדש', 5000); view3d(); }); document.querySelectorAll('[data-half]').forEach(i => i.onchange = () => { setHalf(i.dataset.half, i.dataset.k, +i.value); view3d(); }); }

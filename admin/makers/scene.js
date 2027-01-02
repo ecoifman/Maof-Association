@@ -921,7 +921,10 @@ export function createScene(host) {
       E.openGaps(room, wl).forEach(q => box(q[0], q[1], 0.002, 0.008, line, { edge: true }, 0, 0.05)); // קו החזית הפתוחה
       (room.openings || []).filter(o => o.wall === wl && E.isBorder(o)).forEach(o => {
         const t1 = Math.min(len, o.offset + o.width), key = { front: wl };
-        if (o.type === 'low') { const z = o.sill || 1.2, b = box(o.offset, t1, 0, z - 0.04, mat(col('wall'), bright(col('wall'))).clone(), key); b.castShadow = true; frontMeshes.push(b); b.userData.low = wl; const cap = box(o.offset, t1, z - 0.04, z, mat(0xe9e6df, { roughness: 0.5 }), key, null, TH + 0.02); cap.castShadow = true; return; }
+        if (o.type === 'low') { // קיר אטום בצבע נפרד ומדף עליון רחב, שיראו אותו מיד (אייל 2.1.2027: "אני לא רואה בהדמיה חצי קיר")
+          const z = o.sill || 1.2, b = box(o.offset, t1, 0, z - 0.05, mat(0xc0b3a3, { emissive: 0xc0b3a3, emissiveIntensity: 0.08 }), key), cap = box(o.offset - (o.offset > 0.02 ? 0.03 : 0), t1, z - 0.05, z, mat(0xf3eee4, { roughness: 0.45 }), key, null, 0.24);
+          [b, cap].forEach(m => { m.castShadow = true; m.userData.low = wl; }); frontMeshes.push(b); return;
+        }
         // קטע קיר מלא: פונה פנימה, ומבחוץ שקוף כמו שאר הקירות
         const m = new THREE.Mesh(new THREE.PlaneGeometry(t1 - o.offset, H), mat(col('wall'), bright(col('wall')))), c = at((o.offset + t1) / 2, H / 2, 0); m.position.copy(c); m.lookAt(c.clone().sub(out)); m.receiveShadow = true; Object.assign(m.userData, key); roomGroup.add(m); frontMeshes.push(m);
         [o.offset, t1 - 0.012].forEach(t => box(t, t + 0.012, 0, H, wm, key)); box(o.offset, t1, -0.04, -0.002, line, { edge: true }); box(o.offset, t1, H + 0.002, H + 0.04, line, { edge: true });
