@@ -81,10 +81,14 @@ export function drawPlan(host, room, items, opts) {
     s += '</g>';
   }
   // אזורי חובה: מול דלתות
-  (room.openings || []).filter(o => o.type === 'door').forEach(o => {
-    const z = E.doorZone(room, o);
+  E.clearZones(room).forEach(z => {
+    if (z.pass) return;
     s += `<rect x="${z.x0}" y="${sy(room, z.y1)}" width="${z.x1 - z.x0}" height="${z.y1 - z.y0}" fill="#fee2e2" fill-opacity="0.5" stroke="#fca5a5" stroke-width="0.008" stroke-dasharray="0.04 0.03"/>`;
   });
+  const cross = E.clearZones(room).filter(z => z.pass); // המעבר שחוצה את החלל: רצועה אחת חלקה
+  if (cross.length) { const hz = (room.openings || []).some(o => E.isPass(o) && (o.wall === 'W' || o.wall === 'E')), c = cross.slice().sort((a, b) => hz ? a.x0 - b.x0 : a.y0 - b.y0), m = z => hz ? (z.x0 + z.x1) / 2 : (z.y0 + z.y1) / 2, D = hz ? room.L : room.W, p = (t, v) => hz ? `${t},${sy(room, v)}` : `${v},${sy(room, t)}`, lo = z => hz ? z.y0 : z.x0, hi = z => hz ? z.y1 : z.x1, e = c[c.length - 1], a = c[0];
+    const ext = f => { const k = c.length > 1 ? (f(e) - f(a)) / (m(e) - m(a)) : 0; return [f(a) - k * m(a), f(e) + k * (D - m(e))]; }, l = ext(lo), h = ext(hi);
+    s += `<polygon points="${p(0, l[0])} ${p(D, l[1])} ${p(D, h[1])} ${p(0, h[0])}" fill="#dcfce7" fill-opacity="0.8"/><text x="${hz ? room.L / 2 : (l[0] + h[0] + l[1] + h[1]) / 4}" y="${hz ? sy(room, (l[0] + h[0] + l[1] + h[1]) / 4) : room.W / 2}" font-size="0.14" text-anchor="middle" fill="#3f6212">מעבר פנוי</text>`; }
   (room.openings || []).forEach(o => { const r = E.obstacleRect(room, o); if (r) s += `<rect x="${r.x0}" y="${sy(room, r.y1)}" width="${r.x1 - r.x0}" height="${r.y1 - r.y0}" fill="#cbd5e1" stroke="#94a3b8" stroke-width="0.01"/><text x="${(r.x0 + r.x1) / 2}" y="${sy(room, (r.y0 + r.y1) / 2)}" font-size="0.11" text-anchor="middle" fill="#475569">${o.label || ''}</text>`; });
   // קירות
   const cw = opts.centralWall;
@@ -107,7 +111,8 @@ export function drawPlan(host, room, items, opts) {
     const r = openingRect(room, o, high(o) ? 0.05 : undefined);
     const col = o.type === 'door' ? '#fff' : o.type === 'window' ? '#bae6fd' : o.type === 'low' ? '#d6cfc2' : o.type === 'wall' ? '#0f1f2e' : (o.sill || 0) > 1.0 || !o.depth ? '#e2e8f0' : '#94a3b8';
     s += `<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" fill="${col}" stroke="#0f1f2e" stroke-width="0.012"/>`;
-    if (o.type === 'door') {
+    if (E.isPass(o)) { const v = o.wall === 'W' || o.wall === 'E', x = v ? (o.wall === 'E' ? room.L : 0) : o.offset + o.width / 2, y = v ? sy(room, o.offset + o.width / 2) : o.wall === 'N' ? 0 : room.W, tx = x + (o.wall === 'E' ? 0.13 : o.wall === 'W' ? -0.13 : 0), ty = y + (o.wall === 'S' ? 0.17 : o.wall === 'N' ? -0.08 : 0); s += `<text x="${tx}" y="${ty}" font-size="0.12" text-anchor="middle" fill="#64748b"${v ? ` transform="rotate(-90 ${tx} ${ty})"` : ''}>פתוח לגן</text>`; }
+    else if (o.type === 'door') {
       // קשת פתיחה
       const p = { S: [o.offset, sy(room, 0), 1, -1], N: [o.offset, sy(room, room.W), 1, 1], W: [0, sy(room, o.offset), 1, -1], E: [room.L, sy(room, o.offset), -1, -1] }[o.wall];
       const w = o.width;

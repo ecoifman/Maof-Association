@@ -80,3 +80,8 @@ console.log('OK camera fit');
   const A1 = img((x, y) => (x > 20 && x < 50 && y > 30 ? 180 : 90)), A2 = img((x, y, k) => (x > 20 && x < 50 && y > 30 ? 230 : 120) - k * 20), B1 = img((x, y) => (y > 10 && y < 25 && x > 55 ? 220 : 60));
   assert.ok(F.sameScene(A1, A2, 96, 72) > 0.9, 'same layout, other colours'); assert.ok(F.sameScene(A1, B1, 96, 72) < F.SAME, 'another picture');
 }
+{ // השלטים זזים עם מה שצויר: אזור שזז 6 פיקסלים נמצא, ותמונה זהה לא זזה
+  const w = 384, h = 288, pic = d => { const a = new Float32Array(w * h).fill(90); for (let y = 80; y < 180; y++) for (let x = 100 + d; x < 220 + d; x++) a[y * w + x] = ((x - d) * (x - d) / 97 | 0) % 2 ? 200 : 140; return F.grad(a, w, h); }, box = [0.2, 0.2, 0.65, 0.7];
+  const s = F.localShift(pic(0), pic(6), w, h, box, [], 0.05), n = F.localShift(pic(0), pic(0), w, h, box, [], 0.05); assert.ok(Math.abs(s.dx * w - 6) <= 1 && Math.abs(s.dy * h) <= 1, 'shift ' + s.dx * w); assert.ok(!n.dx && !n.dy);
+}
+console.log('OK signs follow the render');

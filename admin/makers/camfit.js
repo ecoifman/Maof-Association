@@ -21,6 +21,9 @@
   }
   function wallPoint(room, w, t, z) { return w === 'N' ? [t, room.W, z] : w === 'S' ? [t, 0, z] : w === 'E' ? [room.L, t, z] : [0, t, z]; }
 
+  /* פינה עליונה של חלון או דלת שסומנה על שפת התמונה: הצילום חתך את הפתח, והוא ממשיך למעלה. היא קובעת רק ימין ושמאל, לא גובה (אייל 2.1.2027: החלון יצא נמוך ורחב) */
+  function cutTop(id, m) { return /^o:.*:[01]1$/.test(id) && !!m && m.v < 0.04; }
+
   function lowsOn(room, w) { return (room.openings || []).filter(function (o) { return o.wall === w && o.type === 'low'; }); }
   /* אילו קצוות של חצי הקיר צמודים לקיר הסמוך (התחלה, סוף). הם נשארים צמודים גם כשמידות החדר משתנות */
   function lowEnds(room, o) { return [(o.offset || 0) < 0.03, (o.offset || 0) + o.width > E.wallLen(room, o.wall) - 0.03]; }
@@ -46,7 +49,7 @@
         return;
       }
       if (o.type !== 'window' && o.type !== 'door') return;
-      var nm = o.type === 'door' ? 'דלת' : 'חלון';
+      var nm = o.type === 'door' ? o.pass ? 'מעבר' : 'דלת' : 'חלון';
       [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(function (q) {
         out.push({ id: 'o:' + o.id + ':' + q.join(''), kind: 'pt', wall: o.wall, name: nm + ', פינה ' + (q[1] ? 'עליונה' : 'תחתונה'), at: function (R) { var r = R.openings[i]; return wallPoint(R, o.wall, r.offset + q[0] * r.width, (r.sill || 0) + q[1] * r.height); } });
       });
@@ -117,7 +120,7 @@
     var SIG = 0.004; // דיוק הסימון ביד: 0.4% מגובה התמונה
     var residuals = function (p) {
       var r = roomOf(p), cs = cams.map(function (_, i) { return camOf(p, i); }), out = [];
-      res.forEach(function (q) { var a = views[q[0]].aspect, m = project(cs[q[0]], a, q[1].at(r, q[3] < 0 ? 0 : p[q[3]])); if (!m) { out.push(300, 300); return; } var sg = q[0] === 0 && q[1].id === last ? SIG / 4 : SIG; out.push(Math.max(-300, Math.min(300, (m.u - q[2].u) * a / sg)), Math.max(-300, Math.min(300, (m.v - q[2].v) / sg))); });
+      res.forEach(function (q) { var a = views[q[0]].aspect, m = project(cs[q[0]], a, q[1].at(r, q[3] < 0 ? 0 : p[q[3]])); if (!m) { out.push(300, 300); return; } var sg = q[0] === 0 && q[1].id === last ? SIG / 4 : SIG; out.push(Math.max(-300, Math.min(300, (m.u - q[2].u) * a / sg)), Math.max(-300, Math.min(300, (cutTop(q[1].id, q[2]) ? 0 : m.v - q[2].v) / sg))); });
       grids.forEach(function (g, i) { if (!g) return; var vw = views[i], at = { x: p[g.x], y: p[g.y], k: g.k }; [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(function (c, n) { var m = project(cs[i], vw.aspect, gridPoint(at, T, c[0] * vw.tiles.nx, c[1] * vw.tiles.ny)), t = vw.marks[GRID[n]]; if (!m) { out.push(300, 300); return; } out.push(Math.max(-300, Math.min(300, (m.u - t.u) * vw.aspect / SIG)), Math.max(-300, Math.min(300, (m.v - t.v) / SIG))); }); });
       // סימון על קו נשאר בין שני קצות הקו, כדי שהקיר יגיע עד אליו ולא ייגמר לפניו
       res.forEach(function (q) { if (q[3] < 0) return; var t = p[q[3]], n = q[1].len(r); out.push((t < 0 ? t : t > n ? t - n : 0) / 0.01); });
@@ -148,11 +151,11 @@
     if (!(opts || {}).quick) [[-20, 0], [20, 0], [0, -12], [0, 12]].forEach(function (d) { var p = vars.slice(); cams.forEach(function (c) { p[c.yaw] += d[0]; p[c.pitch] += d[1]; }); var t = run(p); if (t.c < (start ? best.c * 0.7 - 1 : best.c - 1e-6)) best = t; });
     var p = best.p, r = roomOf(p), cs = views.map(function (_, i) { return camOf(p, i); });
     var gridOf = function (i) { return grids[i] && { x: p[grids[i].x], y: p[grids[i].y], k: grids[i].k }; };
-    var err = views.map(function (vw, i) { var s = 0, n = 0; res.forEach(function (q) { if (q[0] !== i) return; var m = project(cs[i], vw.aspect, q[1].at(r, q[3] < 0 ? 0 : p[q[3]])); n++; s += m ? Math.pow((m.u - q[2].u) * vw.aspect, 2) + Math.pow(m.v - q[2].v, 2) : 1; }); if (grids[i]) [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(function (c, k) { var m = project(cs[i], vw.aspect, gridPoint(gridOf(i), T, c[0] * vw.tiles.nx, c[1] * vw.tiles.ny)), t = vw.marks[GRID[k]]; n++; s += m ? Math.pow((m.u - t.u) * vw.aspect, 2) + Math.pow(m.v - t.v, 2) : 1; }); return n ? Math.sqrt(s / n) : 0; });
+    var err = views.map(function (vw, i) { var s = 0, n = 0; res.forEach(function (q) { if (q[0] !== i) return; var m = project(cs[i], vw.aspect, q[1].at(r, q[3] < 0 ? 0 : p[q[3]])); n++; s += m ? Math.pow((m.u - q[2].u) * vw.aspect, 2) + (cutTop(q[1].id, q[2]) ? 0 : Math.pow(m.v - q[2].v, 2)) : 1; }); if (grids[i]) [[0, 0], [1, 0], [1, 1], [0, 1]].forEach(function (c, k) { var m = project(cs[i], vw.aspect, gridPoint(gridOf(i), T, c[0] * vw.tiles.nx, c[1] * vw.tiles.ny)), t = vw.marks[GRID[k]]; n++; s += m ? Math.pow((m.u - t.u) * vw.aspect, 2) + Math.pow(m.v - t.v, 2) : 1; }); return n ? Math.sqrt(s / n) : 0; });
     // strain: כמה נאלצנו לחרוג ממה שסביר (גובה עין, עדשה, מידות). מעל 2.5 כנראה נקודה אחת סומנה לא במקום
     var strain = 0; for (var i = 0; i < nHard; i++) if (!told.some(function (t) { return t[0] === i; })) strain = Math.max(strain, Math.abs(p[i] - prior[i][0]) / prior[i][1]);
     // איפה כל סימון יושב על הקו שלו, וכמה הוא רחוק מהמקום שסומן
-    var on = views.map(function () { return {}; }); res.forEach(function (q) { var m = project(cs[q[0]], views[q[0]].aspect, q[1].at(r, q[3] < 0 ? 0 : p[q[3]])); if (m) on[q[0]][q[1].id] = { u: m.u, v: m.v, off: Math.sqrt(Math.pow((m.u - q[2].u) * views[q[0]].aspect, 2) + Math.pow(m.v - q[2].v, 2)) }; });
+    var on = views.map(function () { return {}; }); res.forEach(function (q) { var m = project(cs[q[0]], views[q[0]].aspect, q[1].at(r, q[3] < 0 ? 0 : p[q[3]])); if (m) on[q[0]][q[1].id] = { u: m.u, v: m.v, off: Math.sqrt(Math.pow((m.u - q[2].u) * views[q[0]].aspect, 2) + (cutTop(q[1].id, q[2]) ? 0 : Math.pow(m.v - q[2].v, 2))) }; });
     var conflict = told.filter(function (t) { return Math.abs(p[t[0]] - t[2]) > 0.05 * t[2]; }).map(function (t) { return t[1]; }).filter(function (k, i, a) { return a.indexOf(k) === i; });
     return { on: on, conflict: conflict, room: r, cams: cs, err: err, strain: strain, cost: best.c, grids: views.map(function (_, i) { return gridOf(i); }) };
   }
@@ -167,7 +170,7 @@
     var out = [], on = function (id) { return (marks || []).some(function (m) { return Object.keys(m || {}).some(function (k) { return k.split(':')[1] === id; }); }); };
     var push = function (k, v) { out.push({ key: k, name: RULES[k][0], val: v, lo: RULES[k][1], hi: RULES[k][2] }); };
     (cams || []).forEach(function (c) { push('cam', c.h); });
-    (room.openings || []).forEach(function (o) { if (!on(o.id)) return; if (o.type === 'door') { push('door', o.width); push('doorH', o.height); } else if (o.type === 'window') push('sill', o.sill || 0); else if (o.type === 'low') push('low', o.sill); });
+    (room.openings || []).forEach(function (o) { if (!on(o.id)) return; if (o.pass) return; if (o.type === 'door') { push('door', o.width); push('doorH', o.height); } else if (o.type === 'window') push('sill', o.sill || 0); else if (o.type === 'low') push('low', o.sill); });
     return out;
   }
   function tileCheck(tile, refs, sizes) {
@@ -205,7 +208,19 @@
     m /= w * h; for (i = 0; i < out.length; i++) { out[i] -= m; v += out[i] * out[i]; } v = Math.sqrt(v) || 1; for (i = 0; i < out.length; i++) out[i] /= v; return out;
   }
   function sameScene(a, b, w, h) { var p = edgeMap(a, w, h), q = edgeMap(b, w, h), s = 0; for (var i = 0; i < p.length; i++) s += p[i] * q[i]; return s; }
+  /* כמה זז אזור בהדמיה לעומת התלת-ממד, כדי שהשלטים ישבו על מה שצויר. a, b = גווני אפור w×h, box = [u0, v0, u1, v1], skip = אזורים שקיימים רק בתלת-ממד (השלטים עצמם) */
+  function grad(a, w, h) { var g = new Float32Array(w * h); for (var y = 1; y < h - 1; y++) for (var x = 1; x < w - 1; x++) { var i = y * w + x; g[i] = Math.min(60, Math.hypot(a[i + 1] - a[i - 1], a[i + w] - a[i - w])); } return g; }
+  function localShift(ga, gb, w, h, box, skip, max) {
+    var x0 = Math.max(1, Math.floor(box[0] * w)), x1 = Math.min(w - 2, Math.ceil(box[2] * w)), y0 = Math.max(1, Math.floor(box[1] * h)), y1 = Math.min(h - 2, Math.ceil(box[3] * h)), pts = [], M = Math.round((max || 0.05) * w);
+    for (var y = y0; y <= y1; y += 2) for (var x = x0; x <= x1; x += 2) { var u = x / w, v = y / h; if ((skip || []).some(function (q) { return u > q[0] && u < q[2] && v > q[1] && v < q[3]; })) continue; pts.push(x, y); }
+    var n = pts.length / 2, zero = { dx: 0, dy: 0, s: 0, s0: 0 }; if (n < 60) return zero;
+    var score = function (dx, dy) { var sa = 0, sb = 0, aa = 0, bb = 0, ab = 0, c = 0; for (var k = 0; k < pts.length; k += 2) { var X = pts[k] + dx, Y = pts[k + 1] + dy; if (X < 1 || Y < 1 || X >= w - 1 || Y >= h - 1) continue; var p = ga[pts[k + 1] * w + pts[k]], q = gb[Y * w + X]; sa += p; sb += q; aa += p * p; bb += q * q; ab += p * q; c++; } if (c < n * 0.6) return -1; var d = Math.sqrt((aa - sa * sa / c) * (bb - sb * sb / c)); return d > 1e-6 ? (ab - sa * sb / c) / d : -1; };
+    var s0 = score(0, 0), best = { s: s0, x: 0, y: 0 }, t = function (X, Y) { var s = score(X, Y) - 0.0015 * Math.hypot(X, Y); if (s > best.s) best = { s: s, x: X, y: Y }; };
+    for (var dy = -M; dy <= M; dy += 2) for (var dx = -M; dx <= M; dx += 2) t(dx, dy);
+    var bx = best.x, by = best.y; for (dy = -1; dy <= 1; dy++) for (dx = -1; dx <= 1; dx++) t(bx + dx, by + dy);
+    return best.s > 0.25 && best.s > s0 + 0.04 ? { dx: best.x / w, dy: best.y / h, s: best.s, s0: s0 } : { dx: 0, dy: 0, s: s0, s0: s0 };
+  }
   var scaleCam = function (c, k) { return Object.assign({}, c, { x: c.x * k, y: c.y * k, h: c.h * k }); };
   function strength(room, marks) { var hs = {}, g = GRID.every(function (k) { return (marks || {})[k]; }); handles(room).forEach(function (h) { hs[h.id] = h; }); return Object.keys(marks || {}).reduce(function (a, k) { return a + (GRID.indexOf(k) >= 0 ? (g ? 0.5 : 0) : !hs[k] ? 0 : hs[k].kind === 'pt' ? 2 : 1); }, 0); }
-  return { GRID: GRID, SIZES: SIZES, gridPoint: gridPoint, floorPoint: floorPoint, references: references, scaleRoom: scaleRoom, scaleCam: scaleCam, camBad: camBad, sameScene: sameScene, SAME: 0.5, tileCheck: tileCheck, project: project, handles: handles, fit: fit, strength: strength, NEED: 7 };
+  return { cutTop: cutTop, GRID: GRID, SIZES: SIZES, gridPoint: gridPoint, floorPoint: floorPoint, references: references, scaleRoom: scaleRoom, scaleCam: scaleCam, camBad: camBad, sameScene: sameScene, grad: grad, localShift: localShift, SAME: 0.5, tileCheck: tileCheck, project: project, handles: handles, fit: fit, strength: strength, NEED: 7 };
 });
