@@ -1030,9 +1030,17 @@ export function createScene(host) {
   }
   /* במבט החופשי קיר שרואים מבחוץ הוא שקוף, ולכן גם מה שתלוי עליו מוסתר: אחרת רואים את גב הלוח במקום את החדר */
   const behind = w => !!w && { N: -camera.position.z > room0.W, S: camera.position.z > 0, E: camera.position.x > room0.L, W: camera.position.x < 0 }[w];
+  // רהיט גבוה שעומד על הקיר הזה (ספרייה) מסתיר את כל החדר בגב שלו, ולכן הוא שקוף: רואים שהוא שם ורואים דרכו
+  const ghostMat = new THREE.MeshBasicMaterial({ color: 0x8fa3ad, transparent: true, opacity: 0.07, depthWrite: false });
+  function ghost(g, on) {
+    if (!!g.userData.ghost === on) return; g.userData.ghost = on;
+    g.traverse(o => { if (!o.isMesh) return; if (on) { o.userData.solid = o.material; o.material = ghostMat; } else if (o.userData.solid) { o.material = o.userData.solid; delete o.userData.solid; } });
+  }
   function hideBacks() {
-    const now = new Set(mode === 'orbit' && room0 ? items0.filter(i => C[i.code] && (C[i.code].wallMount || C[i.code].type === 'panel') && behind(i.wall)).map(i => i.id) : []);
+    const now = new Set(), thru = new Set();
+    if (mode === 'orbit' && room0) items0.forEach(i => { const c = C[i.code]; if (!c || !behind(i.wall)) return; if (c.wallMount || c.type === 'panel') now.add(i.id); else if (E.itemSize(i).h >= 1.1) thru.add(i.id); });
     backs.forEach(id => { if (!now.has(id) && groups[id]) groups[id].visible = true; }); now.forEach(id => { if (groups[id]) groups[id].visible = false; }); backs = now;
+    Object.entries(groups).forEach(([id, g]) => ghost(g, thru.has(id)));
   }
   function setOrbit(yaw) {
     homeYaw = yaw == null ? null : yaw; mode = 'orbit'; controls.enabled = true; showOutside(false); camera.fov = 50; camera.updateProjectionMatrix();
@@ -1122,7 +1130,7 @@ export function createScene(host) {
   /* מה נמצא מתחת לסמן: פריט, קיר (עם הגובה), רצפה */
   function pick(cx, cy) {
     setRay(cx, cy);
-    const hits = ray.intersectObjects(Object.values(groups).concat(wallMeshes), true);
+    const hits = ray.intersectObjects(Object.values(groups).filter(g => g.visible && !g.userData.ghost).concat(wallMeshes), true);
     let id = null, wall = null;
     for (const h of hits) {
       let o = h.object; while (o && !o.userData.itemId && !o.userData.wall) o = o.parent;
@@ -1158,7 +1166,7 @@ export function createScene(host) {
     Object.entries(groups).forEach(([k, g]) => g.traverse(o => { if (o.isMesh && o.material && o.material.emissive) { if (!o.userData.m0) o.userData.m0 = o.material; o.material = k === id ? o.userData.m0.clone() : o.userData.m0; if (k === id) { o.material.emissive = new THREE.Color(0x2563eb); o.material.emissiveIntensity = 0.35; } } }));
   }
   function setOrbitEnabled(v) { if (mode === 'orbit') controls.enabled = v; }
-  return { update, hidden: id => backs.has(id), cutaway, setCamera, setOrbit, setTop, snapshot, signLayer, view, resize, dispose, pick, pickWall, project, setOnFrame, floorAt, moveItem, placeItem, highlight, ready, setOrbitEnabled, canvas: el, scene, camera, get mode() { return mode; } };
+  return { update, hidden: id => backs.has(id), behind: w => mode === 'orbit' && !!room0 && behind(w), cutaway, setCamera, setOrbit, setTop, snapshot, signLayer, view, resize, dispose, pick, pickWall, project, setOnFrame, floorAt, moveItem, placeItem, highlight, ready, setOrbitEnabled, canvas: el, scene, camera, get mode() { return mode; } };
 }
 
 /* תמונה ממוזערת של פריט מהקטלוג (לגלריה). renderer אחד משותף, תוצאות נשמרות */

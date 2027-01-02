@@ -58,3 +58,8 @@ console.log('OK design-rules', DR.VERSION, codes.length + ' codes');
   const p = v => E.renderPrompt(gan(), r.items, '', E.stageLook({}, 'gan'), { view: v, photo: true }), v = { items: {}, walls: { N: { share: 0.3, u: 0.5 } }, fronts: ['E'], windows: 1 };
   assert.ok(/RIGHT side of this space is OPEN/.test(p(Object.assign({ open: { E: 'right' } }, v))) && !/is OPEN, there is no wall/.test(p(Object.assign({ open: {} }, v))));
 }
+{ // הפרויקט האמיתי של אייל (2.1.2027): נישה 3.6×3.9 פתוחה במזרח, חלון בצפון. קיר הכוח מול הצד הפתוח; לא על חשבון מקומות ישיבה
+  const niche = (L, W, offset, width) => ({ L, W, H: 2.8, open: ['E'], centralWall: null, openings: [{ id: 'o1', wall: 'N', type: 'window', offset, width, sill: 1.1, height: 1.2, depth: 0 }] }), pr = E.stagePrefs({}, 'gan'), seats = r => r.items.filter(i => E.CATALOG[i.code].type === 'chair').length;
+  [[3.6, 3.9, 1, 1.8], [3.6, 3.4, 1, 1.8], [3.6, 3, 0.4, 1.4]].forEach(a => assert.strictEqual(LS.bestLayout(niche(...a), pr).centralWall, 'W', a.join()));
+  const r = niche(4, 3.6, 1, 1.8); assert.ok(seats(LS.bestLayout(r, pr)) >= seats(LS.bestLayout(Object.assign({}, r, { centralWall: 'S' }), pr)));
+}
