@@ -1468,7 +1468,7 @@ function view3d() {
   }
   scene3.update(P.room, P.items, P.centralWall, P.look);
   const lblHost = document.createElement('div'); lblHost.className = 'lbls'; host.appendChild(lblHost);
-  const paintL = () => { lblHost.innerHTML = showLabels() ? labelsHtml(labelsFor(scene3, P.items).concat(sideLabels(scene3))) : ''; };
+  const paintL = () => { lblHost.innerHTML = showLabels() ? labelsHtml(labelsFor(scene3, P.items.filter(i => !scene3.hidden(i.id))).concat(sideLabels(scene3))) : ''; };
   scene3.setOnFrame(paintL);
   $('lblOn').onchange = () => { P.showLabels = $('lblOn').checked; save(); scene3.setOnFrame(paintL); };
   let match = null;
