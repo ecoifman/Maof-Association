@@ -90,9 +90,9 @@ const store = {
   /* כמה שינויים רצופים נכתבים פעם אחת, רבע שנייה אחרי האחרון. flush כותב מיד: כשעוזבים את הדף, עוברים לשונית או טוענים פרויקט */
   pending: null, flying: null, epoch: 0, timer: 0, busy: Promise.resolve(), failed: 0, // flying = נכתב ברגע זה
   put(id, json) { localStorage.setItem(LSK + 'p_' + id, json); },
-  flush() { clearTimeout(store.timer); return (store.busy = store.busy.then(store.write, store.write)); },
-  async write() {
-    const p = store.pending; if (!p) return; store.pending = null; store.flying = p; const ep = store.epoch, ok = () => !store.gone.has(p.id) && ep === store.epoch; // leave כתב בינתיים מצב חדש יותר? לא דורסים
+  flush() { clearTimeout(store.timer); return (store.busy = store.busy.then(() => store.write())); },
+  async write(was) { // was = החדר שעזבנו: pending כבר שייך לחדר הבא
+    const p = was || store.pending; if (!p) return; if (!was) store.pending = null; store.flying = p; const ep = store.epoch, ok = () => !store.gone.has(p.id) && ep === store.epoch; // leave כתב בינתיים מצב חדש יותר? לא דורסים
     const { json, imgs } = pics.split(p); // צילום מצב לפני כל המתנה
     try {
       try { await pics.put(imgs); if (ok()) store.put(p.id, json); }
@@ -112,7 +112,7 @@ const store = {
   gone: new Set(),
   save(p) {
     p.updated = Date.now();
-    if (store.pending && store.pending !== p) store.flush();
+    if (store.pending && store.pending.id !== p.id) { const was = store.pending; store.busy = store.busy.then(() => store.write(was)); } // בלי זה השינוי האחרון בחדר הקודם הלך לאיבוד במעבר מהיר
     store.pending = p; clearTimeout(store.timer);
     if (localStorage.getItem(LSK + 'p_' + p.id) == null) store.flush(); else store.timer = setTimeout(store.flush, 250);
     const ix = store.index(), row = ix.list.find(r => r.id === p.id);
@@ -436,7 +436,7 @@ function renderHeader() {
 const NO_NAME = 'חדר חדש', unnamed = n => !String(n || '').trim() || /^חדר חדש( \d+)?$/.test(String(n).trim());
 const freeRoom = (name, id) => freeName(store.index().list.filter(r => r.id !== id), name);
 function useRoom(p) {
-  P = p; themeShots = {}; designerRun = null; const ix = store.index(); ix.cur = p.id; store.saveIndex(ix); fixNiche(P); fixFloor(P); save(); go('room');
+  P = p; themeShots = {}; designerRun = null; const ix = store.index(); ix.cur = p.id; store.saveIndex(ix); fixNiche(P); fixPower(P); fixFloor(P); save(); go('room');
 }
 async function openRoom(id) { if (id === P.id) return true; const p = await store.load(id); if (p) useRoom(p); else toast('החדר לא נטען. נסו לרענן את הדף'); return !!p; }
 function renameRoom(id, v) { // מחזיר את השם שנקבע. שם ריק לא נשמר, ושם שכבר קיים מקבל מספר
@@ -705,6 +705,19 @@ function fixNiche(p) {
   const next = E.provenOpen(p.room, photoYaws()); if (!next) return;
   p.nicheSeen = true; p.nicheFix = Object.assign(snapshot(), { layoutVer: p.layoutVer, prompt: p.prompt || null }); pushHistory();
   E.setOpen(p.room, next); relayoutToRoom(p); p.lastDesign = null; p.prompt = null;
+}
+/* נישה ששמורה עם קיר כוח שלא מול הצד הפתוח (אייל 2.1.2027, 3 פעמים: "עדיין מראה חלון בצד ימין במקום צד פתוח"): כדי לראות את קיר הכוח היה צריך
+   להסתכל מהצד הפתוח, ואז קיר החלון מימין. מסודר מחדש פעם אחת לחדר, עם דרך חזרה, ורק אם הסידור החדש באמת שם את קיר הכוח ממול */
+function fixPower(p) {
+  if (!p || p.powerSeen || p.askStage || !LS || !p.prefs || p.prefs.stage !== 'gan' || (p.room.open || []).length !== 1 || p.room.centralWall || !(p.items || []).length || p.centralWall === OPP[p.room.open[0]]) return;
+  p.powerSeen = true; if (layoutFor(p.room, p.prefs).centralWall !== OPP[p.room.open[0]]) return;
+  const was = Object.assign(snapshot(), { layoutVer: p.layoutVer }); pushHistory(); relayoutToRoom(p); p.powerFix = was; p.lastDesign = null; p.prompt = null;
+}
+function powerHtml() {
+  return P.powerFix ? `<div class="fitbox"><b>קיר הכוח עבר לקיר שמול הצד הפתוח.</b> כך רואים אותו מהכיוון של התמונה, יחד עם הצד הפתוח. החדר סודר מחדש.<div class="row"><button class="btn sm" data-power="ok">מצוין</button><button class="btn ghost sm" data-power="back">להחזיר למה שהיה</button></div></div>` : '';
+}
+function bindPower(refresh) {
+  document.querySelectorAll('[data-power]').forEach(b => b.onclick = () => { const q = P.powerFix; delete P.powerFix; if (b.dataset.power === 'back') { delete q.open; Object.assign(P, q); P.lastDesign = null; themeShots = {}; } save(); refresh(); });
 }
 function nicheHtml() {
   if (!P.nicheFix) return ''; const R = P.room, o = R.open || [], f = o[0], ms = P.measured || {}, w = f && E.wallLen(R, f), d = f && (f === 'N' || f === 'S' ? R.W : R.L);
@@ -1524,7 +1537,7 @@ function view3d() {
   const cam = (photoSel && (P.photos.find(p => p.id === photoSel) || {}).cam) || { x: r2(P.room.L / 2), y: 0.4, h: 1.5, yaw: 0, pitch: -8, fov: 60 };
   $('main').innerHTML = `<div class="grid">
     <div>
-      ${nicheHtml()}${sidesHtml()}<div id="palCard">${paletteCardHtml()}</div>
+      ${nicheHtml()}${powerHtml()}${sidesHtml()}<div id="palCard">${paletteCardHtml()}</div>
       <details class="card more"><summary>הוספת פריטים בגרירה</summary>
         <p class="hint">גוררים פריט לתוך החדר בתלת-ממד. פריטי קיר ושלטים נצמדים לקיר שעליו משחררים. בתוך החדר: לחיצה בוחרת, גרירה מזיזה, R מסובב, Delete מוחק.</p>
         <div class="row" style="gap:6px"><input id="gq" placeholder="חיפוש פריט…" style="flex:1"><select id="gcat" style="width:auto">${GAL_CATS.map((c, i) => `<option value="${i}"${i === galCat ? ' selected' : ''}>${c[0]}</option>`).join('')}</select></div>
@@ -1544,7 +1557,7 @@ function view3d() {
       </details></details>
     </div>
     <div><div class="row" style="margin-bottom:8px"><button class="btn" id="r3d">✨ הדמיה מהזווית הזו</button><button class="btn ghost" id="real3d" title="תאורה אמיתית על הסידור המדויק, במחשב שלך, בלי קרדיטים">☀️ תמונה ריאליסטית</button><label class="hint"><input type="checkbox" id="lblOn"${showLabels() ? ' checked' : ''}> 🏷 תוויות הסבר</label><span class="hint">שולח את התלת-ממד כפי שהוא מוצג עכשיו${photoSel ? ' יחד עם התמונה הנבחרת' : ''} ל-Higgsfield. הגדלים והמיקומים נשמרים.</span></div>
-    <div class="row views" role="group" aria-label="מבט"><button class="btn ghost sm" data-view="0">קיר הכוח</button>${secondWall() ? `<button class="btn ghost sm" data-view="1">${E.isCorner(P.room) ? 'הקיר השני' : 'קיר ההשראה'}</button>` : ''}<button class="btn ghost sm" data-view="top">מבט מלמעלה</button></div>
+    <div class="row views" role="group" aria-label="מבט"><button class="btn ghost sm" data-view="0">קיר הכוח</button>${secondWall() ? `<button class="btn ghost sm" data-view="1">${E.isCorner(P.room) ? 'הקיר השני' : 'קיר ההשראה'}</button>` : ''}<button class="btn ghost sm" data-view="top">${P.photos.some(p => p.cam) ? 'מכיוון התמונה' : 'מבט מלמעלה'}</button></div>
     <div id="three">${photoSel ? `<img class="overlay" id="ov" src="${(P.photos.find(p => p.id === photoSel) || {}).data}" style="opacity:.7">` : ''}</div>
     <p class="hint">כל הגדלים בסצנה במטרים אמיתיים מהקטלוג. הצבעים לפי המראה שנבחר לחדר.</p></div></div>`;
   bindNiche(view3d);
@@ -1556,14 +1569,17 @@ function view3d() {
   }
   scene3.update(P.room, P.items, P.centralWall, P.look);
   const lblHost = document.createElement('div'); lblHost.className = 'lbls'; host.appendChild(lblHost);
-  const paintL = () => { lblHost.innerHTML = showLabels() ? labelsHtml(labelsFor(scene3, P.items).concat(sideLabels(scene3))) : ''; };
+  // מסתובבים לצד הפתוח ומסתכלים ממנו פנימה: "ימין" על המסך הוא כבר לא הימין של התמונה, ולכן אומרים איפה עומדים
+  const fromHost = document.createElement('div'); fromHost.className = 'from3d'; host.appendChild(fromHost); let fromW = null;
+  const paintFrom = () => { const w = (P.room.open || []).find(o => scene3.behind(o)) || null; if (w === fromW) return; fromW = w; fromHost.innerHTML = w ? `<span>מבט מהצד הפתוח (${esc((sideNames().find(n => n[0] === w) || [])[1] || '')}) פנימה</span><button class="btn ghost sm">חזרה לכיוון התמונה</button>` : ''; if (w) fromHost.querySelector('button').onclick = () => scene3.setOrbit(orbitYaw); };
+  const paintL = () => { paintFrom(); lblHost.innerHTML = showLabels() ? labelsHtml(labelsFor(scene3, P.items.filter(i => !scene3.hidden(i.id))).concat(sideLabels(scene3))) : ''; };
   scene3.setOnFrame(paintL);
   $('lblOn').onchange = () => { P.showLabels = $('lblOn').checked; save(); scene3.setOnFrame(paintL); };
   let match = null;
   const readCam = () => { const c = {}; ['x', 'y', 'h', 'yaw', 'pitch', 'fov'].forEach(k => { c[k] = +$('c_' + k).value; $('v_' + k).textContent = c[k]; }); return c; };
   const front = P.photos.find(p => p.cam), orbitYaw = front ? front.cam.yaw : null;
   if (photoSel) scene3.setCamera(cam); else scene3.setOrbit(orbitYaw);
-  bindSides();
+  bindSides(); bindPower(view3d);
   ['x', 'y', 'h', 'yaw', 'pitch', 'fov'].forEach(k => $('c_' + k).oninput = () => { const c = readCam(); scene3.setCamera(c); if (match) match.set(c); });
   $('opac').oninput = () => { if ($('ov')) $('ov').style.opacity = $('opac').value; };
   $('orbit').onclick = () => { photoSel = null; view3d(); };
@@ -2332,7 +2348,7 @@ document.addEventListener('visibilitychange', checkVersion); setInterval(checkVe
   const ix = store.index();
   P = ix.cur && await store.load(ix.cur);
   setTimeout(() => store.tidy().catch(() => {}), 8000);
-  if (!P) P = newProject(true); fixNiche(P); fixFloor(P);
+  if (!P) P = newProject(true); fixNiche(P); fixPower(P); fixFloor(P);
   save(); // שומר גם עדכון גרסה של פרויקט ישן
   go('room');
 })();

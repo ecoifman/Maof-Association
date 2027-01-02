@@ -759,7 +759,7 @@ export function createScene(host) {
   sun.shadow.camera.left = sun.shadow.camera.bottom = -6; sun.shadow.camera.right = sun.shadow.camera.top = 6; sun.shadow.bias = -0.0005;
   scene.add(sun); scene.add(sun.target);
   let roomGroup = new THREE.Group(); scene.add(roomGroup);
-  let mode = 'orbit', photoCam = null, room0 = null, cw0 = null, groups = {}, wallMeshes = [], frontMeshes = [], items0 = [];
+  let backs = new Set(), mode = 'orbit', photoCam = null, room0 = null, cw0 = null, groups = {}, wallMeshes = [], frontMeshes = [], items0 = [];
 
   function resize() {
     const r = host.getBoundingClientRect(); if (!r.width) return;
@@ -801,7 +801,7 @@ export function createScene(host) {
     if (dirty) {
       const dt = now - lastFrame; if (lastFrame && dt < 1000) { slow = slow * 0.8 + dt * 0.2; if (slow > 45) setLow(true); }
       lastFrame = now;
-      dirty = false; renderer.shadowMap.needsUpdate = shadowDirty; shadowDirty = false;
+      hideBacks(); dirty = false; renderer.shadowMap.needsUpdate = shadowDirty; shadowDirty = false;
       renderer.render(scene, camera); if (onFrame) onFrame();
     } else {
       lastFrame = 0;
@@ -991,7 +991,7 @@ export function createScene(host) {
   function showOutside(v) { roomGroup.children.forEach(o => { const u = o.userData; if (u.outside || u.ext) o.visible = v; if (u.own || u.edge) o.visible = !v; if (u.low) { o.material.transparent = !v; o.material.opacity = v ? 1 : 0.35; o.material.depthWrite = v; o.material.needsUpdate = true; } }); } // במבט החופשי המחיצה שקופה למחצה, כדי שלא תסתיר את החדר
   function setCamera(cam) {
     photoCam = Object.assign({ x: 1, y: 1, h: 1.5, yaw: 0, pitch: -5, fov: 60 }, cam);
-    mode = 'photo'; controls.enabled = false; showOutside(true);
+    mode = 'photo'; hideBacks(); controls.enabled = false; showOutside(true);
     const yaw = photoCam.yaw * Math.PI / 180, pit = photoCam.pitch * Math.PI / 180;
     camera.position.copy(P(photoCam.x, photoCam.y, photoCam.h));
     camera.fov = photoCam.fov; camera.updateProjectionMatrix();
@@ -1009,8 +1009,8 @@ export function createScene(host) {
   /* yaw = כיוון התמונה: המבט הראשון מאותו צד כמו התמונה, כך שמה שפתוח מימין בתמונה פתוח מימין גם כאן */
   let homeYaw = null;
   function orbitHome() {
-    const q = homeYaw == null ? null : ['N', 'E', 'S', 'W'][((Math.round(homeYaw / 90) % 4) + 4) % 4], back = q && { N: 'S', S: 'N', E: 'W', W: 'E' }[q];
-    if (q && back !== cw0) { // קיר הכוח מאחורי המצלמה: היו רואים את הגב שלו, ולכן נשארים במבט הרגיל
+    const q = homeYaw == null ? null : ['N', 'E', 'S', 'W'][((Math.round(homeYaw / 90) % 4) + 4) % 4];
+    if (q) { // תמיד מכיוון התמונה, גם כשקיר הכוח מאחורי המצלם: אחרת הצד הפתוח הוא הצד של הצופה, וקיר החלון נראה מימין (אייל 2.1.2027)
       const v = { N: [0, 1], S: [0, -1], E: [-1, 0], W: [1, 0] }[q], m = Math.max(room0.L, room0.W);
       camera.position.set(room0.L / 2 + v[0] * m * 1.25, 0.9 + m * 0.62, -room0.W / 2 + v[1] * m * 1.25); controls.target.set(room0.L / 2, 0.8, -room0.W / 2); return;
     }
@@ -1024,13 +1024,27 @@ export function createScene(host) {
   /* מבט על: מעל מרכז החדר, הקירות והתקרה שקופים מבחוץ. צפון למעלה, כמו בתוכנית הקומה */
   function setTop() {
     if (!room0) return; const L = room0.L, W = room0.W, H = room0.H || 2.8, t = Math.tan(16 * Math.PI / 180);
-    mode = 'top'; controls.enabled = false; showOutside(false); camera.fov = 32; camera.updateProjectionMatrix();
+    mode = 'top'; hideBacks(); controls.enabled = false; showOutside(false); camera.fov = 32; camera.updateProjectionMatrix();
     camera.position.set(L / 2, H + 1.05 * Math.max(W / 2 / t, L / 2 / t / camera.aspect), -W / 2 + 0.01); camera.lookAt(L / 2, 0, -W / 2);
     invalidate(false);
   }
+  /* במבט החופשי קיר שרואים מבחוץ הוא שקוף, ולכן גם מה שתלוי עליו מוסתר: אחרת רואים את גב הלוח במקום את החדר */
+  const behind = w => !!w && { N: -camera.position.z > room0.W, S: camera.position.z > 0, E: camera.position.x > room0.L, W: camera.position.x < 0 }[w];
+  // רהיט גבוה שעומד על הקיר הזה (ספרייה) מסתיר את כל החדר בגב שלו, ולכן הוא שקוף: רואים שהוא שם ורואים דרכו
+  const ghostMat = new THREE.MeshBasicMaterial({ color: 0x8fa3ad, transparent: true, opacity: 0.07, depthWrite: false });
+  function ghost(g, on) {
+    if (!!g.userData.ghost === on) return; g.userData.ghost = on;
+    g.traverse(o => { if (!o.isMesh) return; if (on) { o.userData.solid = o.material; o.material = ghostMat; } else if (o.userData.solid) { o.material = o.userData.solid; delete o.userData.solid; } });
+  }
+  function hideBacks() {
+    const now = new Set(), thru = new Set();
+    if (mode === 'orbit' && room0) items0.forEach(i => { const c = C[i.code]; if (!c || !behind(i.wall)) return; if (c.wallMount || c.type === 'panel') now.add(i.id); else if (E.itemSize(i).h >= 1.1) thru.add(i.id); });
+    backs.forEach(id => { if (!now.has(id) && groups[id]) groups[id].visible = true; }); now.forEach(id => { if (groups[id]) groups[id].visible = false; }); backs = now;
+    Object.entries(groups).forEach(([id, g]) => ghost(g, thru.has(id)));
+  }
   function setOrbit(yaw) {
     homeYaw = yaw == null ? null : yaw; mode = 'orbit'; controls.enabled = true; showOutside(false); camera.fov = 50; camera.updateProjectionMatrix();
-    if (room0) orbitHome();
+    if (room0) { orbitHome(); hideBacks(); }
     invalidate(false);
   }
   /* opts.hideSigns: שלטי CNC (כותרת, שלטי אזור, לוגו) מוסתרים רק בצילום הזה, כדי שמודל ההדמיה יקבל קיר נקי ולא ימציא עברית.
@@ -1116,7 +1130,7 @@ export function createScene(host) {
   /* מה נמצא מתחת לסמן: פריט, קיר (עם הגובה), רצפה */
   function pick(cx, cy) {
     setRay(cx, cy);
-    const hits = ray.intersectObjects(Object.values(groups).concat(wallMeshes), true);
+    const hits = ray.intersectObjects(Object.values(groups).filter(g => g.visible && !g.userData.ghost).concat(wallMeshes), true);
     let id = null, wall = null;
     for (const h of hits) {
       let o = h.object; while (o && !o.userData.itemId && !o.userData.wall) o = o.parent;
@@ -1152,7 +1166,7 @@ export function createScene(host) {
     Object.entries(groups).forEach(([k, g]) => g.traverse(o => { if (o.isMesh && o.material && o.material.emissive) { if (!o.userData.m0) o.userData.m0 = o.material; o.material = k === id ? o.userData.m0.clone() : o.userData.m0; if (k === id) { o.material.emissive = new THREE.Color(0x2563eb); o.material.emissiveIntensity = 0.35; } } }));
   }
   function setOrbitEnabled(v) { if (mode === 'orbit') controls.enabled = v; }
-  return { update, cutaway, setCamera, setOrbit, setTop, snapshot, signLayer, view, resize, dispose, pick, pickWall, project, setOnFrame, floorAt, moveItem, placeItem, highlight, ready, setOrbitEnabled, canvas: el, scene, camera, get mode() { return mode; } };
+  return { update, hidden: id => backs.has(id), behind: w => mode === 'orbit' && !!room0 && behind(w), cutaway, setCamera, setOrbit, setTop, snapshot, signLayer, view, resize, dispose, pick, pickWall, project, setOnFrame, floorAt, moveItem, placeItem, highlight, ready, setOrbitEnabled, canvas: el, scene, camera, get mode() { return mode; } };
 }
 
 /* תמונה ממוזערת של פריט מהקטלוג (לגלריה). renderer אחד משותף, תוצאות נשמרות */
