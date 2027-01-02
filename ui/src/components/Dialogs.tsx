@@ -1,15 +1,17 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 
 import { ringOf } from '@/components/Fleet'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Visor } from '@/components/Visor'
 import { t } from '@/lib/i18n'
 import {
-  addHeadset, answerConfirm, closeHeadset, headsetVideo, playHere, positionOf, removeHeadset, restartHere,
-  setAddOpen, stateText, stopHere, type State,
+  addHeadset, answerConfirm, closeHeadset, groupsOf, headsetVideo, playHere, positionOf, removeHeadset, restartHere,
+  setAddOpen, setHeadsetGroup, stateText, stopHere, type Headset, type State,
 } from '@/lib/store'
+import { cn } from '@/lib/utils'
 
 /** Remembers the last non-empty value so a closing dialog keeps its content. */
 function useLast<T>(value: T | null | undefined): T | undefined {
@@ -61,6 +63,7 @@ export function HeadsetDialog({ s, shots }: { s: State; shots: Record<string, st
   if (!h) return null
   const v = headsetVideo(s)
   const app = !!s.session.package
+  const file = app ? '' : s.session.file || ''
   const src = s.shotsOn ? shots[h.serial] : undefined
   const pos = positionOf(h)
   const state = stateText(h) + (pos ? ' ' + pos : '') +
@@ -72,19 +75,55 @@ export function HeadsetDialog({ s, shots }: { s: State; shots: Record<string, st
         <DialogTitle><bdi>{h.name}</bdi></DialogTitle>
         <DialogDescription>{state}</DialogDescription>
         <div className="mt-5 grid gap-2.5">
-          {(app || v) && (
+          {(app || file || v) && (
             <Button variant="default" className="whitespace-normal" disabled={s.busy} onClick={playHere}>
-              {app ? t('launchHere', { n: s.session.name }) : t('playHere', { n: v!.name })}
+              {app ? t('launchHere', { n: s.session.name }) : t('playHere', { n: file || v!.name })}
             </Button>
           )}
-          {!app && v && <Button className="whitespace-normal" disabled={s.busy} onClick={restartHere}>{t('restartHere')}</Button>}
+          {!app && !file && v && <Button className="whitespace-normal" disabled={s.busy} onClick={restartHere}>{t('restartHere')}</Button>}
           <Button variant="destructive" className="whitespace-normal" disabled={s.busy} onClick={stopHere}>
             {t(app ? 'closeHere' : 'stopHere')}
           </Button>
+          <GroupField key={h.serial + '|' + (h.group || '')} h={h} groups={groupsOf(s.fleet)} />
           <Button onClick={closeHeadset}>{t('close')}</Button>
           <Button variant="link" size="sm" onClick={removeHeadset}>{t('removeHeadset')}</Button>
         </div>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** The headset's group: type a new name, or pick one that is already in use. */
+function GroupField({ h, groups }: { h: Headset; groups: string[] }) {
+  const current = h.group || ''
+  const [name, setName] = useState(current)
+  const save = () => { if (name.trim() !== current) setHeadsetGroup(name) }
+  return (
+    <div className="my-1.5 grid gap-1.5 border-y py-4">
+      <Label htmlFor="hgroup">{t('group')}</Label>
+      <div className="flex gap-2">
+        <Input id="hgroup" className="min-w-0 flex-1" maxLength={40} placeholder={t('groupHint')} autoComplete="off" value={name}
+          onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') save() }} />
+        <Button disabled={name.trim() === current} onClick={save}>{t('save')}</Button>
+      </div>
+      {(groups.length > 0) && (
+        <div role="group" aria-label={t('groupExisting')} className="mt-1 flex flex-wrap gap-1.5">
+          {groups.map(g => <Chip key={g} on={g === current} onClick={() => setHeadsetGroup(g)}><bdi>{g}</bdi></Chip>)}
+          {current && <Chip on={false} onClick={() => setHeadsetGroup('')}>{t('noGroup')}</Chip>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button aria-pressed={on} onClick={onClick}
+      className={cn(
+        'min-h-8 max-w-full truncate rounded-md border px-3 text-sm transition-colors',
+        on ? 'border-transparent bg-foreground font-medium text-background' : 'text-muted-foreground hover:text-foreground',
+      )}>
+      {children}
+    </button>
   )
 }

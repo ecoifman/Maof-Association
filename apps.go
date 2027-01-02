@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -29,8 +30,12 @@ type Session struct {
 	Package      string `json:"package"`
 	Name         string `json:"name"`
 	RemainingSec int    `json:"remaining_sec"`
-	// VideoID is the video sent to the whole fleet, when no app is running.
+	// VideoID is the video sent to the whole audience, when no app is running;
+	// File is the video file sent to it instead.
 	VideoID string `json:"video_id"`
+	File    string `json:"file"`
+	// Group names the audience when it is one group and not the whole fleet.
+	Group string `json:"group"`
 }
 
 type session struct {
@@ -136,6 +141,10 @@ func appVars(pkg string) *strings.Replacer { return strings.NewReplacer("{{APP}}
 // again when the time is up. The boundary is left on: games need it.
 // With serials it reopens the app on those headsets and leaves the clock alone.
 func (f *Fleet) LaunchApp(ctx context.Context, pkg string, minutes int, serials ...string) ([]Result, error) {
+	return f.launchApp(ctx, pkg, minutes, Target{Serials: serials})
+}
+
+func (f *Fleet) launchApp(ctx context.Context, pkg string, minutes int, t Target) ([]Result, error) {
 	var app App
 	for _, a := range f.Apps() {
 		if a.Package == pkg {
@@ -146,13 +155,13 @@ func (f *Fleet) LaunchApp(ctx context.Context, pkg string, minutes int, serials 
 		return nil, errors.New("האפליקציה לא ברשימה. הוסף אותה קודם")
 	}
 	c := f.snapshot()
-	if len(serials) > 0 {
-		return f.each(ctx, c.LaunchCommands, appVars(pkg), "האפליקציה הופעלה", serials...), nil
+	if !t.whole() {
+		return f.each(ctx, c.LaunchCommands, appVars(pkg), "האפליקציה הופעלה", t.Serials...), nil
 	}
-	f.forget()
+	f.forget(t.Serials...)
 	f.endSession()
-	f.setVideo("")
-	res := f.each(ctx, c.LaunchCommands, appVars(pkg), "האפליקציה הופעלה")
+	f.setShow("", "", Target{})
+	res := f.each(ctx, c.LaunchCommands, appVars(pkg), "האפליקציה הופעלה", t.Serials...)
 
 	s := &session{app: app}
 	f.mu.Lock()
@@ -164,11 +173,14 @@ func (f *Fleet) LaunchApp(ctx context.Context, pkg string, minutes int, serials 
 			current := f.session == s
 			f.mu.Unlock()
 			if current {
-				f.StopApp(context.Background())
+				f.stopApp(context.Background(), t)
 			}
 		})
 	}
 	f.session = s
+	if t.Group != "" {
+		f.group, f.scope = t.Group, slices.Clone(t.Serials)
+	}
 	f.mu.Unlock()
 	return res, nil
 }
@@ -185,25 +197,31 @@ func (f *Fleet) endSession() (App, bool) {
 		s.timer.Stop()
 	}
 	f.session = nil
+	f.group, f.scope = "", nil
 	return s.app, true
 }
 
 // StopApp closes the launched app on every headset and ends the session.
 // With serials it closes it on those headsets only; the session goes on.
 func (f *Fleet) StopApp(ctx context.Context, serials ...string) []Result {
+	return f.stopApp(ctx, Target{Serials: serials})
+}
+
+func (f *Fleet) stopApp(ctx context.Context, t Target) []Result {
 	c := f.snapshot()
-	if len(serials) > 0 {
+	if !f.covers(t) {
+		// Single headsets, or a group that is only part of the audience.
 		pkg := f.Session().Package
 		if pkg == "" {
 			return []Result{}
 		}
-		return f.each(ctx, c.AppStopCommands, appVars(pkg), "האפליקציה נסגרה", serials...)
+		return f.each(ctx, c.AppStopCommands, appVars(pkg), "האפליקציה נסגרה", t.Serials...)
 	}
 	app, ok := f.endSession()
 	if !ok {
 		return []Result{}
 	}
-	return f.each(ctx, c.AppStopCommands, appVars(app.Package), "האפליקציה נסגרה")
+	return f.each(ctx, c.AppStopCommands, appVars(app.Package), "האפליקציה נסגרה", t.Serials...)
 }
 
 // Session describes what is launched right now.
@@ -211,9 +229,9 @@ func (f *Fleet) Session() Session {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.session == nil {
-		return Session{RemainingSec: -1, VideoID: f.video}
+		return Session{RemainingSec: -1, VideoID: f.video, File: f.file, Group: f.group}
 	}
-	s := Session{Package: f.session.app.Package, Name: f.session.app.Name, RemainingSec: -1}
+	s := Session{Package: f.session.app.Package, Name: f.session.app.Name, RemainingSec: -1, Group: f.group}
 	if !f.session.ends.IsZero() {
 		s.RemainingSec = max(0, int(time.Until(f.session.ends).Round(time.Second)/time.Second))
 	}

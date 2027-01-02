@@ -169,12 +169,16 @@ func (f *Fleet) Screenshot(ctx context.Context, serial string) ([]byte, error) {
 // Restart closes the player and opens the video again from its beginning,
 // leaving the boundary off and the screens awake.
 func (f *Fleet) Restart(ctx context.Context, videoID string, serials ...string) []Result {
+	return f.restart(ctx, videoID, Target{Serials: serials})
+}
+
+func (f *Fleet) restart(ctx context.Context, videoID string, t Target) []Result {
 	c := f.snapshot()
-	f.forget(serials...)
-	if len(serials) == 0 {
+	f.forget(t.Serials...)
+	if t.whole() {
 		f.endSession()
-		f.setVideo(videoID)
+		f.setShow(videoID, "", t)
 	}
 	cmds := append([]string{"am force-stop {{PKG}}"}, c.PlayCommands...)
-	return f.each(ctx, cmds, f.playVars(c, videoID), "הסרטון הופעל מההתחלה", serials...)
+	return f.each(ctx, cmds, f.playVars(c, videoID), "הסרטון הופעל מההתחלה", t.Serials...)
 }

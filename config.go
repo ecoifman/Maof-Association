@@ -15,6 +15,8 @@ type Headset struct {
 	Name   string `json:"name"`
 	Serial string `json:"serial"`
 	IP     string `json:"ip"`
+	// Group is an optional short name shared by headsets that are run together.
+	Group string `json:"group,omitempty"`
 }
 
 // Config is stored as config.json next to the executable. The command lists
@@ -33,6 +35,15 @@ type Config struct {
 	LaunchCommands  []string `json:"launch_commands"`
 	AppStopCommands []string `json:"app_stop_commands"`
 	Apps            []App    `json:"apps"`
+	// PushTimeoutSec limits copying one video file to one headset. Files are
+	// gigabytes, so it is far longer than TimeoutSec.
+	PushTimeoutSec int `json:"push_timeout_sec"`
+	// FilePlayCommands open a video file that was copied to the headset;
+	// FileStopCommands leave its player and turn the screen off. {{FILE}} is
+	// the file's full path on the headset, already inside single quotes: write
+	// it without quotes of your own.
+	FilePlayCommands []string `json:"file_play_commands"`
+	FileStopCommands []string `json:"file_stop_commands"`
 }
 
 // Video is one entry of the operator's saved list.
@@ -87,6 +98,22 @@ func DefaultConfig() Config {
 		},
 		AppStopCommands: []string{"am force-stop {{APP}}"},
 		Apps:            []App{},
+		PushTimeoutSec:  1800,
+		FilePlayCommands: []string{
+			fileCheckLine,
+			"setprop debug.oculus.guardian_pause 1",
+			"input keyevent KEYCODE_WAKEUP",
+			"am broadcast -a com.oculus.vrpowermanager.prox_close",
+			"am start -a android.intent.action.VIEW -d file://{{FILE}} -t video/mp4",
+		},
+		// Like StopCommands, but the player is left with the home key: which
+		// app plays the file is the headset's choice, so there is no package
+		// to force-stop.
+		FileStopCommands: []string{
+			"input keyevent KEYCODE_HOME",
+			"input keyevent KEYCODE_SLEEP",
+			"setprop debug.oculus.guardian_pause 0",
+		},
 	}
 }
 
@@ -135,6 +162,15 @@ func LoadConfig(path string) (Config, error) {
 	}
 	if len(onDisk.AppStopCommands) > 0 {
 		c.AppStopCommands = onDisk.AppStopCommands
+	}
+	if onDisk.PushTimeoutSec > 0 {
+		c.PushTimeoutSec = onDisk.PushTimeoutSec
+	}
+	if len(onDisk.FilePlayCommands) > 0 {
+		c.FilePlayCommands = onDisk.FilePlayCommands
+	}
+	if len(onDisk.FileStopCommands) > 0 {
+		c.FileStopCommands = onDisk.FileStopCommands
 	}
 	if onDisk.Apps != nil {
 		c.Apps = onDisk.Apps

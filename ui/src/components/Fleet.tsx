@@ -1,16 +1,17 @@
-import { BatteryFull, BatteryLow, BatteryMedium, Check, Plus, RefreshCw, X } from 'lucide-react'
+import { BatteryFull, BatteryLow, BatteryMedium, Check, Plus, RefreshCw, Users, X } from 'lucide-react'
 import { motion } from 'motion/react'
 
 import { ClosesIn, useRemaining } from '@/components/Countdown'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Visor, type Ring } from '@/components/Visor'
 import { I18N, srv, t } from '@/lib/i18n'
 import {
-  anyLive, dismissFailed, failedHeadsets, needs, openHeadset, positionOf, refreshAll, retryFailed, setAddOpen,
-  setShotsOn, sortedFleet, stateOf, stateText, type Headset, type Result, type State,
+  anyLive, dismissFailed, failedHeadsets, groupsOf, needs, openHeadset, positionOf, refreshAll, retryFailed, setAddOpen,
+  setGroup, setShotsOn, sortedFleet, stateOf, stateText, type Headset, type Result, type State,
 } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
@@ -42,6 +43,7 @@ export function Fleet({ s, shots }: { s: State; shots: Record<string, string> })
         <h2 className="text-lg font-semibold">{t('headsets')}</h2>
         {live > 0 && <Badge variant="live">{t('statLive', { n: live })}</Badge>}
         {warn > 0 && <Badge variant="alert">{t('statWarn', { n: warn })}</Badge>}
+        <TargetPicker s={s} />
         <div className="flex-1" />
         <div className="flex items-center gap-2">
           <Switch id="shots" checked={s.shotsOn} onCheckedChange={setShotsOn} />
@@ -62,14 +64,39 @@ export function Fleet({ s, shots }: { s: State; shots: Record<string, string> })
           </div>
         )}
         {sortedFleet(s).map(h => (
-          <Tile key={h.serial} h={h} result={s.results[h.name]} src={s.shotsOn ? shots[h.serial] : undefined} />
+          <Tile key={h.serial} h={h} result={s.results[h.name]} src={s.shotsOn ? shots[h.serial] : undefined}
+            aside={!!s.group && h.group !== s.group} />
         ))}
       </div>
     </section>
   )
 }
 
-function Tile({ h, result, src }: { h: Headset; result?: Result; src?: string }) {
+/** Chooses who the big actions go to: every headset, or one group. Shown once a group exists. */
+function TargetPicker({ s }: { s: State }) {
+  const groups = groupsOf(s.fleet)
+  if (!groups.length) return null
+  return (
+    <Select dir={s.lang === 'he' ? 'rtl' : 'ltr'} value={s.group ? 'g:' + s.group : 'all'}
+      onValueChange={v => setGroup(v === 'all' ? '' : v.slice(2))}>
+      <SelectTrigger aria-label={t('target')} title={t('target')}
+        className={cn('min-h-9 w-auto max-w-full gap-2 py-1 text-sm', s.group && 'border-primary text-primary')}>
+        <Users className="size-4 shrink-0" />
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="all">{t('allHeadsets')} ({s.fleet.length})</SelectItem>
+        {groups.map(g => (
+          <SelectItem key={g} value={'g:' + g}>
+            <bdi>{g}</bdi> ({s.fleet.filter(h => h.group === g).length})
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+function Tile({ h, result, src, aside }: { h: Headset; result?: Result; src?: string; aside: boolean }) {
   const pos = positionOf(h)
   const label = stateText(h) + (pos ? ' ' + pos : '')
   const low = h.battery >= 0 && h.battery < 20
@@ -80,7 +107,7 @@ function Tile({ h, result, src }: { h: Headset; result?: Result; src?: string })
       transition={{ type: 'spring', duration: 0.45, bounce: 0.12 }}
       aria-label={h.name + ', ' + label}
       onClick={() => openHeadset(h.serial)}
-      className="group flex flex-col rounded-xl p-1.5 text-start"
+      className={cn('group flex flex-col rounded-xl p-1.5 text-start transition-opacity', aside && 'opacity-40 hover:opacity-100 focus-visible:opacity-100')}
     >
       <Visor src={src} ring={ringOf(h, result)} className={cn('transition-opacity', !h.connected && 'opacity-55')} />
       <span className="mt-2.5 block w-full px-1.5">
@@ -98,7 +125,10 @@ function Tile({ h, result, src }: { h: Headset; result?: Result; src?: string })
             </span>
           )}
         </span>
-        <span dir="ltr" className="mt-1 block text-left text-sm text-muted-foreground/80 tabular-nums rtl:text-right">{h.ip}</span>
+        <span className="mt-1 flex flex-wrap gap-x-2 text-sm text-muted-foreground/80">
+          <span dir="ltr" className="tabular-nums">{h.ip}</span>
+          {h.group && <span className="inline-flex min-w-0 items-center gap-1"><Users className="size-3.5 shrink-0" /><bdi className="truncate">{h.group}</bdi></span>}
+        </span>
         {result && !result.ok ? (
           <span className="mt-1 block text-sm break-words text-[#ffb3ae]">{srv(result.message)}</span>
         ) : !h.connected ? (
@@ -143,14 +173,15 @@ function Guide({ s }: { s: State }) {
 
 function NowBar({ s }: { s: State }) {
   const remaining = useRemaining(s.session, s.sessionAt)
-  if (!s.session.package && !s.session.video_id) return null
+  if (!s.session.package && !s.session.video_id && !s.session.file) return null
   const live = anyLive(s.fleet)
   const v = s.videos.find(v => v.id === s.session.video_id)
   return (
     <div className={cn('mb-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md border px-4 py-2.5', live && 'border-live/45')}>
       <span className={cn('size-2 shrink-0 rounded-full', live ? 'pulse-live bg-live' : 'bg-input')} />
       <span className="text-muted-foreground">{t(s.session.package ? 'runningNow' : 'nowPlaying')}</span>
-      <b className="min-w-0 truncate font-medium"><bdi>{s.session.package ? s.session.name : v ? v.name : s.session.video_id}</bdi></b>
+      <b className="min-w-0 truncate font-medium"><bdi>{s.session.package ? s.session.name : s.session.file || (v ? v.name : s.session.video_id)}</bdi></b>
+      {s.session.group && <Badge><Users className="size-3.5" /><bdi>{s.session.group}</bdi></Badge>}
       {s.session.package && remaining >= 0 && (
         <span className="text-muted-foreground"><ClosesIn sec={remaining} template={I18N[s.lang].closesIn} /></span>
       )}

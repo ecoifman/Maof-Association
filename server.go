@@ -48,6 +48,12 @@ func NewServer(f *Fleet, port int) http.Handler {
 	mux.HandleFunc("GET /api/screen/{serial}", s.screen)
 	mux.HandleFunc("POST /api/headsets", s.add)
 	mux.HandleFunc("DELETE /api/headsets/{serial}", s.remove)
+	mux.HandleFunc("PUT /api/headsets/{serial}/group", s.setGroup)
+	mux.HandleFunc("GET /api/files", s.files)
+	mux.HandleFunc("POST /api/files/send", s.sendFile)
+	mux.HandleFunc("POST /api/files/play", s.playFile)
+	mux.HandleFunc("POST /api/files/stop", s.stopFile)
+	mux.HandleFunc("DELETE /api/files/{name}", s.deleteFile)
 	return s.guard(mux)
 }
 
@@ -98,11 +104,11 @@ func (s *server) status(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) play(w http.ResponseWriter, r *http.Request) {
-	s.start(w, r, s.f.Play)
+	s.start(w, r, s.f.play)
 }
 
 func (s *server) restart(w http.ResponseWriter, r *http.Request) {
-	s.start(w, r, s.f.Restart)
+	s.start(w, r, s.f.restart)
 }
 
 func (s *server) screen(w http.ResponseWriter, r *http.Request) {
@@ -131,10 +137,28 @@ func cleanSerials(in []string) []string {
 	return out
 }
 
-func (s *server) start(w http.ResponseWriter, r *http.Request, action func(context.Context, string, ...string) []Result) {
+// targetBody is the part of a request that says which headsets it is for:
+// serials alone for single headsets, serials with the name of their group
+// when the group was chosen as the audience on the page.
+type targetBody struct {
+	Serials []string `json:"serials"`
+	Group   string   `json:"group"`
+}
+
+func (b targetBody) target() Target {
+	t := Target{Serials: cleanSerials(b.Serials)}
+	if g := strings.TrimSpace(b.Group); len(t.Serials) > 0 && len([]rune(g)) <= 40 {
+		t.Group = g
+	}
+	return t
+}
+
+const msgNoHeadsets = "עדיין לא נוספו משקפות. חבר משקפת בכבל ולחץ \"הוסף משקפת\""
+
+func (s *server) start(w http.ResponseWriter, r *http.Request, action func(context.Context, string, Target) []Result) {
 	var body struct {
-		URL     string   `json:"url"`
-		Serials []string `json:"serials"`
+		URL string `json:"url"`
+		targetBody
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, "בקשה לא תקינה")
@@ -146,22 +170,132 @@ func (s *server) start(w http.ResponseWriter, r *http.Request, action func(conte
 		return
 	}
 	if s.f.Count() == 0 {
-		writeErr(w, http.StatusBadRequest, "עדיין לא נוספו משקפות. חבר משקפת בכבל ולחץ \"הוסף משקפת\"")
+		writeErr(w, http.StatusBadRequest, msgNoHeadsets)
 		return
 	}
 	s.op.Lock()
 	defer s.op.Unlock()
-	writeJSON(w, http.StatusOK, action(r.Context(), id, cleanSerials(body.Serials)...))
+	writeJSON(w, http.StatusOK, action(r.Context(), id, body.target()))
 }
 
 func (s *server) stop(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Serials []string `json:"serials"`
-	}
+	var body targetBody
 	json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
 	s.op.Lock()
 	defer s.op.Unlock()
-	writeJSON(w, http.StatusOK, s.f.Stop(r.Context(), cleanSerials(body.Serials)...))
+	writeJSON(w, http.StatusOK, s.f.stop(r.Context(), body.target()))
+}
+
+func (s *server) setGroup(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Group string `json:"group"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "בקשה לא תקינה")
+		return
+	}
+	h, err := s.f.SetGroup(r.PathValue("serial"), body.Group)
+	if errors.Is(err, errUnknownHeadset) {
+		writeErr(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, h)
+}
+
+func (s *server) files(w http.ResponseWriter, r *http.Request) {
+	fl, err := s.f.Files(r.Context())
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, fl)
+}
+
+// fileBody is a request about one file of the videos folder.
+type fileBody struct {
+	Name string `json:"name"`
+	targetBody
+}
+
+// fileRequest reads a request about a file and refuses it when there is
+// nothing to act on.
+func (s *server) fileRequest(w http.ResponseWriter, r *http.Request) (fileBody, bool) {
+	var body fileBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, "בקשה לא תקינה")
+		return body, false
+	}
+	if !validFileName(body.Name) {
+		writeErr(w, http.StatusBadRequest, errBadFileName.Error())
+		return body, false
+	}
+	if s.f.Count() == 0 {
+		writeErr(w, http.StatusBadRequest, msgNoHeadsets)
+		return body, false
+	}
+	return body, true
+}
+
+func (s *server) sendFile(w http.ResponseWriter, r *http.Request) {
+	body, ok := s.fileRequest(w, r)
+	if !ok {
+		return
+	}
+	s.op.Lock()
+	defer s.op.Unlock()
+	res, err := s.f.SendFile(r.Context(), body.Name, body.target().Serials...)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *server) playFile(w http.ResponseWriter, r *http.Request) {
+	body, ok := s.fileRequest(w, r)
+	if !ok {
+		return
+	}
+	s.op.Lock()
+	defer s.op.Unlock()
+	res, err := s.f.PlayFile(r.Context(), body.Name, body.target())
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *server) stopFile(w http.ResponseWriter, r *http.Request) {
+	var body targetBody
+	json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+	s.op.Lock()
+	defer s.op.Unlock()
+	writeJSON(w, http.StatusOK, s.f.StopFile(r.Context(), body.target()))
+}
+
+func (s *server) deleteFile(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if !validFileName(name) {
+		writeErr(w, http.StatusBadRequest, errBadFileName.Error())
+		return
+	}
+	var serials []string
+	if q := r.URL.Query().Get("serials"); q != "" {
+		serials = cleanSerials(strings.Split(q, ","))
+	}
+	s.op.Lock()
+	defer s.op.Unlock()
+	res, err := s.f.DeleteFile(r.Context(), name, serials...)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (s *server) add(w http.ResponseWriter, r *http.Request) {
@@ -277,9 +411,9 @@ func (s *server) removeApp(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) launchApp(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Package string   `json:"package"`
-		Minutes int      `json:"minutes"`
-		Serials []string `json:"serials"`
+		Package string `json:"package"`
+		Minutes int    `json:"minutes"`
+		targetBody
 	}
 	json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
 	if body.Minutes < 0 || body.Minutes > 600 {
@@ -287,12 +421,12 @@ func (s *server) launchApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.f.Count() == 0 {
-		writeErr(w, http.StatusBadRequest, "עדיין לא נוספו משקפות. חבר משקפת בכבל ולחץ \"הוסף משקפת\"")
+		writeErr(w, http.StatusBadRequest, msgNoHeadsets)
 		return
 	}
 	s.op.Lock()
 	defer s.op.Unlock()
-	res, err := s.f.LaunchApp(r.Context(), body.Package, body.Minutes, cleanSerials(body.Serials)...)
+	res, err := s.f.launchApp(r.Context(), body.Package, body.Minutes, body.target())
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
@@ -301,13 +435,11 @@ func (s *server) launchApp(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) stopApp(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Serials []string `json:"serials"`
-	}
+	var body targetBody
 	json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
 	s.op.Lock()
 	defer s.op.Unlock()
-	writeJSON(w, http.StatusOK, s.f.StopApp(r.Context(), cleanSerials(body.Serials)...))
+	writeJSON(w, http.StatusOK, s.f.stopApp(r.Context(), body.target()))
 }
 
 // titleLookup asks YouTube for a video's title; empty when it cannot.

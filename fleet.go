@@ -34,7 +34,20 @@ type Status struct {
 	// when the headset is not connected. PositionSec is -1 when unknown.
 	Viewing     string `json:"viewing"`
 	PositionSec int    `json:"position_sec"`
+	// Group is the headset's group; empty when it has none.
+	Group string `json:"group"`
 }
+
+// Target is who an action goes to. No serials: every headset. Serials with a
+// Group name: those headsets are the whole audience of the action (a group
+// chosen on the page), so what is running is recorded for them. Serials
+// alone: single headsets being put right; what is running is left alone.
+type Target struct {
+	Serials []string
+	Group   string
+}
+
+func (t Target) whole() bool { return len(t.Serials) == 0 || t.Group != "" }
 
 // Fleet runs commands on every registered headset in parallel.
 type Fleet struct {
@@ -48,12 +61,18 @@ type Fleet struct {
 	finished map[string]bool // ran to the end; screen turned off
 	session  *session        // app launched on the fleet, if any
 	minute   time.Duration   // length of a session minute; shortened in tests
-	video    string          // id of the video sent to the whole fleet, if any
+	video    string          // id of the video sent to the whole audience, if any
+	file     string          // name of the video file sent to the whole audience, if any
+	// The audience of what is running (video, file or app): the group's
+	// name and its serials. Empty when it is the whole fleet.
+	group string
+	scope []string
+	files map[string]string // per headset serial: the video file it was told to play
 }
 
 func NewFleet(cfgPath string, cfg Config, r Runner) *Fleet {
 	return &Fleet{cfgPath: cfgPath, cfg: cfg, r: r, settle: 2 * time.Second,
-		played: map[string]bool{}, finished: map[string]bool{}, minute: time.Minute}
+		played: map[string]bool{}, finished: map[string]bool{}, files: map[string]string{}, minute: time.Minute}
 }
 
 func target(h Headset) string { return h.IP + ":" + adbPort }
@@ -124,6 +143,13 @@ func failure(out string, err error) string {
 // each runs the command list on every headset in parallel. A headset stops at
 // its first failing command; other headsets are unaffected.
 func (f *Fleet) each(ctx context.Context, commands []string, vars *strings.Replacer, okMsg string, serials ...string) []Result {
+	return f.eachDo(serials, func(c Config, h Headset) Result {
+		return f.runOn(ctx, c, h, commands, vars, okMsg)
+	})
+}
+
+// eachDo runs do on every headset in parallel, or on the given ones only.
+func (f *Fleet) eachDo(serials []string, do func(c Config, h Headset) Result) []Result {
 	c := f.snapshot()
 	if len(serials) > 0 {
 		var chosen []Headset
@@ -140,7 +166,7 @@ func (f *Fleet) each(ctx context.Context, commands []string, vars *strings.Repla
 		wg.Add(1)
 		go func(i int, h Headset) {
 			defer wg.Done()
-			res[i] = f.runOn(ctx, c, h, commands, vars, okMsg)
+			res[i] = do(c, h)
 		}(i, h)
 	}
 	wg.Wait()
@@ -182,29 +208,74 @@ func (f *Fleet) forget(serials ...string) {
 	if len(serials) == 0 {
 		clear(f.played)
 		clear(f.finished)
+		clear(f.files)
 	}
 	for _, s := range serials {
 		delete(f.played, s)
 		delete(f.finished, s)
+		delete(f.files, s)
 	}
 }
 
-func (f *Fleet) setVideo(id string) {
+// setShow records the video or the file sent to the whole audience t; both
+// empty when nothing is showing.
+func (f *Fleet) setShow(video, file string, t Target) {
 	f.mu.Lock()
-	f.video = id
-	f.mu.Unlock()
+	defer f.mu.Unlock()
+	f.video, f.file = video, file
+	f.group, f.scope = "", nil
+	if (video != "" || file != "") && t.Group != "" {
+		f.group, f.scope = t.Group, slices.Clone(t.Serials)
+	}
+}
+
+// covers reports whether t takes in everyone that what is running was sent to.
+func (f *Fleet) covers(t Target) bool {
+	if len(t.Serials) == 0 {
+		return true
+	}
+	if t.Group == "" {
+		return false
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.scope != nil {
+		for _, s := range f.scope {
+			if !slices.Contains(t.Serials, s) {
+				return false
+			}
+		}
+		return true
+	}
+	for _, h := range f.cfg.Headsets {
+		if !slices.Contains(t.Serials, h.Serial) {
+			return false
+		}
+	}
+	return true
+}
+
+// inScope reports whether the headset is part of the audience of what is running.
+func (f *Fleet) inScope(serial string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.scope == nil || slices.Contains(f.scope, serial)
 }
 
 // Play opens the video on every headset. videoID must already be validated.
 // With serials it acts on those headsets only.
 func (f *Fleet) Play(ctx context.Context, videoID string, serials ...string) []Result {
+	return f.play(ctx, videoID, Target{Serials: serials})
+}
+
+func (f *Fleet) play(ctx context.Context, videoID string, t Target) []Result {
 	c := f.snapshot()
-	f.forget(serials...)
-	if len(serials) == 0 {
+	f.forget(t.Serials...)
+	if t.whole() {
 		f.endSession()
-		f.setVideo(videoID)
+		f.setShow(videoID, "", t)
 	}
-	return f.each(ctx, c.PlayCommands, f.playVars(c, videoID), "הסרטון נשלח", serials...)
+	return f.each(ctx, c.PlayCommands, f.playVars(c, videoID), "הסרטון נשלח", t.Serials...)
 }
 
 func (f *Fleet) playVars(c Config, videoID string) *strings.Replacer {
@@ -217,13 +288,17 @@ func (f *Fleet) playVars(c Config, videoID string) *strings.Replacer {
 
 // Stop closes the player and turns the screen off on every headset.
 func (f *Fleet) Stop(ctx context.Context, serials ...string) []Result {
+	return f.stop(ctx, Target{Serials: serials})
+}
+
+func (f *Fleet) stop(ctx context.Context, t Target) []Result {
 	c := f.snapshot()
-	f.forget(serials...)
-	if len(serials) == 0 {
+	f.forget(t.Serials...)
+	if f.covers(t) {
 		f.endSession()
-		f.setVideo("")
+		f.setShow("", "", Target{})
 	}
-	return f.each(ctx, c.StopCommands, strings.NewReplacer("{{PKG}}", c.Package), "נעצר", serials...)
+	return f.each(ctx, c.StopCommands, strings.NewReplacer("{{PKG}}", c.Package), "נעצר", t.Serials...)
 }
 
 // Release hands the headsets back for ordinary use: screen on, and sleeping
@@ -232,7 +307,7 @@ func (f *Fleet) Release(ctx context.Context) []Result {
 	c := f.snapshot()
 	f.forget()
 	f.endSession()
-	f.setVideo("")
+	f.setShow("", "", Target{})
 	return f.each(ctx, c.ReleaseCommands, strings.NewReplacer("{{PKG}}", c.Package), "חזרה למצב רגיל")
 }
 
@@ -314,7 +389,7 @@ func (f *Fleet) Status(ctx context.Context) []Status {
 		wg.Add(1)
 		go func(i int, h Headset) {
 			defer wg.Done()
-			s := Status{Name: h.Name, Serial: h.Serial, IP: h.IP, Battery: -1, PositionSec: -1}
+			s := Status{Name: h.Name, Serial: h.Serial, IP: h.IP, Group: h.Group, Battery: -1, PositionSec: -1}
 			if h.IP == "" {
 				st[i] = s
 				return
@@ -331,10 +406,19 @@ func (f *Fleet) Status(ctx context.Context) []Status {
 					s.Connected = false
 				} else {
 					parseStatus(out, c.Package, &s)
-					if app := f.Session().Package; app != "" {
+					if app := f.Session().Package; app != "" && f.inScope(h.Serial) {
 						s.Viewing, s.PositionSec = "left_app", -1
 						if s.Foreground == app {
 							s.Viewing = "in_app"
+						}
+					} else if f.playsFile(h.Serial) {
+						// The file plays in the headset's own player, whichever
+						// app that is: read the playback of the app in front.
+						if s.Viewing == "closed" && s.Foreground != "" {
+							parseStatus(out, s.Foreground, &s)
+							if s.Viewing == "open" {
+								s.Viewing, s.PositionSec = "closed", -1
+							}
 						}
 					} else {
 						f.watchEnd(ctx, c, h, &s)

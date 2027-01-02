@@ -75,6 +75,7 @@ func run() error {
 	cancel()
 
 	fleet := NewFleet(*cfgPath, cfg, runner)
+	os.MkdirAll(fleet.videosDir(), 0o755) // where the operator drops video files
 	fmt.Println("VR Control is running.")
 	fmt.Println("Control page:", url)
 	fmt.Println("Keep this window open. Close it to quit.")
