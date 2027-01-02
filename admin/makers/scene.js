@@ -921,7 +921,10 @@ export function createScene(host) {
       E.openGaps(room, wl).forEach(q => box(q[0], q[1], 0.002, 0.008, line, { edge: true }, 0, 0.05)); // קו החזית הפתוחה
       (room.openings || []).filter(o => o.wall === wl && E.isBorder(o)).forEach(o => {
         const t1 = Math.min(len, o.offset + o.width), key = { front: wl };
-        if (o.type === 'low') { const z = o.sill || 1.2, b = box(o.offset, t1, 0, z - 0.04, mat(col('wall'), bright(col('wall'))).clone(), key); b.castShadow = true; frontMeshes.push(b); b.userData.low = true; const cap = box(o.offset, t1, z - 0.04, z, mat(0xe9e6df, { roughness: 0.5 }), key, null, TH + 0.02); cap.castShadow = true; return; }
+        if (o.type === 'low') { // קיר אטום בצבע נפרד ומדף עליון רחב, שיראו אותו מיד (אייל 2.1.2027: "אני לא רואה בהדמיה חצי קיר")
+          const z = o.sill || 1.2, b = box(o.offset, t1, 0, z - 0.05, mat(0xc0b3a3, { emissive: 0xc0b3a3, emissiveIntensity: 0.08 }), key), cap = box(o.offset - (o.offset > 0.02 ? 0.03 : 0), t1, z - 0.05, z, mat(0xf3eee4, { roughness: 0.45 }), key, null, 0.24);
+          [b, cap].forEach(m => { m.castShadow = true; m.userData.low = wl; }); frontMeshes.push(b); return;
+        }
         // קטע קיר מלא: פונה פנימה, ומבחוץ שקוף כמו שאר הקירות
         const m = new THREE.Mesh(new THREE.PlaneGeometry(t1 - o.offset, H), mat(col('wall'), bright(col('wall')))), c = at((o.offset + t1) / 2, H / 2, 0); m.position.copy(c); m.lookAt(c.clone().sub(out)); m.receiveShadow = true; Object.assign(m.userData, key); roomGroup.add(m); frontMeshes.push(m);
         [o.offset, t1 - 0.012].forEach(t => box(t, t + 0.012, 0, H, wm, key)); box(o.offset, t1, -0.04, -0.002, line, { edge: true }); box(o.offset, t1, H + 0.002, H + 0.04, line, { edge: true });
@@ -988,7 +991,7 @@ export function createScene(host) {
   /* מצלמת "תמונה": x,y בתוכנית, h גובה עין, yaw (0 = מבט צפונה, 90 = מזרחה), pitch, fov אנכי */
   // הנוף מחוץ לחלונות נראה רק במבט מגובה עין; במבט-על הוא היה מסתיר את החדר
   // גם ההמשך אל תוך הגן מצויר רק שם; במבט החופשי רואים את המרחב עצמו עם קו הגבול שלו, ולא חלל גדול יותר
-  function showOutside(v) { roomGroup.children.forEach(o => { const u = o.userData; if (u.outside || u.ext) o.visible = v; if (u.own || u.edge) o.visible = !v; if (u.low) { o.material.transparent = !v; o.material.opacity = v ? 1 : 0.35; o.material.depthWrite = v; o.material.needsUpdate = true; } }); } // במבט החופשי המחיצה שקופה למחצה, כדי שלא תסתיר את החדר
+  function showOutside(v) { roomGroup.children.forEach(o => { const u = o.userData; if (u.outside || u.ext) o.visible = v; if (u.own || u.edge) o.visible = !v; }); }
   function setCamera(cam) {
     photoCam = Object.assign({ x: 1, y: 1, h: 1.5, yaw: 0, pitch: -5, fov: 60 }, cam);
     mode = 'photo'; hideBacks(); controls.enabled = false; showOutside(true);
@@ -1041,6 +1044,8 @@ export function createScene(host) {
     if (mode === 'orbit' && room0) items0.forEach(i => { const c = C[i.code]; if (!c || !behind(i.wall)) return; if (c.wallMount || c.type === 'panel') now.add(i.id); else if (E.itemSize(i).h >= 1.1) thru.add(i.id); });
     backs.forEach(id => { if (!now.has(id) && groups[id]) groups[id].visible = true; }); now.forEach(id => { if (groups[id]) groups[id].visible = false; }); backs = now;
     Object.entries(groups).forEach(([id, g]) => ghost(g, thru.has(id)));
+    // חצי קיר הוא קיר אטום; שקוף למחצה רק כשמסתכלים מאחוריו, כדי שלא יסתיר את החדר
+    roomGroup.children.forEach(o => { if (!o.userData.low) return; const t = mode === 'orbit' && behind(o.userData.low); if (o.material.transparent === t) return; o.material.transparent = t; o.material.opacity = t ? 0.35 : 1; o.material.depthWrite = !t; o.material.needsUpdate = true; });
   }
   function setOrbit(yaw) {
     homeYaw = yaw == null ? null : yaw; mode = 'orbit'; controls.enabled = true; showOutside(false); camera.fov = 50; camera.updateProjectionMatrix();
