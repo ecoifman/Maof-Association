@@ -51,3 +51,10 @@ const codes = DR.RULEBOOK.match(/\b[A-Z]\d{1,2}\b/g) || [];
 codes.forEach(c => assert.ok(E.CATALOG[c], 'rulebook code in catalog: ' + c));
 assert.ok(/60-30-10/.test(DR.RULEBOOK) && /מרחב המייקרים/.test(DR.RULEBOOK), 'rulebook core rules');
 console.log('OK design-rules', DR.VERSION, codes.length + ' codes');
+{ // אייל 2.1.2027: המחיצה הנמוכה "נשארת, ומשפיעה על הסידור של קיר הכוח" — קיר הכוח על הקיר המלא שממולה, ולא על חשבון פריטים
+  const gan = () => ({ L: 2.6, W: 4.7, H: 2.8, open: ['E'], openings: [{ id: 'w', wall: 'N', type: 'window', offset: 0.34, width: 1.43, sill: 1.19, height: 1.2, depth: 0 }, { id: 'l', wall: 'E', type: 'low', offset: 2.9, width: 1.8, sill: 1.18, height: 1.62, depth: 0 }] });
+  const pr = E.stagePrefs({ seating: 'zones', age: 'young', fill: true, corner: 'lego' }, 'gan'), r = LS.bestLayout(gan(), pr), has = c => r.items.some(i => i.code === c);
+  assert.strictEqual(r.centralWall, 'W'); assert.ok(has('LG1') && has('3.3') && has('5.3') && has('X6'), 'nothing was given up'); assert.ok(r.notes.some(n => /מול המחיצה הנמוכה/.test(n)));
+  const p = v => E.renderPrompt(gan(), r.items, '', E.stageLook({}, 'gan'), { view: v, photo: true }), v = { items: {}, walls: { N: { share: 0.3, u: 0.5 } }, fronts: ['E'], windows: 1 };
+  assert.ok(/RIGHT side of this space is OPEN/.test(p(Object.assign({ open: { E: 'right' } }, v))) && !/is OPEN, there is no wall/.test(p(Object.assign({ open: {} }, v))));
+}
