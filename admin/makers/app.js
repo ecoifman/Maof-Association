@@ -1412,11 +1412,31 @@ function paintPricing() {
 }
 
 /* ---------- שלב 3: תלת-ממד ---------- */
+/* מה יש בכל צד של החלל: קיר, פתוח או מחיצה נמוכה. הצדדים נקראים כמו שרואים אותם בתמונה הראשונה (אייל 2.1.2027: "כל הצד הימני פתוח") */
+const sideKind = w => E.isOpen(P.room, w) ? ((P.room.openings || []).some(o => o.wall === w && o.type === 'low') ? 'low' : 'open') : 'wall';
+function sideNames() {
+  const ph = P.photos.find(p => p.cam), ring = ['N', 'E', 'S', 'W']; if (!ph) return ring.map(w => [w, E.WALL_NAMES[w]]);
+  const k = ((Math.round(ph.cam.yaw / 90) % 4) + 4) % 4; return [['מימין בתמונה', 1], ['משמאל בתמונה', 3], ['ממול', 0], ['מאחורי המצלם', 2]].map(([n, d]) => [ring[(k + d) % 4], n]);
+}
+const sidesHtml = () => !(E.isCorner(P.room) || (P.prefs || {}).basic) ? '' : `<div class="card" id="sidesCard"><h3>מה יש בכל צד?</h3><div class="f3">${sideNames().map(([w, n]) => `<div class="f"><label for="sd${w}">${esc(n)}</label><select id="sd${w}" data-sd="${w}">${[['wall', 'קיר'], ['open', 'פתוח'], ['low', 'פתוח, עם מחיצה נמוכה']].map(([v, t]) => `<option value="${v}"${sideKind(w) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`).join('')}</div><p class="hint">שינוי כאן מסדר את החדר מחדש. ↶ בשלב 2 מחזיר.</p></div>`;
+function setSide(w, v) {
+  const open = (P.room.open || []).filter(x => x !== w).concat(v === 'wall' ? [] : [w]); if (open.length > 3) { toast('חייב להישאר לפחות קיר אחד'); return false; }
+  pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room));
+  ['openings', 'shut'].forEach(k => { if (P.room[k]) P.room[k] = P.room[k].filter(o => o.wall !== w || !E.isBorder(o)); });
+  E.setOpen(P.room, open); P.wallsSet = true; if (v === 'low') addLow(w);
+  relayoutToRoom(P); P.lastDesign = null; P.prompt = null; themeShots = {}; save(); return true;
+}
+function bindSides() { document.querySelectorAll('[data-sd]').forEach(s => s.onchange = () => { const w = s.dataset.sd; if (setSide(w, s.value)) toast(s.value === 'wall' ? 'הצד סומן כקיר, והחדר סודר מחדש' : 'הצד פתוח עכשיו, והחדר סודר מחדש', 5000); view3d(); }); }
+/* תווית על כל צד פתוח במבט החופשי, כדי שלא ייראה כמו קיר חסר */
+function sideLabels(sc) {
+  if (sc.mode !== 'orbit') return []; const R = P.room;
+  return (R.open || []).map(w => { const q = sc.project(...({ N: [R.L / 2, R.W], S: [R.L / 2, 0], E: [R.L, R.W / 2], W: [0, R.W / 2] }[w]), sideKind(w) === 'low' ? 1.3 : 0.1); return q.front && q.u > 0.02 && q.u < 0.98 && q.v > 0.05 && q.v < 0.98 ? { text: sideKind(w) === 'low' ? 'פתוח, מחיצה נמוכה' : 'צד פתוח', key: 'open', u: Math.min(0.9, Math.max(0.1, q.u)), v: q.v } : null; }).filter(Boolean);
+}
 function view3d() {
   const cam = (photoSel && (P.photos.find(p => p.id === photoSel) || {}).cam) || { x: r2(P.room.L / 2), y: 0.4, h: 1.5, yaw: 0, pitch: -8, fov: 60 };
   $('main').innerHTML = `<div class="grid">
     <div>
-      ${nicheHtml()}<div id="palCard">${paletteCardHtml()}</div>
+      ${nicheHtml()}${sidesHtml()}<div id="palCard">${paletteCardHtml()}</div>
       <details class="card more"><summary>הוספת פריטים בגרירה</summary>
         <p class="hint">גוררים פריט לתוך החדר בתלת-ממד. פריטי קיר ושלטים נצמדים לקיר שעליו משחררים. בתוך החדר: לחיצה בוחרת, גרירה מזיזה, R מסובב, Delete מוחק.</p>
         <div class="row" style="gap:6px"><input id="gq" placeholder="חיפוש פריט…" style="flex:1"><select id="gcat" style="width:auto">${GAL_CATS.map((c, i) => `<option value="${i}"${i === galCat ? ' selected' : ''}>${c[0]}</option>`).join('')}</select></div>
@@ -1448,16 +1468,18 @@ function view3d() {
   }
   scene3.update(P.room, P.items, P.centralWall, P.look);
   const lblHost = document.createElement('div'); lblHost.className = 'lbls'; host.appendChild(lblHost);
-  const paintL = () => { lblHost.innerHTML = showLabels() ? labelsHtml(labelsFor(scene3, P.items)) : ''; };
+  const paintL = () => { lblHost.innerHTML = showLabels() ? labelsHtml(labelsFor(scene3, P.items).concat(sideLabels(scene3))) : ''; };
   scene3.setOnFrame(paintL);
   $('lblOn').onchange = () => { P.showLabels = $('lblOn').checked; save(); scene3.setOnFrame(paintL); };
   let match = null;
   const readCam = () => { const c = {}; ['x', 'y', 'h', 'yaw', 'pitch', 'fov'].forEach(k => { c[k] = +$('c_' + k).value; $('v_' + k).textContent = c[k]; }); return c; };
-  if (photoSel) scene3.setCamera(cam); else scene3.setOrbit();
+  const front = P.photos.find(p => p.cam), orbitYaw = front ? front.cam.yaw : null;
+  if (photoSel) scene3.setCamera(cam); else scene3.setOrbit(orbitYaw);
+  bindSides();
   ['x', 'y', 'h', 'yaw', 'pitch', 'fov'].forEach(k => $('c_' + k).oninput = () => { const c = readCam(); scene3.setCamera(c); if (match) match.set(c); });
   $('opac').oninput = () => { if ($('ov')) $('ov').style.opacity = $('opac').value; };
   $('orbit').onclick = () => { photoSel = null; view3d(); };
-  document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { if ($('ov')) $('ov').style.opacity = 0; if (match) match.hide(); if (b.dataset.view === 'top') scene3.setOrbit(); else scene3.setCamera(viewCams()[+b.dataset.view]); });
+  document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { if ($('ov')) $('ov').style.opacity = 0; if (match) match.hide(); if (b.dataset.view === 'top') scene3.setOrbit(orbitYaw); else scene3.setCamera(viewCams()[+b.dataset.view]); });
   $('upl').onclick = () => $('fileIn').click();
   $('r3d').onclick = async () => {
     // הדמיה תמיד מגובה עין: מהתמונה הנבחרת, ואם מסתכלים מבחוץ, מהתמונה המכוילת הראשונה (או מהכניסה)
