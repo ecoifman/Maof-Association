@@ -644,7 +644,7 @@ function fixHalf(p) {
   if (!p || p.halfSeen || p.askStage || !LS || !p.prefs || p.prefs.stage !== 'gan' || !(p.items || []).length) return;
   const room = JSON.parse(JSON.stringify(p.room)), was = Object.assign(snapshot(), { layoutVer: p.layoutVer, room, doubts: p.doubts || [] }); // doubts מוחלפים ברשימה חדשה ולא משתנים במקום
   if (!toHalfWall(p)) return;
-  p.halfSeen = true; pushHistory(); p.history[p.history.length - 1].room = room;
+  p.halfSeen = p.powerSeen = true; pushHistory(); p.history[p.history.length - 1].room = room;
   relayoutToRoom(p); p.powerFix = was; p.lastDesign = null; p.prompt = null;
 }
 function powerHtml() {
