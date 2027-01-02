@@ -918,7 +918,7 @@ export function createScene(host) {
         box(0, len, -0.04, -0.002, line, { edge: true }); if (!lowOn(wl)) box(0, len, H + 0.002, H + 0.04, line, { edge: true });
         return;
       }
-      E.openGaps(room, wl).forEach(q => box(q[0], q[1], 0.002, 0.008, line, { edge: true }, 0, 0.05)); // קו החזית הפתוחה
+      E.openGaps(room, wl).forEach(q => box(q[0], q[1], 0.002, 0.014, mat(0x0f766e, { emissive: 0x0f766e, emissiveIntensity: 0.35 }), { edge: true }, 0, 0.14)); // סף הפתח, בולט כדי שיראו איפה הנישה פתוחה
       (room.openings || []).filter(o => o.wall === wl && E.isBorder(o)).forEach(o => {
         const t1 = Math.min(len, o.offset + o.width), key = { front: wl };
         if (o.type === 'low') { // קיר אטום בצבע נפרד ומדף עליון רחב, שיראו אותו מיד (אייל 2.1.2027: "אני לא רואה בהדמיה חצי קיר")
