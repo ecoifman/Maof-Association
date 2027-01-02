@@ -837,6 +837,12 @@ export function createScene(host) {
     if (E.WALLS.some(beyond)) { // למבט הכולל: רק הרצפה של המרחב עצמו, בלי ההמשך אל תוך הגן, עם אותם אריחים בדיוק
       const g = new THREE.PlaneGeometry(L, W), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * L - fx0) / FL, (uv.getY(i) * W - fy0) / FW);
       const own = new THREE.Mesh(g, fm); own.rotation.x = -Math.PI / 2; own.position.set(L / 2, 0, -W / 2); own.receiveShadow = true; own.visible = false; own.userData.own = true; floor.userData.ext = true; roomGroup.add(own);
+      // קיר שיורד במבט מלמעלה משאיר שוליים נמוכים, כדי שיראו איפה הקיר ואיפה המעבר (נישה ולא שטח פתוח)
+      const tm = new THREE.MeshStandardMaterial({ color: '#e9e5dc', roughness: 0.9 });
+      E.WALLS.forEach(w => { const len = E.wallLen(room, w), ops = (room.openings || []).filter(o => o.wall === w); let seg;
+        if (E.isOpen(room, w)) seg = ops.filter(o => o.type === 'wall').map(o => [o.offset, o.offset + o.width]);
+        else { seg = []; let cur = 0; ops.filter(E.isPass).sort((x, y) => x.offset - y.offset).concat([{ offset: len, width: 0 }]).forEach(o => { if (o.offset - cur > 0.05) seg.push([cur, o.offset]); cur = Math.max(cur, o.offset + o.width); }); }
+        seg.forEach(([a0, b0]) => { const h = w === 'S' || w === 'N', m = new THREE.Mesh(h ? new THREE.BoxGeometry(b0 - a0, 0.12, 0.1) : new THREE.BoxGeometry(0.1, 0.12, b0 - a0), tm), c = (a0 + b0) / 2; m.position.set(h ? c : w === 'W' ? -0.05 : L + 0.05, 0.06, h ? (w === 'S' ? 0.05 : -W - 0.05) : -c); m.castShadow = m.receiveShadow = true; m.visible = false; m.userData.trace = w; roomGroup.add(m); }); });
     }
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(L, W), mat(0xffffff, { emissive: 0xe8e8e8, emissiveIntensity: 0.6 })); ceil.rotation.x = Math.PI / 2; ceil.position.set(L / 2, H, -W / 2); ceil.material.shadowSide = THREE.DoubleSide; ceil.castShadow = !E.WALLS.some(beyond); ceil.userData.top = true; roomGroup.add(ceil);
     if (E.WALLS.some(beyond)) { const c2 = new THREE.Mesh(new THREE.PlaneGeometry(FL, FW), ceil.material); c2.rotation.x = Math.PI / 2; c2.position.set(fcx, H + 0.01, -fcy); c2.userData.top = c2.userData.ext = true; roomGroup.add(c2); }
@@ -1011,7 +1017,7 @@ export function createScene(host) {
   /* מבט כולל, כמו דגם פתוח: הקירות הקרובים (ומה שתלוי עליהם), גופי התאורה והנוף שמאחורי החלונות מוסתרים. null מחזיר הכל */
   function cutaway(walls) { // חצי קיר נשאר תמיד, גם כשהקיר הגבוה שלידו יורד
     const cut = walls || [], hung = new Set((items0 || []).filter(i => cut.includes(i.wall) && C[i.code] && (C[i.code].wallMount || C[i.code].type === 'panel')).map(i => i.id));
-    roomGroup.children.forEach(o => { if (o.userData.side) o.visible = !cut.includes(o.userData.side) && !(walls && o.userData.ext); else if (o.userData.ext) o.visible = !walls; if (o.userData.own) o.visible = !!walls; if (o.userData.front && !o.userData.low) o.visible = !cut.includes(o.userData.front); if (o.userData.lamp || o.userData.top) o.visible = !walls; if (o.userData.outside) o.visible = !walls && mode === 'photo'; });
+    roomGroup.children.forEach(o => { if (o.userData.side) o.visible = !cut.includes(o.userData.side) && !(walls && o.userData.ext); else if (o.userData.ext) o.visible = !walls; if (o.userData.own) o.visible = !!walls; if (o.userData.trace) o.visible = cut.includes(o.userData.trace); if (o.userData.front && !o.userData.low) o.visible = !cut.includes(o.userData.front); if (o.userData.lamp || o.userData.top) o.visible = !walls; if (o.userData.outside) o.visible = !walls && mode === 'photo'; });
     Object.entries(groups).forEach(([id, g]) => { g.visible = !hung.has(id) && !backs.has(id); if (walls && C[(items0.find(i => i.id === id) || {}).code] && C[items0.find(i => i.id === id).code].ceiling) g.visible = false; });
     invalidate(false);
   }
@@ -1119,6 +1125,7 @@ export function createScene(host) {
     const fr = fk.map(k => () => n[k] >= w * h * 0.004);
     ids.forEach((q, k) => { if (q && q[0] !== 'fronts' && n[k] >= w * h * (q[0] === 'walls' ? 0.004 : 0.0006)) out[q[0]][q[1]] = { share: n[k] / (w * h), u: sx[k] / n[k] / w }; });
     out.fronts = [...new Set(frontMeshes.filter((o, i) => fr[i]()).map(o => o.userData.front))];
+    out.lows = [...new Set(frontMeshes.filter((o, i) => o.userData.low && fr[i]()).map(o => o.userData.front))]; // חצי קיר שבאמת רואים, ולא רק קיר מלא שעל אותו צד
     // איפה בתמונה הצד הפתוח: כך המודל יודע שאין שם קיר
     out.open = {}; if (photoCam) (room0.open || []).forEach(o => { const d = (({ N: 0, E: 90, S: 180, W: -90 }[o] - photoCam.yaw + 540) % 360) - 180; if (Math.abs(d) < 125) out.open[o] = d > 35 ? 'right' : d < -35 ? 'left' : 'far'; });
     out.passes = {}; (room0.openings || []).filter(o => E.isPass(o)).forEach(o => { const us = []; [0.2, 0.5, 0.8].forEach(a => [0.1, 1, 2].forEach(z => { const t = o.offset + o.width * a, q = project(o.wall === 'E' ? room0.L : o.wall === 'W' ? 0 : t, o.wall === 'N' ? room0.W : o.wall === 'S' ? 0 : t, z); if (q.vis) us.push(q.u); })); if (us.length > 1) { const u = us.reduce((a, b) => a + b) / us.length; out.passes[o.wall] = u < 0.38 ? 'left' : u > 0.62 ? 'right' : 'far'; } });
