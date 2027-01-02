@@ -25,7 +25,7 @@ function DialogContent({ className, children, ...props }: React.ComponentProps<t
           <DialogPrimitive.Overlay asChild forceMount>
             <motion.div
               data-slot="dialog-overlay"
-              className="fixed inset-0 z-40 bg-[#0c0a11]/80"
+              className="fixed inset-0 z-40 bg-[#1c2541]/45"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}

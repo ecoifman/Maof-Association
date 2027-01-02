@@ -20,8 +20,8 @@ export function Toast({ toast }: { toast: State['toast'] }) {
             transition={{ duration: 0.18 }}
             className={cn(
               'max-w-[min(720px,100%)] rounded-md border bg-card px-5 py-3 text-center text-base font-medium',
-              toast.kind === 'ok' && 'border-live/60 text-[#b9efd5]',
-              toast.kind === 'err' && 'border-destructive/70 text-[#ffc4c0]',
+              toast.kind === 'ok' && 'border-live/60 text-live',
+              toast.kind === 'err' && 'border-destructive/70 text-destructive',
             )}
           >
             {toast.text}

@@ -122,7 +122,7 @@ function Tile({ h, result, src, aside }: { h: Headset; result?: Result; src?: st
           </Badge>
           {h.connected && h.battery >= 0 && (
             <span className="inline-flex items-center gap-1 tabular-nums" title={t('battery')}>
-              <Battery className={cn('size-4', low ? 'text-destructive' : h.battery < 45 ? 'text-primary' : 'text-live')} />
+              <Battery className={cn('size-4', low ? 'text-destructive' : h.battery < 45 ? 'text-warn' : 'text-live')} />
               {h.battery}%
             </span>
           )}
@@ -132,13 +132,13 @@ function Tile({ h, result, src, aside }: { h: Headset; result?: Result; src?: st
           {h.group && <span className="inline-flex min-w-0 items-center gap-1"><Users className="size-3.5 shrink-0" /><bdi className="truncate">{h.group}</bdi></span>}
         </span>
         {result && !result.ok ? (
-          <span className="mt-1 block text-sm break-words text-[#ffb3ae]">{srv(result.message)}</span>
+          <span className="mt-1 block text-sm break-words text-destructive">{srv(result.message)}</span>
         ) : !h.connected ? (
-          <span className="mt-1 block text-sm text-primary">{t('offlineHelp')}</span>
+          <span className="mt-1 block text-sm text-warn">{t('offlineHelp')}</span>
         ) : h.viewing === 'waiting_start' ? (
-          <span className="mt-1 block text-sm text-primary">{t('waitingStartHint')}</span>
+          <span className="mt-1 block text-sm text-warn">{t('waitingStartHint')}</span>
         ) : low ? (
-          <span className="mt-1 block text-sm text-primary">{t('lowBattery')}</span>
+          <span className="mt-1 block text-sm text-warn">{t('lowBattery')}</span>
         ) : null}
       </span>
     </motion.button>
@@ -151,14 +151,14 @@ function Guide({ s }: { s: State }) {
   if (!s.fleetLoaded || !s.videosLoaded || !s.appsLoaded || steps.every(Boolean)) return null
   const firstOpen = steps.indexOf(false)
   return (
-    <div className="mb-4 rounded-xl border border-primary/40 p-5">
+    <div className="mb-4 rounded-xl border border-primary/30 bg-card p-5">
       <h3 className="mb-3 text-lg font-semibold">{t('guideTitle')}</h3>
       <ol className="grid gap-2.5">
         {steps.map((done, i) => (
           <li key={i} className="flex flex-wrap items-center gap-3">
             <b className={cn(
               'grid size-7 shrink-0 place-items-center rounded-full border text-sm font-medium',
-              done ? 'border-transparent bg-live text-[#06281b]' : i === firstOpen ? 'border-primary text-primary' : 'text-muted-foreground',
+              done ? 'border-transparent bg-live text-white' : i === firstOpen ? 'border-primary text-primary' : 'text-muted-foreground',
             )}>
               {done ? <Check className="size-4" strokeWidth={3} /> : i + 1}
             </b>
@@ -199,10 +199,10 @@ function FailedAlert({ s }: { s: State }) {
   return (
     <div role="alert" className="mb-4 flex flex-wrap items-center gap-3 rounded-md border border-destructive/60 bg-destructive/10 py-2.5 ps-4 pe-2">
       <div className="min-w-[180px] flex-1">
-        <b className="block font-medium text-[#ffc4c0]">
+        <b className="block font-medium text-destructive">
           {failed.length === 1 ? t('failedOne') : t('failedTitle', { n: failed.length })}
         </b>
-        <span className="block text-sm text-[#ffb3ae]">{failed.map((h, i) => <span key={h.serial}>{i > 0 && ', '}<bdi>{h.name}</bdi></span>)}</span>
+        <span className="block text-sm text-destructive">{failed.map((h, i) => <span key={h.serial}>{i > 0 && ', '}<bdi>{h.name}</bdi></span>)}</span>
       </div>
       <Button variant="destructive" size="sm" disabled={s.busy} onClick={retryFailed}>{t('retryFailed')}</Button>
       <Button variant="ghost" size="icon" className="size-9" aria-label={t('close')} onClick={dismissFailed}><X /></Button>

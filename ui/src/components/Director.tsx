@@ -106,7 +106,7 @@ function Panel({ s, p }: { s: State; p: PlayerState }) {
   const mark = p.look && at(p.look)
 
   return (
-    <section aria-label={t('director')} className="mb-4 rounded-xl bg-card p-3 sm:p-4">
+    <section aria-label={t('director')} className="mb-4 rounded-xl border bg-card p-3 shadow-[0_1px_2px_rgb(28_37_65/0.05),0_12px_28px_-16px_rgb(28_37_65/0.18)] sm:p-4">
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <h3 className="font-semibold">{t('director')}</h3>
         <Badge variant={phase}>
@@ -136,7 +136,7 @@ function Panel({ s, p }: { s: State; p: PlayerState }) {
         )}
         {mark && (
           <span aria-hidden="true" style={{ left: mark.x * 100 + '%', top: mark.y * 100 + '%' }}
-            className="pointer-events-none absolute size-10 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-primary shadow-[0_0_14px_2px_rgb(245_184_65/0.7),inset_0_0_10px_rgb(245_184_65/0.5)]" />
+            className="pointer-events-none absolute size-10 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-sun shadow-[0_0_14px_2px_rgb(245_184_65/0.7),inset_0_0_10px_rgb(245_184_65/0.5)]" />
         )}
         {watching.map(v => <Dot key={v.serial} v={v} pos={at(v)} />)}
       </div>

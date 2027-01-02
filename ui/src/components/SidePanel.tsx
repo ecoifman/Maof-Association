@@ -21,7 +21,7 @@ const MINUTES = [0, 10, 15, 20, 30, 45]
 export function SidePanel({ s }: { s: State }) {
   const dir = s.lang === 'he' ? 'rtl' : 'ltr'
   return (
-    <section className="flex flex-col rounded-xl bg-card p-4 min-[941px]:sticky min-[941px]:top-4 min-[941px]:max-h-[calc(100vh-32px)]">
+    <section className="flex flex-col rounded-xl border bg-card p-4 shadow-[0_1px_2px_rgb(28_37_65/0.05),0_12px_28px_-16px_rgb(28_37_65/0.18)] min-[941px]:sticky min-[941px]:top-4 min-[941px]:max-h-[calc(100vh-32px)]">
       <Tabs dir={dir} value={s.tab} onValueChange={v => setTab(v as Tab)} className="min-h-0 flex-1">
         <TabsList className="mb-3 grid-cols-3">
           <TabTrigger value="video" active={s.tab === 'video'} icon={<MonitorPlay />} label={t('tabVideosShort')} full={t('tabVideos')} />
@@ -112,7 +112,7 @@ function PickList({ kind, rows, selected, editing, empty, removeLabel, onPick, o
               <Icon className="size-5 shrink-0 text-muted-foreground/50" strokeWidth={1.8} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-muted-foreground"><bdi>{r.title}</bdi></span>
-                <span className="block text-sm text-primary">{r.sub}</span>
+                <span className="block text-sm text-warn">{r.sub}</span>
               </span>
             </div>
           )
@@ -196,7 +196,7 @@ function useAutoOpen(loaded: boolean, count: number) {
 function Dock({ children }: { children: ReactNode }) {
   return <div className="mt-4 border-t pt-4">{children}</div>
 }
-const PLAY_BTN = 'w-full shadow-[0_10px_30px_-8px_rgb(245_184_65/0.5)] disabled:shadow-none'
+const PLAY_BTN = 'w-full shadow-[0_10px_30px_-8px_rgb(52_87_213/0.45)] disabled:shadow-none'
 /** The main button names the group when one is chosen. */
 function playLabel(s: State, key: string) {
   return s.group ? <span className="min-w-0"><span>{t('playOn', { g: '' })}</span><bdi>{s.group}</bdi></span> : t(key)
@@ -422,7 +422,7 @@ function FilePane({ s }: { s: State }) {
           aria-describedby={why ? 'file-why' : undefined} onClick={playFile}>
           <Play className="size-5 fill-current" />{playLabel(s, 'playAll')}
         </Button>
-        {why && <p id="file-why" className="mt-2 text-sm text-primary">{why}</p>}
+        {why && <p id="file-why" className="mt-2 text-sm text-warn">{why}</p>}
         {player ? (
           <Button className="mt-2.5 w-full whitespace-normal" variant="destructive" disabled={s.busy} onClick={stopFile}>{t('stop')}</Button>
         ) : (

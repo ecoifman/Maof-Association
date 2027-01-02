@@ -11,7 +11,7 @@ const OUTLINE =
 export type Ring = 'live' | 'warn' | 'alert' | 'info' | 'idle'
 const RING: Record<Ring, string> = {
   live: 'var(--live)',
-  warn: 'var(--primary)',
+  warn: 'var(--sun)',
   alert: 'var(--destructive)',
   info: 'var(--info)',
   idle: 'var(--input)',
@@ -33,12 +33,12 @@ export function VisorDefs() {
 export function Visor({ src, ring, dim, className }: { src?: string; ring: Ring; dim?: boolean; className?: string }) {
   return (
     <div className={cn('relative w-full', className)} style={{ aspectRatio: `${W} / ${H}` }}>
-      <div className="absolute inset-0 bg-[#0e0c13]" style={{ clipPath: 'url(#visor-clip)' }}>
+      <div className="absolute inset-0 bg-[#1c2541]" style={{ clipPath: 'url(#visor-clip)' }}>
         {src && <img src={src} alt="" className={cn('size-full object-cover', dim && 'opacity-40')} />}
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 size-full" fill="none" aria-hidden="true">
         {!src && (
-          <g stroke="var(--border)" strokeWidth="1.5" vectorEffect="non-scaling-stroke">
+          <g stroke="rgb(255 255 255 / 0.28)" strokeWidth="1.5" vectorEffect="non-scaling-stroke">
             <circle cx="60" cy="52" r="22" />
             <circle cx="140" cy="52" r="22" />
           </g>

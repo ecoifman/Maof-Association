@@ -11,7 +11,7 @@ export function Header({ s }: { s: State }) {
   return (
     <header className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-3">
       <div className="flex min-w-0 items-center gap-3">
-        <div className="grid size-11 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground" aria-hidden="true">
+        <div className="grid size-11 shrink-0 place-items-center rounded-md bg-sun text-foreground" aria-hidden="true">
           <Projector className="size-6" strokeWidth={1.8} />
         </div>
         <div className="min-w-0">
