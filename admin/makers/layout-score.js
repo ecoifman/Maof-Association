@@ -456,7 +456,7 @@
     results.forEach(function (x) { if (faceLow(x.wall) && chairs(x) === most) x.rank += 20; });
     results.sort(function (a, b) { return b.rank - a.rank; });
     var r = results[0], notes = r.base.notes.slice();
-    if (faceLow(r.wall)) notes.splice(1, 0, (room.openings || []).some(function (o) { return o.type === 'low'; }) ? 'קיר הכוח מול המחיצה הנמוכה, ורואים אותו מעליה גם מחוץ לפינה' : 'קיר הכוח מול הצד הפתוח, ורואים אותו גם מחוץ לפינה');
+    if (faceLow(r.wall)) notes.splice(1, 0, (room.openings || []).some(function (o) { return o.type === 'low'; }) ? 'קיר הכוח מול חצי הקיר, ורואים אותו מעליו גם מחוץ לפינה' : 'קיר הכוח מול הצד הפתוח, ורואים אותו גם מחוץ לפינה');
     if (r.wall !== cands[0] && results.some(function (x) { return x.wall === cands[0]; })) notes.push(prefs && prefs.basic && r.sc.total <= results.filter(function (x) { return x.wall === cands[0]; })[0].sc.total ? 'ציון אדריכלי: נבחר ' + E.WALL_NAMES[r.wall] + ' לקיר הכוח, כי כך נכנסים יותר מפריטי החבילה' : 'ציון אדריכלי: נבחר ' + E.WALL_NAMES[r.wall] + ' כקיר מרכזי, כי הסידור סביבו קיבל ציון גבוה יותר (' + r.sc.total + ' לעומת ' + results.filter(function (x) { return x.wall === cands[0]; })[0].sc.total + ')');
     notes.push('ציון אדריכלי ' + r.sc.total + '/100' + (r.opt.after > r.opt.before ? ' (לפני שיפור ' + r.opt.before + ')' : ''));
     return { centralWall: r.wall, items: r.opt.items, notes: notes, seating: r.base.seating, score: r.sc, alternatives: results.map(function (x) { return { wall: x.wall, total: x.sc.total }; }) };

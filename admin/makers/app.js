@@ -234,7 +234,7 @@ function dropGuesses(p) {
   p.doubts = (p.doubts || []).filter(d => !out.some(o => o.id === d.id)).concat(out);
   R.openings = (R.openings || []).filter(o => !guess(o)); if (R.shut) { R.shut = R.shut.filter(o => !guess(o)); if (!R.shut.length) delete R.shut; }
 }
-const doubtsHtml = () => (P.doubts || []).map(o => `<div class="fitbox"><b>${o.type === 'door' ? 'יש כאן דלת?' : o.type === 'low' ? 'יש כאן מחיצה נמוכה?' : 'יש כאן חלון?'}</b> ${esc(E.WALL_NAMES[o.wall])}, ${Math.round(o.offset * 100)} ס״מ מתחילת הקיר. לא רואים את זה בתמונות, ולכן זה לא בתוכנית.
+const doubtsHtml = () => (P.doubts || []).map(o => `<div class="fitbox"><b>${o.type === 'door' ? 'יש כאן דלת?' : o.type === 'low' ? 'יש כאן חצי קיר?' : 'יש כאן חלון?'}</b> ${esc(E.WALL_NAMES[o.wall])}, ${Math.round(o.offset * 100)} ס״מ מתחילת הקיר. לא רואים את זה בתמונות, ולכן זה לא בתוכנית.
   <div class="row"><button class="btn ghost sm" data-doubt="${esc(o.id)}" data-yes="1">כן, להוסיף</button> <button class="btn ghost sm" data-doubt="${esc(o.id)}">אין</button></div></div>`).join('');
 function bindDoubts(refresh) {
   document.querySelectorAll('[data-doubt]').forEach(b => b.onclick = () => {
@@ -408,7 +408,7 @@ function renderHeader() {
   $('dsList').textContent = 'העיצובים שלי' + (n ? ' (' + n + ')' : '');
   document.querySelectorAll('#steps button').forEach(b => b.classList.toggle('on', b.dataset.step === step));
 }
-$('projSel').onchange = async e => { const p = await store.load(e.target.value); if (p) { P = p; const ix = store.index(); ix.cur = p.id; store.saveIndex(ix); fixNiche(P); fixPower(P); fixFloor(P); save(); go('room'); } };
+$('projSel').onchange = async e => { const p = await store.load(e.target.value); if (p) { P = p; const ix = store.index(); ix.cur = p.id; store.saveIndex(ix); fixNiche(P); fixHalf(P); fixPower(P); fixFloor(P); save(); go('room'); } };
 $('projNew').onclick = () => { P = newProject(false); save(); go('room'); };
 $('projMore').onclick = async () => {
   const a = prompt('פעולות: 1 = ייצוא לקובץ, 2 = ייבוא מקובץ, 3 = שכפול, 4 = מחיקה, 5 = טעינת חדר 1 לדוגמה', '1');
@@ -629,8 +629,26 @@ function fixPower(p) {
   p.powerSeen = true; if (layoutFor(p.room, p.prefs).centralWall !== OPP[p.room.open[0]]) return;
   const was = Object.assign(snapshot(), { layoutVer: p.layoutVer }); pushHistory(); relayoutToRoom(p); p.powerFix = was; p.lastDesign = null; p.prompt = null;
 }
+/* חצי קיר (אייל 2.1.2027: "יש שם חומה, חצי קיר, שצריך לתת אומדן של הגודל שלו, ולא משהו אחר"). ניתוח התמונות קרא לו "קיר עם אולי חלון גבוה מעליו":
+   פתח גבוה על צד פתוח הוא האוויר שמעל חצי קיר. האורך מהניתוח; הגובה 1.2, כי האדן של מה שרואים מעל הקיר הוא לא הגובה שלו */
+function toHalfWall(p) {
+  const R = p.room, H = R.H || 2.8, high = o => o.type === 'window' && !o.byHand && o.sill >= 0.8 && E.isOpen(R, o.wall) && !(R.openings || []).some(x => x.wall === o.wall && E.isBorder(x));
+  const hit = (p.doubts || []).concat(R.shut || []).filter(high); if (!hit.length) return false;
+  hit.forEach((o, i) => { if (hit.findIndex(x => x.wall === o.wall) !== i) return; const len = E.wallLen(R, o.wall); let a = Math.max(0, o.offset), b = Math.min(len, a + o.width); if (a < 0.4) a = 0; if (len - b < 0.4) b = len;
+    R.openings.push({ id: E.uid('o'), wall: o.wall, type: 'low', offset: r2(a), width: r2(b - a), sill: 1.2, height: r2(H - 1.2), depth: 0, label: 'חצי קיר', est: true }); });
+  p.doubts = (p.doubts || []).filter(o => !hit.includes(o)); if (!p.doubts.length) delete p.doubts;
+  if (R.shut) { R.shut = R.shut.filter(o => !hit.includes(o)); if (!R.shut.length) delete R.shut; }
+  return true;
+}
+function fixHalf(p) {
+  if (!p || p.halfSeen || p.askStage || !LS || !p.prefs || p.prefs.stage !== 'gan' || !(p.items || []).length) return;
+  const room = JSON.parse(JSON.stringify(p.room)), was = Object.assign(snapshot(), { layoutVer: p.layoutVer, room, doubts: p.doubts || [] }); // doubts מוחלפים ברשימה חדשה ולא משתנים במקום
+  if (!toHalfWall(p)) return;
+  p.halfSeen = true; pushHistory(); p.history[p.history.length - 1].room = room;
+  relayoutToRoom(p); p.powerFix = was; p.lastDesign = null; p.prompt = null;
+}
 function powerHtml() {
-  return P.powerFix ? `<div class="fitbox"><b>קיר הכוח עבר לקיר שמול הצד הפתוח.</b> כך רואים אותו מהכיוון של התמונה, יחד עם הצד הפתוח. החדר סודר מחדש.<div class="row"><button class="btn sm" data-power="ok">מצוין</button><button class="btn ghost sm" data-power="back">להחזיר למה שהיה</button></div></div>` : '';
+  return P.powerFix ? `<div class="fitbox">${P.powerFix.room ? '<b>נוסף חצי הקיר שרואים בתמונה.</b> הגודל הוא אומדן, והחדר סודר מחדש לפיו.' : '<b>קיר הכוח עבר לקיר שמול הצד הפתוח.</b> כך רואים אותו מהכיוון של התמונה, יחד עם הצד הפתוח. החדר סודר מחדש.'}<div class="row"><button class="btn sm" data-power="ok">מצוין</button><button class="btn ghost sm" data-power="back">להחזיר למה שהיה</button></div></div>` : '';
 }
 function bindPower(refresh) {
   document.querySelectorAll('[data-power]').forEach(b => b.onclick = () => { const q = P.powerFix; delete P.powerFix; if (b.dataset.power === 'back') { delete q.open; Object.assign(P, q); P.lastDesign = null; themeShots = {}; } save(); refresh(); });
@@ -723,7 +741,7 @@ function viewRoom() {
         ${doubtsHtml()}<table class="t"><thead><tr><th>קיר</th><th>סוג</th><th>תיאור</th><th>מרחק</th><th>רוחב</th><th>אדן</th><th>גובה</th><th>בולט</th><th></th></tr></thead><tbody>
         ${(R.openings || []).map((o, i) => `<tr data-o="${i}">
           <td><select data-k="wall">${E.WALLS.filter(w => o.type === 'low' || (o.type === 'wall') === E.isOpen(R, w)).map(w => `<option${o.wall === w ? ' selected' : ''}>${w}</option>`).join('')}</select></td>
-          <td><select data-k="type">${[['door', 'דלת'], ['window', 'חלון'], ['low', 'מחיצה נמוכה']].concat(o.type === 'wall' ? [['wall', 'קטע קיר']] : []).map(t => `<option value="${t[0]}"${o.type === t[0] ? ' selected' : ''}>${t[1]}</option>`).join('')}</select></td>
+          <td><select data-k="type">${[['door', 'דלת'], ['window', 'חלון'], ['low', 'חצי קיר']].concat(o.type === 'wall' ? [['wall', 'קטע קיר']] : []).map(t => `<option value="${t[0]}"${o.type === t[0] ? ' selected' : ''}>${t[1]}</option>`).join('')}</select></td>
           <td><input data-k="label" value="${esc(o.label || '')}" style="min-width:70px"></td>
           ${['offset', 'width', 'sill', 'height', 'depth'].map(k => `<td><input data-k="${k}" type="number" step="0.05" value="${o[k] || 0}" style="width:62px"></td>`).join('')}
           <td><button class="btn danger sm" data-rm="${i}">×</button></td></tr>`).join('')}
@@ -793,7 +811,7 @@ function bindTile() {
   $('tileOther').onclick = () => { const b = $('tileOther'), i = document.createElement('input'); i.type = 'number'; i.min = 5; i.max = 150; i.id = 'tileCm'; i.placeholder = 'ס״מ'; i.setAttribute('aria-label', 'גודל מרצפת בס״מ'); i.onchange = () => setTile(parseFloat(i.value) / 100); b.replaceWith(i); i.focus(); };
   if ($('tileBack')) $('tileBack').onclick = () => { P.room = tileUndo.room; P.photos.forEach((p, i) => { if (tileUndo.cams[i]) p.cam = tileUndo.cams[i]; }); P.tileSet = tileUndo.set; tileUndo = null; save(); viewRoom(); };
 }
-const lowWall = w => ({ id: E.uid('o'), wall: w, type: 'low', offset: 0, width: E.wallLen(P.room, w), sill: 1.2, height: r2((P.room.H || 2.8) - 1.2), depth: 0, label: 'מחיצה נמוכה' });
+const lowWall = w => ({ id: E.uid('o'), wall: w, type: 'low', offset: 0, width: E.wallLen(P.room, w), sill: 1.2, height: r2((P.room.H || 2.8) - 1.2), depth: 0, label: 'חצי קיר' });
 const addLow = w => { const g = E.openGaps(P.room, w).sort((a, b) => b[1] - b[0] - a[1] + a[0])[0]; P.room.openings.push(Object.assign(lowWall(w), g ? { offset: g[0], width: r2(g[1] - g[0]) } : {}, { byHand: true })); if (E.isOpen(P.room, w)) P.wallsSet = true; }; // על צד פתוח הצד נשאר פתוח, והמחיצה היא הגבול שלו
 async function estimate() {
   $('est').disabled = true; $('estSt').textContent = 'ה-AI מנתח את התמונות (עד דקה)…';
@@ -814,7 +832,7 @@ async function estimate() {
       const seenOpen = (room.openSides || []).filter(w => E.WALLS.includes(w) && !P.room.openings.concat(P.room.shut || []).some(o => o.wall === w && !E.isBorder(o)));
       E.setOpen(P.room, seenOpen.length && seenOpen.length < 4 ? seenOpen : E.defaultOpen(P.room, photoYaws()));
     }
-    fixFloor(P); relayout(P); save(); toast(P.doubts ? 'המידות עודכנו. יש פתח שלא רואים בתמונות: ענו עליו לפני שממשיכים.' : 'המידות עודכנו. בדקו ותקנו לפני שממשיכים.'); viewRoom();
+    toHalfWall(P); fixFloor(P); relayout(P); save(); toast(P.doubts ? 'המידות עודכנו. יש פתח שלא רואים בתמונות: ענו עליו לפני שממשיכים.' : 'המידות עודכנו. בדקו ותקנו לפני שממשיכים.'); viewRoom();
   } catch (e) { $('estSt').textContent = e.message; $('est').disabled = false; }
 }
 
@@ -1431,19 +1449,32 @@ function sideNames() {
   const ph = P.photos.find(p => p.cam), ring = ['N', 'E', 'S', 'W']; if (!ph) return ring.map(w => [w, E.WALL_NAMES[w]]);
   const k = ((Math.round(ph.cam.yaw / 90) % 4) + 4) % 4; return [['מימין בתמונה', 1], ['משמאל בתמונה', 3], ['ממול', 0], ['מאחורי המצלם', 2]].map(([n, d]) => [ring[(k + d) % 4], n]);
 }
-const sidesHtml = () => !(E.isCorner(P.room) || (P.prefs || {}).basic) ? '' : `<div class="card" id="sidesCard"><h3>מה יש בכל צד?</h3><div class="f3">${sideNames().map(([w, n]) => `<div class="f"><label for="sd${w}">${esc(n)}</label><select id="sd${w}" data-sd="${w}">${[['wall', 'קיר'], ['open', 'פתוח'], ['low', 'פתוח, עם מחיצה נמוכה']].map(([v, t]) => `<option value="${v}"${sideKind(w) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`).join('')}</div><p class="hint">שינוי כאן מסדר את החדר מחדש. ↶ בשלב 2 מחזיר.</p></div>`;
+const sidesHtml = () => !(E.isCorner(P.room) || (P.prefs || {}).basic) ? '' : `<div class="card" id="sidesCard"><h3>מה יש בכל צד?</h3><div class="f3">${sideNames().map(([w, n]) => `<div class="f"><label for="sd${w}">${esc(n)}</label><select id="sd${w}" data-sd="${w}">${[['wall', 'קיר'], ['open', 'פתוח'], ['low', 'חצי קיר']].map(([v, t]) => `<option value="${v}"${sideKind(w) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`).join('')}</div>${halfHtml()}<p class="hint">שינוי כאן מסדר את החדר מחדש. ↶ בשלב 2 מחזיר.</p></div>`;
+/* הגודל של חצי הקיר: אומדן מהתמונה, ואפשר לתקן כאן */
+const halves = () => (P.room.openings || []).filter(o => o.type === 'low' && E.isOpen(P.room, o.wall));
+const halfHtml = () => halves().map(o => `<div class="f3" style="margin-top:8px"><div class="f"><label for="hh${o.id}">גובה חצי הקיר (מ׳)</label><input id="hh${o.id}" type="number" step="0.05" min="0.5" max="2" value="${o.sill}" data-half="${o.id}" data-k="sill"></div><div class="f"><label for="hl${o.id}">אורך (מ׳)</label><input id="hl${o.id}" type="number" step="0.05" min="0.3" max="${E.wallLen(P.room, o.wall)}" value="${o.width}" data-half="${o.id}" data-k="width"></div></div>${o.est ? '<p class="hint">הגודל הוא אומדן. כדאי למדוד בסרט ולתקן כאן.</p>' : ''}`).join('');
+// הקצה של חצי הקיר שצמוד לקיר שמולו צילמו: משם הוא מתחיל, ולשם הוא נשאר צמוד כשמשנים אורך
+function halfAtEnd(w) { const ph = P.photos.find(p => p.cam), q = ph ? ['N', 'E', 'S', 'W'][((Math.round(ph.cam.yaw / 90) % 4) + 4) % 4] : 'N'; return q === 'N' || q === 'E'; }
+function setHalf(id, k, v) {
+  const o = P.room.openings.find(x => x.id === id), len = o && E.wallLen(P.room, o.wall); if (!o || !(v > 0)) return false;
+  pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room));
+  if (k === 'sill') { o.sill = r2(Math.min(2, Math.max(0.5, v))); o.height = r2((P.room.H || 2.8) - o.sill); }
+  else { const was = o.offset + o.width, n = r2(Math.min(len, Math.max(0.3, v))); o.offset = was > len - 0.02 ? r2(len - n) : Math.min(o.offset, r2(len - n)); o.width = n; }
+  delete o.est; o.byHand = true; P.wallsSet = true; relayoutToRoom(P); P.lastDesign = null; P.prompt = null; themeShots = {}; save(); return true;
+}
 function setSide(w, v) {
   const open = (P.room.open || []).filter(x => x !== w).concat(v === 'wall' ? [] : [w]); if (open.length > 3) { toast('חייב להישאר לפחות קיר אחד'); return false; }
   pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room));
   ['openings', 'shut'].forEach(k => { if (P.room[k]) P.room[k] = P.room[k].filter(o => o.wall !== w || !E.isBorder(o)); });
-  E.setOpen(P.room, open); P.wallsSet = true; if (v === 'low') addLow(w);
+  E.setOpen(P.room, open); P.wallsSet = true;
+  if (v === 'low' && !toHalfWall(P)) { const len = E.wallLen(P.room, w), n = r2(Math.min(len, Math.max(1.8, len / 2))); P.room.openings.push(Object.assign(lowWall(w), { label: 'חצי קיר', offset: halfAtEnd(w) ? r2(len - n) : 0, width: n, est: true })); }
   relayoutToRoom(P); P.lastDesign = null; P.prompt = null; themeShots = {}; save(); return true;
 }
-function bindSides() { document.querySelectorAll('[data-sd]').forEach(s => s.onchange = () => { const w = s.dataset.sd; if (setSide(w, s.value)) toast(s.value === 'wall' ? 'הצד סומן כקיר, והחדר סודר מחדש' : 'הצד פתוח עכשיו, והחדר סודר מחדש', 5000); view3d(); }); }
+function bindSides() { document.querySelectorAll('[data-sd]').forEach(s => s.onchange = () => { const w = s.dataset.sd; if (setSide(w, s.value)) toast(s.value === 'wall' ? 'הצד סומן כקיר, והחדר סודר מחדש' : s.value === 'low' ? 'נוסף חצי קיר, והחדר סודר מחדש' : 'הצד פתוח עכשיו, והחדר סודר מחדש', 5000); view3d(); }); document.querySelectorAll('[data-half]').forEach(i => i.onchange = () => { setHalf(i.dataset.half, i.dataset.k, +i.value); view3d(); }); }
 /* תווית על כל צד פתוח במבט החופשי, כדי שלא ייראה כמו קיר חסר */
 function sideLabels(sc) {
   if (sc.mode !== 'orbit') return []; const R = P.room;
-  return (R.open || []).map(w => { const q = sc.project(...({ N: [R.L / 2, R.W], S: [R.L / 2, 0], E: [R.L, R.W / 2], W: [0, R.W / 2] }[w]), sideKind(w) === 'low' ? 1.3 : 0.1); return q.front && q.u > 0.02 && q.u < 0.98 && q.v > 0.05 && q.v < 0.98 ? { text: sideKind(w) === 'low' ? 'פתוח, מחיצה נמוכה' : 'צד פתוח', key: 'open', u: Math.min(0.9, Math.max(0.1, q.u)), v: q.v } : null; }).filter(Boolean);
+  return (R.open || []).map(w => { const o = halves().find(x => x.wall === w), t = o ? o.offset + o.width / 2 : E.wallLen(R, w) / 2, q = sc.project(...({ N: [t, R.W], S: [t, 0], E: [R.L, t], W: [0, t] }[w]), o ? o.sill : 0.1); return q.front && q.u > 0.02 && q.u < 0.98 && q.v > 0.05 && q.v < 0.98 ? { text: o ? `חצי קיר, גובה ${o.sill} מ׳` : 'צד פתוח', key: 'open', u: Math.min(0.9, Math.max(0.1, q.u)), v: q.v } : null; }).filter(Boolean);
 }
 function view3d() {
   const cam = (photoSel && (P.photos.find(p => p.id === photoSel) || {}).cam) || { x: r2(P.room.L / 2), y: 0.4, h: 1.5, yaw: 0, pitch: -8, fov: 60 };
@@ -1566,7 +1597,7 @@ function matchPhoto(host, ph) {
       <div class="f"><label for="mkFace">איזה קיר רואים ממול בתמונה? (לפי התוכנית בשלב 1)</label><select id="mkFace">${E.WALLS.map(w => `<option value="${w}"${w === front ? ' selected' : ''}>${esc(E.WALL_NAMES[w])}${E.isOpen(P.room, w) ? ', מסומן פתוח' : ''}</option>`).join('')}</select></div>
       ${tileCard()}
       <div class="row"><button class="btn" id="mkSave"${st >= CF.NEED ? '' : ' disabled'}>שמירת ההתאמה</button><button class="btn ghost sm" id="mkClear"${Object.keys(marks).length ? '' : ' disabled'}>ניקוי הסימונים</button></div>
-      ${lows().map(([w, n]) => `<button class="btn ghost sm" data-low="${w}" style="margin-top:6px">רואים ${n} מחיצה נמוכה? להוסיף אותה</button>`).join(' ')}`;
+      ${lows().map(([w, n]) => `<button class="btn ghost sm" data-low="${w}" style="margin-top:6px">רואים ${n} חצי קיר? להוסיף אותו</button>`).join(' ')}`;
     if (c._h !== html) { c._h = html; c.innerHTML = html; c.querySelectorAll('[data-low]').forEach(b => b.onclick = () => { pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room)); ph.marks = marks; addLow(b.dataset.low); relayoutToRoom(P); save(); view3d(); }); bindTiles(); $('mkFace').onchange = () => faceWall($('mkFace').value); $('mkSave').onclick = keep; $('mkClear').onclick = () => { marks = {}; tiles = null; tile = tileOf(); grid = null; refs = []; room = JSON.parse(JSON.stringify(P.room)); cam = Object.assign({}, ph.cam || defaultCam()); errs = 0; scene3.setCamera(cam); paint(); }; }
   }
   // מדידה לפי מרצפות: 4 פינות של מלבן מרצפות שלמות, כמה יש בו, ומה גודל כל אחת
@@ -2260,7 +2291,7 @@ document.addEventListener('visibilitychange', checkVersion); setInterval(checkVe
   const ix = store.index();
   P = ix.cur && await store.load(ix.cur);
   setTimeout(() => store.tidy().catch(() => {}), 8000);
-  if (!P) P = newProject(true); fixNiche(P); fixPower(P); fixFloor(P);
+  if (!P) P = newProject(true); fixNiche(P); fixHalf(P); fixPower(P); fixFloor(P);
   save(); // שומר גם עדכון גרסה של פרויקט ישן
   go('room');
 })();
