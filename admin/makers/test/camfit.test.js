@@ -31,6 +31,16 @@ const cam0 = { x: 1, y: 0.4, h: 1.4, yaw: 15, pitch: -12, fov: 62 }, ids = ['c:N
 }
 // צד פתוח: אין עליו נקודות לסימון
 assert.ok(!F.handles(real).some(h => h.wall === 'S')); assert.deepStrictEqual(F.fit(guess, [{ cam: cam0, aspect: A, marks: {} }]).room.L, 4);
+// צד פתוח עם חצי קיר: מסמנים את הפינה, קו הרצפה, הגובה והקצה, ומהם יוצאים הגובה והאורך (אייל 2.1.2027)
+{
+  const hw = { id: 'h', wall: 'E', type: 'low', offset: 2.1, width: 1.6, sill: 1.2, height: 1.6 }, T = { L: 2.8, W: 3.7, H: 2.8, openings: [win, hw], open: ['E'] }, c = { x: 1.3, y: 0.1, h: 1.5, yaw: 12, pitch: -18, fov: 62 };
+  const all = F.handles(T).map(h => h.id); ['c:NE', 'v:NE', 'f:E', 't:h', 'l:h:0', 'l:h:1'].forEach(k => assert.ok(all.includes(k), 'handle ' + k));
+  const g = JSON.parse(JSON.stringify(T)); Object.assign(g, { L: 3.3, W: 3.5 }); Object.assign(g.openings[1], { offset: 1.3, width: 2.2, sill: 1.1 });
+  const m = marksOf(T, c, ['c:NE', 'c:NW', 'f:E', 'o:o1:00', 'o:o1:10', 'l:h:0', 'l:h:1']); assert.ok(m['l:h:0'], 'near end in the frame');
+  const r = F.fit(g, [{ cam: { x: 1.6, y: 0.4, h: 1.4, yaw: 0, pitch: -12, fov: 60 }, aspect: A, marks: m }], { fixed: { L: true } }), o = r.room.openings[1], k = r.room.openings[0].width / 1.4;
+  assert.ok(r.err[0] < 0.005, 'half wall fits: ' + r.err[0]); near(o.offset + o.width, r.room.W, 1e-6, 'stays attached to the corner'); near(o.sill / k, 1.2, 0.06, 'height from the photo'); near(o.width / k, 1.6, 0.12, 'length from the photo');
+  const q = F.fit(g, [{ cam: { x: 1.6, y: 0.4, h: 1.4, yaw: 0, pitch: -12, fov: 60 }, aspect: A, marks: marksOf(T, c, ['c:NE', 'c:NW', 'f:E', 'o:o1:00', 'o:o1:10', 't:h']) }]); near(q.room.openings[1].width, 2.2, 1e-6, 'an unmarked end keeps the length');
+}
 console.log('OK camera fit');
 /* מרצפות (אייל 30.12): 4 פינות של 2×2 מרצפות נותנות את קנה המידה, גם כשה-AI טעה לגמרי במידות */
 {

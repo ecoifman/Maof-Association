@@ -21,20 +21,30 @@
   }
   function wallPoint(room, w, t, z) { return w === 'N' ? [t, room.W, z] : w === 'S' ? [t, 0, z] : w === 'E' ? [room.L, t, z] : [0, t, z]; }
 
+  function lowsOn(room, w) { return (room.openings || []).filter(function (o) { return o.wall === w && o.type === 'low'; }); }
+  /* אילו קצוות של חצי הקיר צמודים לקיר הסמוך (התחלה, סוף). הם נשארים צמודים גם כשמידות החדר משתנות */
+  function lowEnds(room, o) { return [(o.offset || 0) < 0.03, (o.offset || 0) + o.width > E.wallLen(room, o.wall) - 0.03]; }
+  function lowT0(room, o) { var e = lowEnds(room, o); return ((o.offset || 0) + o.width * (e[1] && !e[0] ? 0.7 : e[0] && !e[1] ? 0.3 : 0.6)) / E.wallLen(room, o.wall); }
   /* כל הנקודות שאפשר לסמן. pt = נקודה מדויקת; line = כל נקודה על הקו (כשהפינה עצמה מוסתרת) */
   function handles(room) {
     var out = [], H = room.H || 2.8, on = function (w) { return !E.isOpen(room, w); };
     [['N', 'W'], ['N', 'E'], ['S', 'W'], ['S', 'E']].forEach(function (c) {
-      if (!on(c[0]) || !on(c[1])) return;
+      // פינה שרק צד אחד שלה הוא קיר היא עדיין קצה של קיר אמיתי, ורואים אותה בתמונה (אייל 2.1.2027: "אין לי אפשרות לכוון את הקיר מצד ימין")
+      if (!on(c[0]) && !on(c[1])) return; var half = !on(c[0]) || !on(c[1]), ww = on(c[0]) ? c[0] : c[1];
       var x = c[1] === 'W' ? 0 : 1, y = c[0] === 'S' ? 0 : 1, k = c.join('');
-      out.push({ id: 'c:' + k, kind: 'pt', wall: c[0], name: 'פינת הרצפה', at: function (R) { return [x * R.L, y * R.W, 0]; } });
-      out.push({ id: 'v:' + k, kind: 'line', wall: c[0], name: 'הקו האנכי בפינה', len: function () { return H; }, t0: 0.55, at: function (R, t) { return [x * R.L, y * R.W, t]; } });
+      out.push({ id: 'c:' + k, kind: 'pt', wall: ww, half: half, name: 'פינת הרצפה', at: function (R) { return [x * R.L, y * R.W, 0]; } });
+      out.push({ id: 'v:' + k, kind: 'line', wall: ww, half: half, name: half ? 'קצה הקיר' : 'הקו האנכי בפינה', len: function () { return H; }, t0: 0.55, at: function (R, t) { return [x * R.L, y * R.W, t]; } });
     });
-    E.WALLS.filter(on).forEach(function (w) {
-      out.push({ id: 'f:' + w, kind: 'line', wall: w, name: 'קו הרצפה ליד הקיר', len: function (R) { return E.wallLen(R, w); }, t0: 0.5, at: function (R, t) { return wallPoint(R, w, t, 0); } });
+    E.WALLS.filter(function (w) { return on(w) || lowsOn(room, w).length; }).forEach(function (w) {
+      out.push({ id: 'f:' + w, kind: 'line', wall: w, name: on(w) ? 'קו הרצפה ליד הקיר' : 'קו הרצפה ליד חצי הקיר', len: function (R) { return E.wallLen(R, w); }, t0: on(w) ? 0.5 : lowT0(room, lowsOn(room, w)[0]), at: function (R, t) { return wallPoint(R, w, t, 0); } });
     });
     (room.openings || []).forEach(function (o, i) {
-      if (o.type === 'low') { out.push({ id: 't:' + o.id, kind: 'line', wall: o.wall, name: 'הקצה העליון של המחיצה', len: function (R) { return E.wallLen(R, o.wall); }, t0: 0.6, at: function (R, t) { return wallPoint(R, o.wall, t, R.openings[i].sill || 0); } }); return; }
+      if (o.type === 'low') {
+        out.push({ id: 't:' + o.id, kind: 'line', wall: o.wall, name: 'הקצה העליון של חצי הקיר', len: function (R) { return E.wallLen(R, o.wall); }, t0: lowT0(room, o), at: function (R, t) { return wallPoint(R, o.wall, t, R.openings[i].sill || 0); } });
+        // שני הקצוות העליונים: ליד הקיר הסמוך, והקצה החופשי שקובע את האורך
+        [0, 1].forEach(function (q) { var free = !lowEnds(room, o)[q]; out.push({ id: 'l:' + o.id + ':' + q, kind: 'pt', wall: o.wall, half: true, name: free ? 'הקצה של חצי הקיר' : 'הפינה העליונה של חצי הקיר', at: function (R) { var r = R.openings[i]; return wallPoint(R, o.wall, r.offset + q * r.width, r.sill || 0); } }); });
+        return;
+      }
       if (o.type !== 'window' && o.type !== 'door') return;
       var nm = o.type === 'door' ? 'דלת' : 'חלון';
       [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(function (q) {
@@ -76,12 +86,12 @@
     var add = function (v, mean, sig, step) { vars.push(v); prior.push([mean, sig, step]); return vars.length - 1; };
     var hs = {}; handles(R0).forEach(function (h) { hs[h.id] = h; });
     var used = {}; views.forEach(function (vw) { Object.keys(vw.marks || {}).forEach(function (k) { if (hs[k]) used[k] = hs[k]; }); });
-    var ks = Object.keys(used), grid = views.some(hasGrid), T = R0.tile || 0.3, wide = grid ? 1 : 0.3, free = !!ks.length, iL = -1, iW = -1, ops = [];
+    var ks = Object.keys(used), grid = views.some(hasGrid), T = R0.tile || 0.3, wide = grid ? 1 : 0.3, free = !!ks.length, iL = -1, iW = -1, ops = [], ends = [];
     if (free && !fixed.L) iL = add(R0.L, R0.L, R0.L * wide, 1e-4);
     if (free && !fixed.W) iW = add(R0.W, R0.W, R0.W * wide, 1e-4);
     (R0.openings || []).forEach(function (o, i) {
-      if (!ks.some(function (k) { return k.split(':')[1] === o.id && /^[ot]:/.test(k); }) || fixed[o.type]) return;
-      if (o.type === 'low') { ops.push([i, 'sill', add(o.sill, o.sill, grid ? 0.5 : 0.12, 1e-4)]); return; }
+      if (!ks.some(function (k) { return k.split(':')[1] === o.id && /^[otl]:/.test(k); }) || fixed[o.type]) return;
+      if (o.type === 'low') { ops.push([i, 'sill', add(o.sill, o.sill, grid ? 0.5 : 0.12, 1e-4)]); [0, 1].forEach(function (q) { if (!lowEnds(R0, o)[q] && used['l:' + o.id + ':' + q]) { var at = (o.offset || 0) + q * o.width; ends.push([i, q, add(at, at, 2, 1e-4)]); } }); return; }
       ops.push([i, 'offset', add(o.offset, o.offset, grid ? 2 : 0.8, 1e-4)], [i, 'width', add(o.width, o.width, o.width * (grid ? 0.6 : 0.12), 1e-4)], [i, 'height', add(o.height, o.height, o.height * (grid ? 0.5 : 0.15), 1e-4)]);
       if (o.type === 'window') ops.push([i, 'sill', add(o.sill || 0, o.sill || 0, grid ? 0.5 : 0.12, 1e-4)]);
     });
@@ -93,7 +103,13 @@
     var grids = views.map(function (vw, i) { if (!hasGrid(vw)) return null; var q = floorPoint(vw.cam, vw.aspect, vw.marks['g:00']) || [vw.cam.x, vw.cam.y]; return { x: add(q[0], q[0], 6, 1e-4), y: add(q[1], q[1], 6, 1e-4), k: quarter[i] }; });
     var res = []; // [תמונה, נקודה, סימון, אינדקס המיקום לאורך הקו]
     views.forEach(function (vw, i) { if (vw.aspect < 1) prior[cams[i].fov][0] = 68; Object.keys(vw.marks || {}).forEach(function (k) { var h = hs[k]; if (!h) return; var n = h.len ? h.len(R0) : 0; res.push([i, h, vw.marks[k], h.kind === 'line' ? add(n * h.t0, n * h.t0, n * 2, 1e-4) : -1]); }); });
-    var roomOf = function (p) { var r = Object.assign({}, R0, { openings: (R0.openings || []).map(function (o) { return Object.assign({}, o); }) }); if (iL >= 0) r.L = p[iL]; if (iW >= 0) r.W = p[iW]; ops.forEach(function (q) { r.openings[q[0]][q[1]] = p[q[2]]; }); return r; };
+    var roomOf = function (p) { var r = Object.assign({}, R0, { openings: (R0.openings || []).map(function (o) { return Object.assign({}, o); }) }); if (iL >= 0) r.L = p[iL]; if (iW >= 0) r.W = p[iW]; ops.forEach(function (q) { r.openings[q[0]][q[1]] = p[q[2]]; });
+      r.openings.forEach(function (o, i) { // חצי קיר: קצה צמוד נשאר צמוד, קצה שסומן זז לפי הסימון, וקצה אחר שומר על האורך
+        if (o.type !== 'low') return; var o0 = R0.openings[i], e = lowEnds(R0, o0), len = E.wallLen(r, o.wall), a = null, b = null;
+        ends.forEach(function (q) { if (q[0] === i) { if (q[1]) b = p[q[2]]; else a = p[q[2]]; } });
+        if (a == null) a = e[0] ? 0 : e[1] ? len - o0.width : o0.offset; if (b == null) b = e[1] ? len : a + o0.width; o.offset = a; o.width = b - a;
+      });
+      return r; };
     var camOf = function (p, i) { var c = {}; for (var k in cams[i]) c[k] = p[cams[i][k]]; return c; };
     var SIG = 0.004; // דיוק הסימון ביד: 0.4% מגובה התמונה
     var residuals = function (p) {
