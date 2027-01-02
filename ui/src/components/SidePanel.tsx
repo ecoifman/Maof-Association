@@ -14,7 +14,7 @@ import {
   pickFile, pickVideo, playAll, playFile, pretty, removeApp, removeVideo, restartAll, sendFile, setLayout, setMinutes,
   setPlayMode, setTab, stopAll, stopFile, toggleEditing, type PlayMode, type State, type Tab,
 } from '@/lib/store'
-import { cn } from '@/lib/utils'
+import { cn, fileExt, fileTitle } from '@/lib/utils'
 
 const MINUTES = [0, 10, 15, 20, 30, 45]
 
@@ -280,7 +280,7 @@ function AppPane({ s, dir }: { s: State; dir: 'rtl' | 'ltr' }) {
       <div className="-m-1 min-h-[90px] flex-1 overflow-y-auto p-1">
         <PickList
           kind="app" selected={s.selApp} editing={s.editing.app} empty={t('emptyApps')}
-          rows={s.apps.map(a => ({ key: a.package, title: a.name, sub: a.name === a.package ? '' : a.package }))}
+          rows={s.apps.map(a => ({ key: a.package, title: a.name, }))}
           onPick={pickApp}
           onRemove={p => { const a = s.apps.find(a => a.package === p); if (a) removeApp(a) }}
         />
@@ -384,11 +384,11 @@ function FilePane({ s }: { s: State }) {
             if (f.problem) return { key: f.name, title: f.name, off: true, sub: t(f.problem === 'type' ? 'fileBadType' : 'fileBadName') }
             const o = fileOn(s, f)
             return {
-              key: f.name, title: f.name,
+              key: f.name, title: fileTitle(f.name),
               sub: (
                 <>
-                  <span dir="ltr" className="tabular-nums">{fileSize(f.size)}</span>
-                  {o.all > 0 && <span className={cn(o.have === o.all && 'text-live')}>{' · '}{t('fileOn', { n: o.have, all: o.all })}</span>}
+                  <span dir="ltr" className="tabular-nums">{fileExt(f.name)} {fileSize(f.size)}</span>
+                  {!player && o.all > 0 && <span className={cn(o.have === o.all && 'text-live')}>{' · '}{t('fileOn', { n: o.have, all: o.all })}</span>}
                 </>
               ),
             }
@@ -410,7 +410,7 @@ function FilePane({ s }: { s: State }) {
       <Dock>
         <p className="mb-3 flex min-h-[22px] gap-2 text-sm text-muted-foreground">
           <span className="shrink-0">{t('selected')}</span>
-          <b className="truncate font-medium text-foreground"><bdi>{cur ? cur.name : '—'}</bdi></b>
+          <b className="truncate font-medium text-foreground"><bdi>{cur ? fileTitle(cur.name) : '—'}</bdi></b>
         </p>
         <Choice label={t('playWith')} value={s.playMode} onPick={v => setPlayMode(v as PlayMode)}
           options={[['player', t('modePlayer')], ['builtin', t('modeBuiltin')]]} />

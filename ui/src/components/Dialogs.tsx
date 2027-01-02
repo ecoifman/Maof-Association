@@ -11,7 +11,7 @@ import {
   addHeadset, answerConfirm, closeHeadset, groupsOf, headsetVideo, playHere, positionOf, removeHeadset, restartHere,
   setAddOpen, setHeadsetGroup, stateText, stopHere, type Headset, type State,
 } from '@/lib/store'
-import { cn } from '@/lib/utils'
+import { cn, fileTitle } from '@/lib/utils'
 
 /** Remembers the last non-empty value so a closing dialog keeps its content. */
 function useLast<T>(value: T | null | undefined): T | undefined {
@@ -77,7 +77,7 @@ export function HeadsetDialog({ s, shots }: { s: State; shots: Record<string, st
         <div className="mt-5 grid gap-2.5">
           {(app || file || v) && (
             <Button variant="default" className="whitespace-normal" disabled={s.busy} onClick={playHere}>
-              {app ? t('launchHere', { n: s.session.name }) : t('playHere', { n: file || v!.name })}
+              {app ? t('launchHere', { n: s.session.name }) : t('playHere', { n: fileTitle(file) || v!.name })}
             </Button>
           )}
           {!app && !file && v && <Button className="whitespace-normal" disabled={s.busy} onClick={restartHere}>{t('restartHere')}</Button>}

@@ -289,7 +289,7 @@ scene.onBeforeRender = (_r, _s, cam: Camera) => {
     const halfV = Math.tan(camera.fov * RAD / 2)
     off = Math.min(off, 0.7 * Math.min(halfV, halfV * camera.aspect))
   }
-  const s = 0.16
+  const s = 0.26
   m1.compose(v2.set(ux * off * ARROW_DIST, uy * off * ARROW_DIST, -ARROW_DIST),
     q1.setFromAxisAngle(Z, Math.atan2(uy, ux) - Math.PI / 2), v1.set(s, s, s))
   arrow.matrixWorld.multiplyMatrices(cam.matrixWorld, m1)

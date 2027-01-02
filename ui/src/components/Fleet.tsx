@@ -14,7 +14,7 @@ import {
   anyLive, dismissFailed, failedHeadsets, groupsOf, needs, openHeadset, positionOf, refreshAll, retryFailed, setAddOpen,
   setGroup, setShotsOn, sortedFleet, stateOf, stateText, type Headset, type Result, type State,
 } from '@/lib/store'
-import { cn } from '@/lib/utils'
+import { cn, fileTitle } from '@/lib/utils'
 
 /** The colour of a headset's visor ring and state badge. */
 export function ringOf(h: Headset, r?: Result): Ring {
@@ -184,7 +184,7 @@ function NowBar({ s }: { s: State }) {
     <div className={cn('mb-4 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md border px-4 py-2.5', live && 'border-live/45')}>
       <span className={cn('size-2 shrink-0 rounded-full', live ? 'pulse-live bg-live' : 'bg-input')} />
       <span className="text-muted-foreground">{t(s.session.package ? 'runningNow' : 'nowPlaying')}</span>
-      <b className="min-w-0 truncate font-medium"><bdi>{s.session.package ? s.session.name : s.session.file || (v ? v.name : s.session.video_id)}</bdi></b>
+      <b className="min-w-0 truncate font-medium"><bdi>{s.session.package ? s.session.name : fileTitle(s.session.file || '') || (v ? v.name : s.session.video_id)}</bdi></b>
       {s.session.group && <Badge><Users className="size-3.5" /><bdi>{s.session.group}</bdi></Badge>}
       {s.session.package && remaining >= 0 && (
         <span className="text-muted-foreground"><ClosesIn sec={remaining} template={I18N[s.lang].closesIn} /></span>

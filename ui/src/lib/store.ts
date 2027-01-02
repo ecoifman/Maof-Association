@@ -2,6 +2,7 @@
 // through useSyncExternalStore: actions are ordinary async functions, so the
 // order of requests, the busy guard and the polling match the program's API
 // exactly as the previous hand-written page drove it.
+import { fileTitle } from './utils'
 import { useSyncExternalStore } from 'react'
 import { getLang, setLangValue, srv, t, type Lang } from './i18n'
 
@@ -433,14 +434,14 @@ function chosenFile() {
 export function sendFile() {
   const f = chosenFile(), to = f && scope()
   // Only the serials: copying a file does not change what is running.
-  if (f && to) act('/api/files/send', { name: f.name, serials: to.serials }, t('sendingFile', { n: f.name }), 'd_send')
+  if (f && to) act('/api/files/send', { name: f.name, serials: to.serials }, t('sendingFile', { n: fileTitle(f.name) }), 'd_send')
 }
 export function playFile() {
   const f = chosenFile(), to = f && scope()
   if (!f || !to) return
   if (state.playMode === 'player') {
-    act('/api/player/play', { name: f.name, layout: layoutOf(state, f), ...to }, t('openingPlayer', { n: f.name }), 'd_pplay')
-  } else act('/api/files/play', { name: f.name, ...to }, t('playingFile', { n: f.name }), 'd_fplay')
+    act('/api/player/play', { name: f.name, layout: layoutOf(state, f), ...to }, t('openingPlayer', { n: fileTitle(f.name) }), 'd_pplay')
+  } else act('/api/files/play', { name: f.name, ...to }, t('playingFile', { n: fileTitle(f.name) }), 'd_fplay')
 }
 export async function stopFile() {
   const to = scope()
@@ -539,8 +540,8 @@ function one(path: string, body: Record<string, unknown>, doing: string, doneKey
 export function playHere() {
   const s = state.session
   if (s.package) return one('/api/apps/launch', { package: s.package, minutes: 0 }, t('launching', { n: s.name }), 'd_launch')
-  if (s.file && inPlayer()) return one('/api/player/play', { name: s.file }, t('openingPlayer', { n: s.file }), 'd_pplay')
-  if (s.file) return one('/api/files/play', { name: s.file }, t('playingFile', { n: s.file }), 'd_fplay')
+  if (s.file && inPlayer()) return one('/api/player/play', { name: s.file }, t('openingPlayer', { n: fileTitle(s.file) }), 'd_pplay')
+  if (s.file) return one('/api/files/play', { name: s.file }, t('playingFile', { n: fileTitle(s.file) }), 'd_fplay')
   const v = headsetVideo(state)
   if (v) one('/api/play', { url: v.id }, t('sending', { n: v.name }), 'd_play')
 }
