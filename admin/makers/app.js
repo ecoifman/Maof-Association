@@ -748,6 +748,8 @@ function placeEntry(p, seen, openSides) {
   cand.forEach(x => { if (x.wall !== c.wall && !also.includes(x.wall)) also.push(x.wall); });
   // קטע שלא רואים בו קיר, ומשני צידיו רואים קיר מלא: מעבר בתוך הקיר (אייל 2.1.2027: נכנסים גם מימין וגם משמאל). הקיר נשאר קיר, עם פתח ברוחב הזה
   const inWall = x => x.b - x.a <= 2.2 && on(x.wall).some(s => s.kind === 'wall' && Math.abs(s.b - x.a) < 0.06) && on(x.wall).some(s => s.kind === 'wall' && Math.abs(s.a - x.b) < 0.06), pass = x => R.openings.push({ id: E.uid('o'), wall: x.wall, type: 'door', pass: true, seen: true, offset: r2(x.a), width: r2(x.b - x.a), sill: 0, height: H, depth: 0, label: 'מעבר פתוח', est: true });
+  // קטע צר שלא צולם, מול הפתח: ה-AI מתח את הקירות זה לקראת זה. לא מנחשים שם קיר, אלא מעבר ברוחב 80 ס״מ לפחות, ושואלים
+  E.WALLS.filter(w => w === OPP[c.wall]).forEach(w => { const l = on(w).sort((x, y) => x.a - y.a); l.slice(1).forEach((s, i) => { const a = l[i].b, g = s.a - a, m = (a + s.a) / 2; if (g >= 0.1 && g < 0.6 && l[i].kind === 'wall' && s.kind === 'wall' && m > c.a - 0.4 && m < c.b + 0.4) { const o = Math.max(0, Math.min(E.wallLen(R, w) - 0.8, m - 0.4)); l[i].b = o; s.a = o + 0.8; cand.push({ wall: w, a: o, b: o + 0.8, seen: false, n: 0 }); } }); });
   const passes = cand.filter(inWall); if (inWall(c)) { E.setOpen(R, E.WALLS.filter(w => on(w).some(s => s.kind === 'low'))); passes.forEach(pass); p.entry = { wall: c.wall, seen: c.seen, also: [] }; return true; }
   const whole = c.b - c.a > E.wallLen(R, c.wall) - 0.05, border = (w, s) => { // מה שנראה בצד פתוח הוא הגבול שלו
     const len = E.wallLen(R, w); let x = R.openings.find(o => o.wall === w && o.type === s.kind && Math.min(o.offset + o.width, s.b) - Math.max(o.offset, s.a) > 0.1);
@@ -789,7 +791,16 @@ function fullWindows(room, photos, ms) {
 }
 const entryHtml = () => { const e = P.entry, g = e && E.isOpen(P.room, e.wall) && E.openGaps(P.room, e.wall).sort((a, b) => b[1] - b[0] - a[1] + a[0])[0]; if (!g) return '';
   const side = (sideNames().find(x => x[0] === e.wall) || [0, E.WALL_NAMES[e.wall]])[1];
-  return `<div class="fitbox"><b>המעבר: ${esc(side)}, כ-${r2(g[1] - g[0])} מ׳.</b> ${e.seen ? 'הוא נראה בתמונות.' : 'הצד הזה לא מצולם כקיר, ולכן הוא נשאר פתוח ובלי רהיטים. אם הכניסה בצד אחר, משנים כאן למעלה.'}${(P.room.openings || []).some(E.isPass) ? ' <b>יש גם מעבר בקיר שממול, ולכן כל הרצועה ביניהם נשארת פנויה.</b>' : ''}</div>`; };
+  return `<div class="fitbox"><b>המעבר: ${esc(side)}, כ-${r2(g[1] - g[0])} מ׳.</b> ${e.seen ? 'הוא נראה בתמונות.' : 'הצד הזה לא מצולם כקיר, ולכן הוא נשאר פתוח ובלי רהיטים. אם הכניסה בצד אחר, משנים כאן למעלה.'}${(P.room.openings || []).some(E.isPass) ? ' <b>יש גם מעבר בקיר שממול, ולכן כל הרצועה ביניהם נשארת פנויה.</b>' : ''}</div>${gapAskHtml()}`; };
+/* קטע שאף תמונה לא מראה: הכלי משאיר בו מעבר ושואל, ולא מנחש קיר (אייל 2.1.2027) */
+const gapAskHtml = () => (P.room.openings || []).filter(o => E.isPass(o) && o.est).map(o => `<div class="fitbox"><b>מה יש בקטע שאף תמונה לא מראה?</b> ${esc((sideNames().find(x => x[0] === o.wall) || [0, E.WALL_NAMES[o.wall]])[1])}, כ-${o.width} מ׳. בתוכנית הוא מסומן "פתוח לגן". בינתיים השארנו שם מעבר. גם העומק של החדר חובר משתי תמונות, ולכן כדאי למדוד אותו בסרט.<div class="row"><button class="btn sm" data-gap="${o.id}" data-yes="1">יש שם מעבר</button><button class="btn ghost sm" data-gap="${o.id}">יש שם קיר</button></div></div>`).join('');
+function bindGaps(refresh) {
+  document.querySelectorAll('[data-gap]').forEach(b => b.onclick = () => {
+    const o = P.room.openings.find(x => x.id === b.dataset.gap); if (!o) return;
+    if (b.dataset.yes) { delete o.est; o.byHand = true; } else setSide(o.wall, 'wall');
+    save(); refresh(); toast(b.dataset.yes ? 'המעבר נשאר, ובלי רהיטים לפניו' : 'הקטע סומן כקיר, והחדר סודר מחדש');
+  });
+}
 const FIX_TEXT = { walls: '<b>קיר שצולם חזר להיות קיר.</b> הוא היה מסומן קודם כפתוח.', entry: '<b>המעבר נפתח.</b> החדר היה שמור סגור מארבעה צדדים. בצד של הכניסה אין רהיטים.', half: '<b>נוסף חצי הקיר שרואים בתמונה.</b> הגודל הוא אומדן.', niche: '<b>החלל הוא שוב נישה, פתוחה לצד אחד.</b> חצי הקיר נמשך לאורך כל הצד וסגר אותה. עכשיו הוא צמוד לקיר החלון, וההמשך שלו פתוח. האורך הוא אומדן.', window: '<b>החלון חזר לגובה מלא.</b> התמונה חתכה אותו למעלה, ולכן הוא נשמר נמוך מדי. הגובה הוא אומדן.', power: '<b>קיר הכוח עבר לקיר שמול הצד הפתוח.</b> כך רואים אותו מהכיוון של התמונה, יחד עם הצד הפתוח.' };
 function powerHtml() {
   const q = P.powerFix; if (!q) return ''; const why = [].concat(q.why || (q.room ? 'half' : 'power'));
@@ -902,7 +913,7 @@ function viewRoom() {
       </div>
       <div class="card"><h3>תצוגה מקדימה</h3><div id="miniPlan"></div></div>
     </div></div>`;
-  bindName(); bindStage(viewRoom); bindPhotos(); bindDoubts(viewRoom); bindTile();
+  bindName(); bindStage(viewRoom); bindPhotos(); bindDoubts(viewRoom); bindGaps(viewRoom); bindTile();
   $('drop').onclick = () => $('fileIn').click();
   const mini = () => drawPlan($('miniPlan'), P.room, [], { centralWall: E.pickCentralWall(P.room) });
   mini();
@@ -1680,7 +1691,7 @@ function view3d() {
   const readCam = () => { const c = {}; ['x', 'y', 'h', 'yaw', 'pitch', 'fov'].forEach(k => { c[k] = +$('c_' + k).value; $('v_' + k).textContent = c[k]; }); return c; };
   const front = P.photos.find(p => p.cam), orbitYaw = front ? front.cam.yaw : null;
   if (photoSel) scene3.setCamera(cam); else scene3.setOrbit(orbitYaw);
-  bindSides(); bindPower(view3d);
+  bindSides(); bindGaps(view3d); bindPower(view3d);
   ['x', 'y', 'h', 'yaw', 'pitch', 'fov'].forEach(k => $('c_' + k).oninput = () => { const c = readCam(); scene3.setCamera(c); if (match) match.set(c); });
   $('opac').oninput = () => { if ($('ov')) $('ov').style.opacity = $('opac').value; };
   $('orbit').onclick = () => { photoSel = null; view3d(); };
@@ -2213,23 +2224,26 @@ async function renderShot({ shot, aiShot, labels, signs, layer, view }, ph, all)
    הכלי בוחר את הנקודה: מאחורי המצלם, גבוה יותר, ולא מעל חצי קיר. אם משם לא רואים הכל, אותו כיוון מלמעלה, בלי הקיר הקרוב */
 async function overviewShot(sc) {
   const R = P.room, H = R.H || 2.8, asp = 4 / 3, big = P.items.filter(i => C[i.code] && !['chair', 'cnc', 'pouf'].includes(C[i.code].type)), cw = P.centralWall;
-  const ph = P.photos.find(p => p.cam && p.matched) || P.photos.find(p => p.cam), face = ph ? yawWall(ph.cam.yaw) : cw || 'N', near = OPP[face] === cw ? face : OPP[face]; // קיר הכוח חייב להיראות
+  const ph = P.photos.find(p => p.cam && p.matched) || P.photos.find(p => p.cam), face = ph ? yawWall(ph.cam.yaw) : cw || 'N', flip = OPP[face] === cw, adj = 'NS'.includes(face) ? ['E', 'W'] : ['N', 'S'], near = flip ? adj.find(w => E.isOpen(R, w)) || adj[0] : OPP[face]; // קיר הכוח מאחורי המצלם: מסתכלים מהצד הפתוח, ואז רואים גם אותו וגם את קיר החלון. מבט הפוך נראה כמו חדר אחר
   const len = E.wallLen(R, near), D = near === 'N' || near === 'S' ? R.W : R.L, pt = (t, d) => near === 'S' ? [t, d] : near === 'N' ? [t, R.W - d] : near === 'W' ? [d, t] : [R.L - d, t];
   const aim = ([x, y], h, [tx, ty], th, fov) => ({ x, y, h, yaw: Math.atan2(tx - x, ty - y) * 180 / Math.PI, pitch: Math.atan2(th - h, Math.hypot(tx - x, ty - y)) * 180 / Math.PI, fov });
   const frame = async (cam, cut) => { sc.setCamera(cam); sc.cutaway(cut); for (let i = 0; i < 2; i++) await nextFrame(); const v = sc.view(); return { cam, cut, v, cover: big.length ? big.filter(i => v.items[i.id]).length / big.length : 1 }; };
   const best = l => l.sort((a, b) => b.score - a.score)[0], inside = [], cuts = [], free = t => E.openGaps(R, near).some(g => t > g[0] + 0.2 && t < g[1] - 0.2);
   const backs = P.items.filter(i => C[i.code] && i.wall === near && !C[i.code].wallMount && C[i.code].type !== 'panel' && C[i.code].h > 1.2).length; // רהיט גבוה על הקיר שהוסר היה מראה רק את הגב שלו
-  for (const f of [0.5, 0.3, 0.7]) {
-    const t = len * f, a = await frame(aim(pt(t, free(t) ? -1.3 : 0.2), Math.min(2.1, H - 0.4), pt(len / 2, D * 0.6), 0.75, 72), null); inside.push(Object.assign(a, { score: a.cover + (a.v.walls[cw] ? 0.1 : 0) - Math.abs(f - 0.5) * 0.1 }));
+  // קיר הכוח על קיר צד: מסתכלים באלכסון מהצד שמולו, והקיר הגבוה שם יורד גם הוא (חצי קיר נשאר). מלפנים רואים את קיר הכוח רק מהצד, בלי הכותרת
+  const sideCut = !flip && cw && cw !== near && cw !== OPP[near] ? OPP[cw] : null, far = sideCut && (near === 'N' || near === 'S' ? sideCut === 'E' : sideCut === 'N') ? 1 : -1, TURN = 0.62;
+  for (const f of sideCut ? [0.5, 0.3, 0.7, 0] : [0.5, 0.3, 0.7]) {
+    const turn = f === 0;
+    const t = len * f, a = f > 0.7 || f < 0.3 ? null : await frame(aim(pt(t, free(t) ? -1.3 : 0.2), Math.min(2.1, H - 0.4), pt(len / 2, D * 0.6), 0.75, 72), null); if (a) inside.push(Object.assign(a, { score: a.cover + (a.v.walls[cw] ? 0.1 : 0) - Math.abs(f - 0.5) * 0.1 }));
     const box = []; for (const x of [0, len]) for (const d of [0, D]) for (const z of [0, H]) if (!(z && !d)) box.push([...pt(x, d), z]); // מתרחקים עד שכל החדר בתוך התמונה
     const up = backs ? [0.46, 0.89] : [0.74, 0.67]; // רהיט גבוה על הקיר שהוסר: מסתכלים תלול יותר, מעליו
     let cam; for (let d = 2; d < 40; d += 0.25) { // המצלמה מכוונת כך שהחדר באמצע התמונה לגובה, וממלא אותה: בתמונה עם שוליים ריקים המודל מגדיל את החדר והשלטים לא יושבים
-      cam = aim(pt(t, D / 2 - d * up[0]), 0.7 + d * up[1], pt(len / 2, D / 2), 0.7, 36); let q;
+      cam = aim(turn ? pt(len / 2 + far * d * up[0] * Math.sin(TURN), D / 2 - d * up[0] * Math.cos(TURN)) : pt(t, D / 2 - d * up[0]), 0.7 + d * up[1], pt(len / 2, D / 2), 0.7, 36); let q;
       for (let i = 0; i < 4; i++) { q = box.map(p => CF.project(cam, asp, p)); if (q.some(x => !x)) break; const v = q.map(x => x.v); cam.pitch += (0.5 - (Math.min(...v) + Math.max(...v)) / 2) * 36; }
       if (q.every(x => x && x.u > 0.05 && x.u < 0.95 && x.v > 0.05 && x.v < 0.95)) break; }
-    const c = await frame(cam, [near]), floor = big.filter(i => !C[i.code].wallMount && C[i.code].type !== 'panel' || i.wall === cw); cuts.push(Object.assign(c, { score: floor.filter(i => c.v.items[i.id]).length / (floor.length || 1) + 0.3 * c.cover - Math.abs(f - 0.5) * 0.1 }));
+    const c = await frame(cam, turn ? [near, sideCut] : [near]), floor = big.filter(i => !C[i.code].wallMount && C[i.code].type !== 'panel' || i.wall === cw); cuts.push(Object.assign(c, { score: floor.filter(i => c.v.items[i.id]).length / (floor.length || 1) + 0.3 * c.cover - (turn ? -1 : Math.abs(f - 0.5) * 0.1) }));
   }
-  const a = best(inside), pick = a.cover >= 0.9 && (a.v.walls[cw] || !cw) ? a : best(cuts);
+  const a = best(inside), pick = !flip && a.cover >= 0.9 && (a.v.walls[cw] || !cw) ? a : best(cuts);
   sc.setCamera(pick.cam); sc.cutaway(pick.cut); await new Promise(r => setTimeout(r, 400)); await sc.ready(); sc.cutaway(pick.cut);
   return Object.assign(capture(sc), { mode: pick.cut ? 'cut' : 'room' });
 }

@@ -975,7 +975,7 @@ export function createScene(host) {
     const nx = Math.max(1, Math.round(L / 2.2)), ny = Math.max(1, Math.round(W / 2.2));
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
       const lp = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), mat(0xffffff, { emissive: 0xfffaf0, emissiveIntensity: 1.4 }));
-      lp.rotation.x = Math.PI / 2; lp.position.set(L * (i + 0.5) / nx, H - 0.004, -W * (j + 0.5) / ny); roomGroup.add(lp);
+      lp.rotation.x = Math.PI / 2; lp.position.set(L * (i + 0.5) / nx, H - 0.004, -W * (j + 0.5) / ny); lp.userData.lamp = true; roomGroup.add(lp);
     }
     }
     // רהיטים
@@ -1009,9 +1009,9 @@ export function createScene(host) {
     invalidate(false);
   }
   /* מבט כולל, כמו דגם פתוח: הקירות הקרובים (ומה שתלוי עליהם), גופי התאורה והנוף שמאחורי החלונות מוסתרים. null מחזיר הכל */
-  function cutaway(walls) {
+  function cutaway(walls) { // חצי קיר נשאר תמיד, גם כשהקיר הגבוה שלידו יורד
     const cut = walls || [], hung = new Set((items0 || []).filter(i => cut.includes(i.wall) && C[i.code] && (C[i.code].wallMount || C[i.code].type === 'panel')).map(i => i.id));
-    roomGroup.children.forEach(o => { if (o.userData.side) o.visible = !cut.includes(o.userData.side) && !(walls && o.userData.ext); else if (o.userData.ext) o.visible = !walls; if (o.userData.own) o.visible = !!walls; if (o.userData.lamp || o.userData.top) o.visible = !walls; if (o.userData.outside) o.visible = !walls && mode === 'photo'; });
+    roomGroup.children.forEach(o => { if (o.userData.side) o.visible = !cut.includes(o.userData.side) && !(walls && o.userData.ext); else if (o.userData.ext) o.visible = !walls; if (o.userData.own) o.visible = !!walls; if (o.userData.front && !o.userData.low) o.visible = !cut.includes(o.userData.front); if (o.userData.lamp || o.userData.top) o.visible = !walls; if (o.userData.outside) o.visible = !walls && mode === 'photo'; });
     Object.entries(groups).forEach(([id, g]) => { g.visible = !hung.has(id) && !backs.has(id); if (walls && C[(items0.find(i => i.id === id) || {}).code] && C[items0.find(i => i.id === id).code].ceiling) g.visible = false; });
     invalidate(false);
   }
@@ -1084,12 +1084,12 @@ export function createScene(host) {
     prints().forEach(o => { if (facing(o)) signs.add(o); });
     if (!signs.size) return null;
     const rt = new THREE.WebGLRenderTarget(w, h, { samples: 4, type: THREE.HalfFloatType }), px = new Uint16Array(w * h * 4), hide = new THREE.MeshBasicMaterial({ color: 0, opacity: 0, transparent: false, blending: THREE.NoBlending, side: THREE.DoubleSide, toneMapped: false });
-    hide.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace(/}\s*$/, ' gl_FragColor = vec4( 0.0 ); }'); }; tmp.push(hide);
+    hide.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace(/}\s*$/, ' gl_FragColor = vec4( 0.0 ); }'); }; const hideBy = { [THREE.DoubleSide]: hide, [THREE.FrontSide]: hide.clone(), [THREE.BackSide]: hide.clone() }; [THREE.FrontSide, THREE.BackSide].forEach(k => { hideBy[k].side = k; hideBy[k].onBeforeCompile = hide.onBeforeCompile; }); tmp.push(...Object.values(hideBy)); // קיר שרואים מאחור שקוף בתמונה, ולכן גם לא מסתיר שלט
     scene.traverse(o => {
       if (!o.isMesh && !o.isLine && !o.isPoints && !o.isSprite) return; const m0 = [].concat(o.material)[0];
       if (signs.has(o)) { const m = new THREE.MeshBasicMaterial({ map: m0.map || null, color: m0.color, transparent: !!m0.transparent, alphaTest: 0.01, toneMapped: false }); if (m.map && m.map.anisotropy < 8) { m.map.anisotropy = 8; m.map.needsUpdate = true; } tmp.push(m); undo.push([o, o.material, true]); o.material = m; }
       else if (!o.isMesh || m0.transparent) { undo.push([o, o.material, o.visible]); o.visible = false; }
-      else { undo.push([o, o.material, o.visible]); o.material = hide; }
+      else { undo.push([o, o.material, o.visible]); o.material = hideBy[m0.side] || hide; }
     });
     try { scene.background = null; renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, camera); renderer.readRenderTargetPixels(rt, 0, 0, w, h, px); }
     finally { renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); renderer.toneMapping = tm; scene.background = bg; undo.reverse().forEach(([o, m, v]) => { o.material = m; o.visible = v; }); rt.dispose(); tmp.forEach(m => m.dispose()); invalidate(); }
