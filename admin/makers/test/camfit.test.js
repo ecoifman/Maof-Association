@@ -41,6 +41,13 @@ assert.ok(!F.handles(real).some(h => h.wall === 'S')); assert.deepStrictEqual(F.
   assert.ok(r.err[0] < 0.005, 'half wall fits: ' + r.err[0]); near(o.offset + o.width, r.room.W, 1e-6, 'stays attached to the corner'); near(o.sill / k, 1.2, 0.06, 'height from the photo'); near(o.width / k, 1.6, 0.12, 'length from the photo');
   const q = F.fit(g, [{ cam: { x: 1.6, y: 0.4, h: 1.4, yaw: 0, pitch: -12, fov: 60 }, aspect: A, marks: marksOf(T, c, ['c:NE', 'c:NW', 'f:E', 'o:o1:00', 'o:o1:10', 't:h']) }]); near(q.room.openings[1].width, 2.2, 1e-6, 'an unmarked end keeps the length');
 }
+// מידה שסומנה "נמדד" אבל סותרת את התמונה: עם loose הקווים יושבים על הנקודות, והסתירה מדווחת (אייל 2.1.2027: "הנקודות זזות לא בהתאמה")
+{
+  const g = JSON.parse(JSON.stringify(real)); g.L = r0(real.L * 1.5); function r0(v) { return Math.round(v * 100) / 100; }
+  const v = [{ cam: { x: g.L / 2, y: 0.4, h: 1.4, yaw: 0, pitch: -12, fov: 60 }, aspect: A, marks: marksOf(real, cam, ['c:NE', 'v:NW', 'f:E', 'f:W', 'o:o1:00', 'o:o1:10']) }], off = f => Math.max(...Object.values(f.on[0]).map(x => x.off));
+  const hard = F.fit(g, v, { fixed: { L: true, W: true, window: true } }), loose = F.fit(g, v, { soft: { L: true, W: true, window: true }, loose: true });
+  assert.ok(off(hard) > 0.006, 'the wrong measure really conflicts: ' + off(hard)); assert.ok(off(loose) < 0.004, 'every point sits on its line: ' + off(loose)); assert.ok(loose.conflict.length, 'the conflict is reported');
+}
 console.log('OK camera fit');
 /* מרצפות (אייל 30.12): 4 פינות של 2×2 מרצפות נותנות את קנה המידה, גם כשה-AI טעה לגמרי במידות */
 {
