@@ -279,6 +279,20 @@
     if (o.wall === 'W') return { x0: 0, y0: o.offset, x1: dep, y1: o.offset + o.width };
     return { x0: room.L - dep, y0: o.offset, x1: room.L, y1: o.offset + o.width };
   }
+  /* מעבר פתוח: פתח ברוחב מלא בתוך קיר, בלי דלת ועד התקרה (אייל 2.1.2027: נכנסים גם מימין וגם משמאל). נשמר כ-type door עם pass, כדי שכל כללי הכניסה יחולו עליו */
+  function isPass(o) { return o.type === 'door' && !!o.pass; }
+  /* השטח שנשאר פנוי מול הכניסות. מעבר שיש מולו פתח בצד השני חוצה את כל החלל, ולכן כל הרצועה ביניהם פנויה: פרוסות, כי שני הפתחים לא תמיד בדיוק זה מול זה */
+  function clearZones(room) {
+    return (room.openings || []).filter(function (o) { return o.type === 'door'; }).reduce(function (acc, o) {
+      if (!isPass(o)) return acc.concat([doorZone(room, o)]);
+      var op = opposite(o.wall), a = [o.offset, o.offset + o.width], facing = openGaps(room, op).concat((room.openings || []).filter(function (q) { return q.wall === op && isPass(q); }).map(function (q) { return [q.offset, q.offset + q.width]; })).filter(function (g) { return g[1] - g[0] >= 0.5; });
+      if (!facing.length) return acc.concat([doorZone(room, o)]);
+      var mid = (a[0] + a[1]) / 2, b = facing.sort(function (p, q) { return Math.abs((p[0] + p[1]) / 2 - mid) - Math.abs((q[0] + q[1]) / 2 - mid); })[0]; if (b[1] - b[0] > o.width + 0.5) { var c = Math.min(b[1] - o.width / 2, Math.max(b[0] + o.width / 2, mid)); b = [c - o.width / 2, c + o.width / 2]; }
+      var along = o.wall === 'W' || o.wall === 'E', D = along ? room.L : room.W, flip = o.wall === 'E' || o.wall === 'N', n = Math.max(2, Math.ceil(D / 0.35)), out = [];
+      for (var i = 0; i < n; i++) { var t = (i + 0.5) / n, lo = a[0] + (b[0] - a[0]) * t, hi = a[1] + (b[1] - a[1]) * t, d0 = D * i / n, d1 = D * (i + 1) / n, p0 = flip ? D - d1 : d0, p1 = flip ? D - d0 : d1; out.push(along ? { x0: p0, x1: p1, y0: lo, y1: hi, pass: true } : { x0: lo, x1: hi, y0: p0, y1: p1, pass: true }); }
+      return acc.concat(out);
+    }, []);
+  }
   /* מכשול בולט (ארון קיר וכו') כמלבן על הרצפה */
   function obstacleRect(room, o) {
     var dep = o.depth || 0;
@@ -435,7 +449,7 @@
     var p = Object.assign({ chairCode: '4.1', roundCode: '3.1', chairsPerRound: 6, roundTables: null, middle: 'auto', softCorner: true, extras: [], sizes: {} }, prefs || {}), stage = STAGES[p.stage] || null, basic = !!(stage && p.basic), full = basic && !!p.fill;
     var nBench = p.benchChairsSet ? p.benchChairs : stage && stage.age === 'teen' ? 0 : 6, // בתיכון עובדים בקיר הכוח בעמידה
       H = room.H || 2.8, items = [], notes = [];
-    var doors = (room.openings || []).filter(function (o) { return o.type === 'door'; }).map(function (o) { return doorZone(room, o); });
+    var doors = clearZones(room);
     var solid = doors.concat((room.openings || []).map(function (o) { return obstacleRect(room, o); }).filter(Boolean));
     var IN = { S: [0, 1], N: [0, -1], W: [1, 0], E: [-1, 0] };
     var auto = function (o) { o.auto = true; items.push(o); return o; }; // auto = הכלי הוסיף לבד, ולכן סידור חוזר לא מחשיב אותו כבקשה שלך
@@ -720,11 +734,15 @@
     if (basic && midKinds[0] !== 'pro') { // קודם הבסיס לבד: Ø110 אם נשארים מעברים של 70 ס״מ, ואם לא Ø100. השטיח והלגו מצטרפים אחר כך
       p.softCorner = askedRug = false;
       var user110 = p.roundCode, codes = midKinds[0] === 'round' && user110 === '3.1' ? ['3.1', '3.3'] : [user110];
+      // שולחן שני שהכלי מוסיף מעצמו נכנס רק אם אפשר לעבור לידו (50 ס״מ). שולחן אחד, או מספר שביקשת במפורש, נכנס גם בצפיפות
+      var freeN = p.midTables == null && p.roundTables == null, tight, n0 = nWanted;
       while (!pick) {
-        codes.some(function (c, i) { p.roundCode = c; pick = solve(midKinds[0], null, i < codes.length - 1 ? 0.7 : 0); return pick; });
+        tight = !freeN || nWanted <= 1;
+        codes.some(function (c, i) { p.roundCode = c; pick = solve(midKinds[0], null, i < codes.length - 1 ? 0.7 : tight ? 0 : 0.5); return pick; });
         if (pick || (!nWanted && !fixedEx.length)) break;
         if (nWanted > 0) nWanted--; else { fixedEx = []; nWanted = askedN; } // מה שביקשת ולא נכנס נוסף אחר כך בכל מקרה
       }
+      if (freeN && pick && n0 > 1 && nWanted === 1) { askedN = 1; notes.push('שולחן עגול שני לא נכנס: היו נשארים מעברים של פחות מ-50 ס״מ. אפשר להוסיף אותו ברשימת המוצרים'); }
     }
     while (!pick && !(midKinds && midKinds[0] === 'pro')) {
       var want = midKinds ? midKinds : p.roundTables != null ? ['round'] : p.age === 'older' ? ['bench', 'round'] : ['round', 'bench'];
@@ -974,7 +992,7 @@
     var power = prefs.powerWall !== false && !prefs.young ? powerWall() : null; // בגנים וא'-ב' (אייל 24.12): שולחן נגרים אחד עם 6 כיסאות בקיר הכלים // תמיד, בכל סידור ישיבה (אייל 23.12: "בכל מקרה תמיד קיר אחד ... קיר כוח")
     function powerWall() {
       var a = bseg[0], b = bseg[1], v = RULES.viseClear, chD = (CATALOG[prefs.chairCode] || CATALOG['4.1']).d;
-      var dzs = (room.openings || []).filter(function (o) { return o.type === 'door'; }).map(function (o) { return doorZone(room, o); });
+      var dzs = clearZones(room);
       var nx = { S: [0, 1], N: [0, -1], W: [1, 0], E: [-1, 0] }[cw];
       var band = function (t0, t1, dep) { var p0 = onWall(room, cw, t0, 0), p1 = onWall(room, cw, t1, 0); return { x0: Math.min(p0.x, p1.x, p0.x + nx[0] * dep, p1.x + nx[0] * dep), x1: Math.max(p0.x, p1.x, p0.x + nx[0] * dep, p1.x + nx[0] * dep), y0: Math.min(p0.y, p1.y, p0.y + nx[1] * dep, p1.y + nx[1] * dep), y1: Math.max(p0.y, p1.y, p0.y + nx[1] * dep, p1.y + nx[1] * dep) }; };
       var free = function (t0, t1, dep) { var r = band(t0, t1, dep); return !dzs.some(function (z) { return overlapArea(r, z) > 1e-6; }); };
@@ -1067,7 +1085,7 @@
       var bm = tightVise ? 0 : RULES.viseClear, bw0 = CATALOG[benchCode].w;
       var lo = bseg[0] + bw0 / 2 + bm, hi = bseg[1] - bw0 / 2 - bm, want = Math.min(hi, Math.max(lo, mid));
       // השולחן, הכיסאות שמולו ואזור המלחציים לא נכנסים לאזור הכניסה של דלת (גם בקיר סמוך) או למכשול
-      var dz = (room.openings || []).map(function (o) { return o.type === 'door' ? doorZone(room, o) : obstacleRect(room, o); }).filter(Boolean);
+      var dz = clearZones(room).concat((room.openings || []).map(function (o) { return obstacleRect(room, o); }).filter(Boolean));
       var nx0 = { S: [0, 1], N: [0, -1], W: [1, 0], E: [-1, 0] }[cw];
       var band = function (t0, t1, dep) { var a = onWall(room, cw, t0, 0), b = onWall(room, cw, t1, 0); return { x0: Math.min(a.x, b.x, a.x + nx0[0] * dep, b.x + nx0[0] * dep), x1: Math.max(a.x, b.x, a.x + nx0[0] * dep, b.x + nx0[0] * dep), y0: Math.min(a.y, b.y, a.y + nx0[1] * dep, b.y + nx0[1] * dep), y1: Math.max(a.y, b.y, a.y + nx0[1] * dep, b.y + nx0[1] * dep) }; };
       var bandOk = function (m) { // שולחן + מלחציים בעומק השולחן, כיסאות רק מול השולחן עצמו
@@ -1115,7 +1133,7 @@
         var p = onWall(room, w, t, CATALOG[code].d), cand = { id: 'shelf', code: code, x: p.x, y: p.y, rot: p.rot, wall: w };
         var fp = footprint(cand);
         var blocked = items.some(function (o) { return onFloor(o.code) && overlapArea(inflate(fp, o.id === 'bench' ? RULES.viseClear : 0.1), bbox(footprint(o))) > 0; }) ||
-          (room.openings || []).some(function (o) { return o.type === 'door' && overlapArea(fp, doorZone(room, o)) > 0; }) ||
+          clearZones(room).some(function (z) { return overlapArea(fp, z) > 0; }) ||
           (room.openings || []).some(function (o) { var r = obstacleRect(room, o); return r && overlapArea(fp, r) > 0; });
         if (blocked) return false;
         items.push(cand); shelfPlaced = true; return true;
@@ -1131,7 +1149,7 @@
             var w0 = CATALOG[code].w; if (s[1] - s[0] < w0) return false;
             for (var t = s[0] + w0 / 2; t <= s[1] - w0 / 2 + 1e-9; t += 0.05) {
               var p = onWall(room, cw, t, CATALOG[code].d), cand = { id: 'shelf', code: code, x: p.x, y: p.y, rot: p.rot, wall: cw }, fp = footprint(cand);
-              if ((room.openings || []).some(function (o) { var z = o.type === 'door' ? doorZone(room, o) : obstacleRect(room, o); return z && overlapArea(fp, z) > 0; })) continue;
+              if (clearZones(room).concat((room.openings || []).map(function (o) { return obstacleRect(room, o); })).some(function (z) { return z && overlapArea(fp, z) > 0; })) continue;
               if (items.some(function (o) { return onFloor(o.code) && overlapArea(inflate(fp, 0.1), bbox(footprint(o))) > 0; })) continue;
               items.push(cand); shelfPlaced = true; notes.push('ספריית החומרים הוצבה בקיר המרכזי, ליד שולחן הנגרים (אין מקום בקירות האחרים)'); return true;
             }
@@ -1143,7 +1161,7 @@
     if (!shelfPlaced) notes.push('לא נמצא קיר פנוי לספריית החומרים (כוורת 1.6 מ׳ לפחות)');
 
     // 2ב. פריטי קיר נוספים שהמשתמש הוסיף (ארונות, מדפסת, כוורות, עגלה): צמודים לקיר, קרוב לפינות, לא מול דלת/חלון
-    var doorBlocks = (room.openings || []).filter(function (o) { return o.type === 'door'; }).map(function (o) { return doorZone(room, o); })
+    var doorBlocks = clearZones(room)
       .concat((room.openings || []).map(function (o) { return obstacleRect(room, o); }).filter(Boolean));
     var benchIt = items.filter(function (i) { return i.id === 'bench'; })[0];
     function viseZones() {
@@ -1462,7 +1480,9 @@
       if (fpOverlap(footprint(a), footprint(b))) add(ta === 'pouf' || tb === 'pouf' ? 'warn' : 'error', 'overlap', CATALOG[a.code].name + ' חופף ל' + CATALOG[b.code].name, [a.id, b.id]);
     }
     // R3 דלתות פנויות
-    (room.openings || []).filter(function (o) { return o.type === 'door'; }).forEach(function (o) {
+    var crossing = clearZones(room).filter(function (z) { return z.pass; });
+    floor.forEach(function (it) { if (CATALOG[it.code].type !== 'rug' && crossing.some(function (z) { return overlapArea(bbox(footprint(it)), z) > 0.005; })) add('error', 'door', CATALOG[it.code].name + ' עומד במעבר שחוצה את החלל', [it.id]); });
+    (room.openings || []).filter(function (o) { return o.type === 'door' && !(isPass(o) && crossing.length); }).forEach(function (o) {
       var z = doorZone(room, o);
       floor.forEach(function (it) { if (it.code !== 'C1' && overlapArea(bbox(footprint(it)), z) > 0.005) add('error', 'door', CATALOG[it.code].name + ' חוסם את הכניסה מהדלת (נדרש ' + Math.max(RULES.doorClear, o.width).toFixed(2) + ' מ׳ פנויים)', [it.id]); });
     });
@@ -2028,12 +2048,17 @@
   }
   /* view = מה שהמצלמה רואה (scene.view). אז כל קיר מתואר לפי מקומו בתמונה; "קיר דרומי" לא אומר למודל כלום, והוא צבע קיר לא נכון */
   /* הצד הפתוח, לפי מקומו בתמונה (אייל 2.1.2027: "כל הצד הימני פתוח, אבל לא רואים את זה בהדמיה") */
-  function openText(room, view) {
+  function openText(room, view, cut) {
+    if (cut) return 'The sides with no wall, and the gaps in the walls, are open: past them there is only the plain light background of the cutaway, with no other room, no floor and no furniture. '; // במבט מלמעלה לא מצויר המשך הגן, ואסור לתאר אותו
     var at = view && view.open ? Object.keys(view.open) : []; if (!at.length) return 'Outside the front there is only a plain, softly lit floor, with no furniture. ';
     return at.map(function (w) {
       var low = (room.openings || []).some(function (o) { return o.wall === w && o.type === 'low'; }), s = view.open[w] === 'far' ? 'The FAR side' : 'The ' + view.open[w].toUpperCase() + ' side';
       return s + ' of this space is OPEN, there is no wall there: ' + (low ? 'only the half wall stands on it, and above and past the half wall' : 'past the end of the wall') + ' one looks straight through into the large kindergarten room behind, clearly several metres deeper: its floor continues, and its own far wall with wide windows is further away, slightly darker and softly out of focus, without furniture. ' + (adjacent(w).some(function (a) { return (room.openings || []).some(function (o) { return o.wall === a && o.type === 'window'; }); }) ? 'The window wall runs straight on past the open side and has another window there, as drawn. ' : '') + 'The edge where the wall of this space ends must be clearly visible, and that far wall must never read as a wall of this space. ';
     }).join('');
+  }
+  function passText(room, view, cut) {
+    var ps = (room.openings || []).filter(function (o) { return isPass(o) && (!view || !view.passes || view.passes[o.wall]); }); if (!ps.length) return '';
+    return ps.map(function (o) { var s = view && view.passes && view.passes[o.wall]; return 'In the ' + (s ? s + ' ' : '') + 'wall there is an OPEN PASSAGE exactly as drawn, about ' + o.width.toFixed(1) + ' m wide, from the floor to the ceiling: a plain gap in the wall with no door, no door frame, no curtain and no arch. ' + (cut ? '' : 'The same floor continues through it into the kindergarten. ') + 'Keep it open and empty, and never close it with a wall. '; }).join('');
   }
   function lookPrompt(look, room, items, view) {
     var l = lookOf(look), cw = view && view.centralWall || null; if (!cw) { var bn = (items || []).filter(function (o) { return o.id === 'bench'; })[0]; cw = bn && room ? wallOfFloorItem(room, bn) : null; }
@@ -2171,7 +2196,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
     return [
       opts && opts.overview ? overviewText(opts) : '',
       'Edit this image: turn this simple 3D render into a photorealistic photograph of the same school maker room for ' + (teen ? 'high school students aged 15 to 18, with furniture at adult height, looking like a professional workshop' : items.some(function (i) { return i.seat >= 0.36; }) ? 'children aged 8 to 12 (grades 3-6), with furniture at their height' : 'young children aged 4 to 8 (kindergarten to grade 2), with low child-size furniture') + '.',
-      'Keep the exact same camera, framing, perspective and room shape, and every object in exactly the same position, size, count, orientation and colour. Do not add, remove, duplicate, move or resize anything. Empty walls stay empty and empty floor stays empty: no whiteboard, notice board, posters, air conditioner, cabinets or furniture that are not drawn (the room is designed from an empty shell). ' + (opts && opts.overview ? '' : view ? 'This camera sees only part of the room: show only furniture, shelves, machines and wall pictures that are visible in the image, and invent none. ' : '') + (plant ? '' : 'No plants. ') + (isCorner(room) && room.open.length === 1 ? 'This is a NICHE, a recess inside a larger kindergarten: solid walls on three sides that end exactly at the open front, where their thickness is visible. The space is exactly as wide and as deep as drawn: do not widen it, do not continue its side walls past the front edge except where drawn, and do not open or remove any wall. ' + openText(room, view) + 'Do not add walls, partitions, doors or windows that are not drawn.' : isCorner(room) ? 'This is an OPEN CORNER inside a larger kindergarten classroom, not a closed room: only the walls drawn exist, the other sides are open, and the floor and the plain walls simply continue into the kindergarten. Do not add walls, partitions, doors, windows or furniture there.' : 'Anything outside the room stays a plain light grey background.'),
+      'Keep the exact same camera, framing, perspective and room shape, and every object in exactly the same position, size, count, orientation and colour. Do not add, remove, duplicate, move or resize anything. Empty walls stay empty and empty floor stays empty: no whiteboard, notice board, posters, air conditioner, cabinets or furniture that are not drawn (the room is designed from an empty shell). ' + (opts && opts.overview ? '' : view ? 'This camera sees only part of the room: show only furniture, shelves, machines and wall pictures that are visible in the image, and invent none. ' : '') + (plant ? '' : 'No plants. ') + (isCorner(room) && room.open.length === 1 ? 'This is a NICHE, a recess inside a larger kindergarten. ' + (opts && opts.overview === 'cut' ? '' : room.openings.some(isPass) ? 'Its walls end exactly where drawn, and their thickness is visible there. ' : 'It has solid walls on three sides that end exactly at the open front, where their thickness is visible. ') + 'The space is exactly as wide and as deep as drawn: do not widen it, do not continue its side walls past the front edge except where drawn, and do not open or remove any wall. ' + openText(room, view, opts && opts.overview === 'cut') + 'Do not add walls, partitions, doors or windows that are not drawn.' : isCorner(room) ? 'This is an OPEN CORNER inside a larger kindergarten classroom, not a closed room: only the walls drawn exist, the other sides are open, and the floor and the plain walls simply continue into the kindergarten. Do not add walls, partitions, doors, windows or furniture there.' : 'Anything outside the room stays a plain light grey background.') + ' ' + passText(room, view, opts && opts.overview === 'cut'),
       (room.openings || []).some(function (o) { return o.type === 'low' && (!view || view.walls[o.wall] || (view.fronts || []).indexOf(o.wall) >= 0); }) ? 'There is a HALF WALL, clearly visible: a solid, opaque, matt greige plastered masonry wall, exactly as high and as long as drawn, with a wide light ledge along its whole top. Keep its greige colour so that it stands out from the white walls; never make it glass, see-through or shorter. Above it is open air and the rest of the kindergarten: never raise it to the ceiling, no glass on it.' : '',
       'Only upgrade materials, textures and lighting: ' + mats + '.',
       'Make it look like a real professional interior photograph: physically accurate light and soft shadows, real wood grain, fine material detail, natural colour, slight depth of field, no CGI or cartoon look.',
@@ -2350,7 +2375,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
     var slotOn = function (wall) {
       var len = wallLen(room, wall), along = wall === 'S' || wall === 'N', t0 = Math.min(len, Math.max(0, along ? x0 : y0));
       var occ = wallSpans(room, wall, { belowHeight: s.h }).map(function (q) { return [q[0], q[1]]; });
-      (room.openings || []).forEach(function (o) { if (o.type === 'door' && o.wall !== wall) { var z = doorZone(room, o); if (nearWallDist(room, z, wall) < s.d) occ.push(along ? [z.x0, z.x1] : [z.y0, z.y1]); } });
+      clearZones(room).forEach(function (z) { if (nearWallDist(room, z, wall) < s.d) occ.push(along ? [z.x0, z.x1] : [z.y0, z.y1]); });
       items.forEach(function (o) {
         if (o === it || !CATALOG[o.code] || !onFloor(o.code)) return; var ob = bbox(footprint(o));
         if (nearWallDist(room, ob, wall) < s.d - 0.01 && (along ? ob.x1 > 0 && ob.x0 < len : ob.y1 > 0 && ob.y0 < len)) occ.push(along ? [ob.x0, ob.x1] : [ob.y0, ob.y1]);
@@ -2398,7 +2423,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
     var gapTo = function (o) { if (isWallItem(o.code) && (hasChairs || isTable(it.code) || bench)) return 0.7; if (bench && isSeat(o) || CATALOG[o.code].type === 'bench' && (hasChairs || isTable(it.code))) return RULES.aisle; return isSeat(o) && (hasChairs || isTable(it.code)) ? RULES.tableGap : 0.1; };
     var wallM = hasChairs ? 0.3 : 0;
     var blocks = [];
-    (room.openings || []).forEach(function (o) { if (o.type === 'door') blocks.push(doorZone(room, o)); var r = obstacleRect(room, o); if (r) blocks.push(r); });
+    clearZones(room).forEach(function (z) { blocks.push(z); }); (room.openings || []).forEach(function (o) { var r = obstacleRect(room, o); if (r) blocks.push(r); });
     var B = groupBox(grp); if (!B) return { moved: false };
     var free = function (dx, dy) {
       var b = { x0: B.x0 + dx, y0: B.y0 + dy, x1: B.x1 + dx, y1: B.y1 + dy };
@@ -2478,7 +2503,7 @@ has('gallery') ? 'a tall open birch gallery shelving unit (180 cm high, 30 cm de
   return {
     CATALOG: CATALOG, RULES: RULES, WALLS: WALLS, WALL_NAMES: WALL_NAMES,
     pegGroups: pegGroups, PACKAGES: PACKAGES, shadowOffer: shadowOffer, stagePrinters: stagePrinters, pressModels: pressModels, pressCount: pressCount, cleanName: cleanName, labelText: labelText, THEMES: THEMES, themeOf: themeOf, zoneLayout: zoneLayout, tightSpots: tightSpots, autoLayout: autoLayout, AGE_GROUPS: AGE_GROUPS, STAGES: STAGES, CORNERS: CORNERS, stagePrefs: stagePrefs, stageLook: stageLook, themesFor: themesFor, applyAge: applyAge, YOUNG_SET: YOUNG_SET, PAINT: PAINT, validate: validate, bom: bom, pricing: pricing, quotePackages: quotePackages, clientQuote: clientQuote, clientName: clientName, fitAlternatives: fitAlternatives, unmetNotes: unmetNotes, chairCount: chairCount, VAT: VAT, PALETTE: PALETTE, FLOORS: FLOORS, LOOK_DEFAULT: LOOK_DEFAULT, LOOK_OLD_DEFAULT: LOOK_OLD_DEFAULT, accentWallOf: accentWallOf, PREF_KEYS: PREF_KEYS, applyDesignOps: applyDesignOps, lookOf: lookOf, TOOLS_KIT: TOOLS_KIT, toolsKit: toolsKit, TOOL_TIERS: TOOL_TIERS, TOOL_ADDONS: TOOL_ADDONS, PRINTER_TIERS: PRINTER_TIERS, FILAMENT: FILAMENT, printerCost: printerCost, TOOL_GROUPS: TOOL_GROUPS, USD_ILS: USD_ILS, PURCHASE_MARKUP_MAX: PURCHASE_MARKUP_MAX, isPurchased: isPurchased, DELIVERY: DELIVERY, SUPPLIER_DISCOUNT: SUPPLIER_DISCOUNT, MATERIALS: MATERIALS, RFQ_COSTS: RFQ_COSTS, ROUND_CHAIRS: ROUND_CHAIRS, INSTALL: INSTALL, FLAT_COSTS: FLAT_COSTS, hasMaterial: hasMaterial, renderPrompt: renderPrompt, RENDER_MODELS: RENDER_MODELS, ensureTitleSign: ensureTitleSign, PEG_GROUPS: PEG_GROUPS, sampleRoom: sampleRoom, tableGroup: tableGroup, onWall: onWall,
-    archWall: archWall, isOpen: isOpen, isCorner: isCorner, setOpen: setOpen, defaultOpen: defaultOpen, nicheOpen: nicheOpen, provenOpen: provenOpen, openGaps: openGaps, isBorder: isBorder, footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
+    archWall: archWall, isPass: isPass, clearZones: clearZones, isOpen: isOpen, isCorner: isCorner, setOpen: setOpen, defaultOpen: defaultOpen, nicheOpen: nicheOpen, provenOpen: provenOpen, openGaps: openGaps, isBorder: isBorder, footprint: footprint, bbox: bbox, freeSegments: freeSegments, pickCentralWall: pickCentralWall, doorZone: doorZone,
     obstacleRect: obstacleRect, isTable: isTable, isWallItem: isWallItem, onFloor: onFloor, wallLen: wallLen, uid: uid, freeSegmentsZ: freeSegmentsZ, itemSize: itemSize, smartPlace: smartPlace, attachedGroup: attachedGroup, wallOfFloorItem: wallOfFloorItem, wallCaps: wallCaps, emptyCanvas: emptyCanvas, labelPoints: labelPoints, LABELS: LABELS
   };
 });

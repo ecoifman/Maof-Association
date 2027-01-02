@@ -700,7 +700,7 @@ function outsideTex() {
 // notches = מחיצות נמוכות: שם הקיר נגמר בגובה v ומעליו פתוח
 function wallGeometry(len, H, holes, notches) {
   const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(len, 0); let top = H;
-  const go = (u, v) => sh.lineTo(u, v), ns = (notches || []).map(n => ({ u0: Math.max(0, n.u0), u1: Math.min(len, n.u1), v: Math.min(H, Math.max(0.05, n.v)) })).filter(n => n.u1 - n.u0 > 0.02).sort((a, b) => b.u1 - a.u1);
+  const go = (u, v) => sh.lineTo(u, v), ns = (notches || []).map(n => ({ u0: Math.max(0, n.u0), u1: Math.min(len, n.u1), v: Math.min(H, Math.max(0.002, n.v)) })).filter(n => n.u1 - n.u0 > 0.02).sort((a, b) => b.u1 - a.u1);
   go(len, ns.length && ns[0].u1 >= len - 0.001 ? ns[0].v : H); ns.forEach(n => { if (n.u1 < len - 0.001) { go(n.u1, H); go(n.u1, n.v); } go(n.u0, n.v); if (n.u0 > 0.001) go(n.u0, H); top = n.u0 > 0.001 ? H : n.v; });
   go(0, top); sh.lineTo(0, 0);
   holes.forEach(h => { const u0 = Math.max(0.03, h.u0), u1 = Math.min(len - 0.03, h.u1), v0 = Math.max(0.03, h.v0), v1 = Math.min(H - 0.03, h.v1); if (u1 - u0 < 0.05 || v1 - v0 < 0.05) return;
@@ -823,7 +823,7 @@ export function createScene(host) {
     clearShell(); scene.remove(roomGroup); roomGroup = new THREE.Group(); scene.add(roomGroup); groups = {}; wallMeshes = []; frontMeshes = [];
     const L = room.L, W = room.W, H = room.H || 2.8;
     // רצפה ותקרה. בפינה פתוחה הן נמשכות 2.6 מ׳ לתוך הגן, כדי שיראו שזה חלק מחלל גדול ולא חדר סגור
-    const lowOn = w => (room.openings || []).some(o => o.wall === w && o.type === 'low'), beyond = w => E.isOpen(room, w) || lowOn(w); // מעל מחיצה נמוכה רואים את המשך הגן
+    const lowOn = w => (room.openings || []).some(o => o.wall === w && o.type === 'low'), passOn = w => (room.openings || []).some(o => o.wall === w && E.isPass(o)), beyond = w => E.isOpen(room, w) || lowOn(w) || passOn(w); // מעל מחיצה נמוכה רואים את המשך הגן
     const niche = (room.open || []).length === 1 ? room.open[0] : null, latX = niche === 'N' || niche === 'S', latY = niche === 'E' || niche === 'W'; // נישה: הקירות נגמרים בחזית, ומשני צידיה ממשיך הקיר של הגן
     const op = w => beyond(w) ? EXT : 0, fx0 = latX ? -EXT : -op('W'), fx1 = latX ? L + EXT : L + op('E'), fy0 = latY ? -EXT : -op('S'), fy1 = latY ? W + EXT : W + op('N'), FL = fx1 - fx0, FW = fy1 - fy0, fcx = (fx0 + fx1) / 2, fcy = (fy0 + fy1) / 2;
     const fk = [lk.floor, room.tile, FL, FW].join(); let fm = floorMats.get(fk);
@@ -849,7 +849,7 @@ export function createScene(host) {
       const wb = wallBasis(f, len), wins = (room.openings || []).filter(o => o.wall === wl && o.type === 'window');
       const holes = wins.map(o => { const a = wb.u(o.offset), b = wb.u(o.offset + o.width); return { u0: Math.min(a, b), u1: Math.max(a, b), v0: o.sill || 0, v1: (o.sill || 0) + (o.height || 1.2) }; });
       const wc = wl === centralWall ? col('central') : wl === lk.accentWall ? col('accent') : col('wall'), wm = mat(wc, bright(wc, wl === centralWall && theme.bright / 3)); wm.shadowSide = THREE.DoubleSide;
-      const m = new THREE.Mesh(wallGeometry(len, H, holes, (room.openings || []).filter(o => o.wall === wl && o.type === 'low').map(o => { const a = wb.u(o.offset), b = wb.u(o.offset + o.width); return { u0: Math.min(a, b), u1: Math.max(a, b), v: o.sill || 1.2 }; })), wm);
+      const m = new THREE.Mesh(wallGeometry(len, H, holes, (room.openings || []).filter(o => o.wall === wl && (o.type === 'low' || E.isPass(o))).map(o => { const a = wb.u(o.offset), b = wb.u(o.offset + o.width); return { u0: Math.min(a, b), u1: Math.max(a, b), v: o.type === 'low' ? o.sill || 1.2 : 0.002 }; })), wm);
       m.applyMatrix4(wb.m); m.receiveShadow = true; m.castShadow = true; m.userData.wall = wl; wallMeshes.push(m); roomGroup.add(m);
       const inW = new THREE.Vector3(f.n[0], 0, -f.n[1]), along = new THREE.Vector3(f.dir[0], 0, -f.dir[1]);
       const at = (t, z, w) => P(f.o[0] + f.dir[0] * t + f.n[0] * w, f.o[1] + f.dir[1] * t + f.n[1] * w, z);
@@ -858,14 +858,17 @@ export function createScene(host) {
       (wl === 'S' || wl === 'N' ? ['W', 'E'] : ['S', 'N']).forEach((side, k) => { if (!beyond(side) || lowOn(wl) || niche) return;
         const x = new THREE.Mesh(new THREE.PlaneGeometry(EXT, H), mat(col('wall'), bright(col('wall')))); face(x, at(k ? len + EXT / 2 : -EXT / 2, H / 2, 0)); x.receiveShadow = true; x.userData.ext = true; roomGroup.add(x); });
       const rug = (items || []).find(o => o.id === 'rug');
-      if (theme.hills && wl === centralWall && !wins.length) { // גבעות, שמש ועננים על קיר הכוח בגן
-        const paint = (sh, t, z, cl, k) => { const m = new THREE.Mesh(new THREE.ShapeGeometry(sh, 32), mat(cl, Object.assign({ roughness: 0.9 }, bright(cl)))); face(m, at(t, z, 0.002 + k * 0.0015)); m.receiveShadow = true; roomGroup.add(m); };
+      if (theme.hills && wl === centralWall && !wins.length) { // גבעות, שמש ועננים על קיר הכוח בגן. בקיר עם מעבר: רק בקטע הארוך, כדי שהציור לא ירחף בפתח
+        const full = len, seg = (room.openings || []).filter(o => o.wall === wl && E.isPass(o)).sort((a, b) => a.offset - b.offset).concat([{ offset: full, width: 0 }]).reduce((a, o) => ({ c: o.offset + o.width, b: o.offset - a.c > a.b[1] ? [a.c, o.offset - a.c] : a.b }), { c: 0, b: [0, 0] }).b;
+        { const len = seg[1];
+        const paint = (sh, t, z, cl, k) => { const m = new THREE.Mesh(new THREE.ShapeGeometry(sh, 32), mat(cl, Object.assign({ roughness: 0.9 }, bright(cl)))); face(m, at(seg[0] + t, z, 0.002 + k * 0.0015)); m.receiveShadow = true; roomGroup.add(m); };
         const disc = q => { const sh = new THREE.Shape(); sh.absarc(0, 0, q, 0, Math.PI * 2); return sh; };
         const hill = (hw, hh) => { const sh = new THREE.Shape(); sh.moveTo(-hw, 0); for (let i = 1; i <= 40; i++) { const u = -1 + i / 20; sh.lineTo(u * hw, hh * Math.pow(1 - u * u, 0.6)); } sh.closePath(); return sh; };
         const tEdge = f.dir[0] - f.dir[1] >= 0 ? 0 : len; // קצה קבוע, לא חשוב איזה: הציור סימטרי
         paint(disc(Math.min(0.4, len * 0.07)), Math.abs(tEdge - len * 0.09), H - 0.55, hexN(theme.hills[2]), 0);
         paint(hill(len * 0.32, H * 0.76), len * 0.68, 0, hexN(theme.hills[1]), 1); paint(hill(len * 0.33, H * 0.82), len * 0.33, 0, hexN(theme.hills[0]), 2);
         [[0.86, 0.34, 0.15], [0.93, 0.6, 0.1]].forEach(([k, dz, q]) => [[-1.1, 0, 0.8], [0, 0.25, 1.1], [1.1, 0, 0.8]].forEach(([dx, dy, s]) => paint(disc(q * s), Math.abs(tEdge - len * k) + dx * q, H - dz + dy * q, 0xfdf9f2, 3)));
+        }
       }
       if (rug && wl === lk.accentWall && !lowOn(wl) && (!E.isCorner(room) || rug.wall === wl)) { // ציור קיר: שלוש קשתות חרדל, אפרסק וקרם מאחורי הפינה הרכה
         const tc = (rug.x - f.o[0]) * f.dir[0] + (rug.y - f.o[1]) * f.dir[1];
@@ -884,6 +887,10 @@ export function createScene(host) {
         const oh = o.height || (o.type === 'door' ? 2.1 : 1.2), z0 = o.sill || 0, dep = o.depth || 0, t = o.offset + o.width / 2;
         if (o.type === 'low') { // הקצה העליון של המחיצה
           const cap = new THREE.Mesh(new THREE.BoxGeometry(o.width, 0.04, 0.14), mat(0xe9e6df, { roughness: 0.5 })); cap.castShadow = cap.receiveShadow = true; face(cap, at(t, z0 - 0.02, -0.05)); roomGroup.add(cap); return;
+        }
+        if (E.isPass(o)) { // מעבר פתוח: עובי הקיר משני הצדדים, ומאחוריו הקיר הרחוק של הגן
+          const rv = mat(0xf1eee8), H1 = room.H || 2.8; [-1, 1].forEach(k => { const r = new THREE.Mesh(new THREE.BoxGeometry(0.02, H1, 0.14), rv); r.castShadow = r.receiveShadow = true; face(r, at(t + k * (o.width / 2 + 0.01), H1 / 2, -0.07)); roomGroup.add(r); });
+          const far = new THREE.Mesh(new THREE.PlaneGeometry(len + 2 * EXT, H1), mat(0xe9e5dc, { emissive: 0xe9e5dc, emissiveIntensity: 0.12 })); face(far, at(len / 2, H1 / 2, -EXT + 0.02)); far.userData.ext = true; roomGroup.add(far); return;
         }
         if (o.type === 'window') {
           const fw = 0.05, fd = 0.07, alu = mat(0xf3f4f2, { roughness: 0.35, metalness: 0.2 }), rv = mat(0xf1eee8);
@@ -1005,7 +1012,7 @@ export function createScene(host) {
   function cutaway(walls) {
     const cut = walls || [], hung = new Set((items0 || []).filter(i => cut.includes(i.wall) && C[i.code] && (C[i.code].wallMount || C[i.code].type === 'panel')).map(i => i.id));
     roomGroup.children.forEach(o => { if (o.userData.side) o.visible = !cut.includes(o.userData.side) && !(walls && o.userData.ext); else if (o.userData.ext) o.visible = !walls; if (o.userData.own) o.visible = !!walls; if (o.userData.lamp || o.userData.top) o.visible = !walls; if (o.userData.outside) o.visible = !walls && mode === 'photo'; });
-    Object.entries(groups).forEach(([id, g]) => { g.visible = !hung.has(id); if (walls && C[(items0.find(i => i.id === id) || {}).code] && C[items0.find(i => i.id === id).code].ceiling) g.visible = false; });
+    Object.entries(groups).forEach(([id, g]) => { g.visible = !hung.has(id) && !backs.has(id); if (walls && C[(items0.find(i => i.id === id) || {}).code] && C[items0.find(i => i.id === id).code].ceiling) g.visible = false; });
     invalidate(false);
   }
   // מבט-על מהצד שמול הקיר המרכזי, כדי שקיר הכלים ייראה מיד ולא מהגב
@@ -1042,6 +1049,8 @@ export function createScene(host) {
   function hideBacks() {
     const now = new Set(), thru = new Set();
     if (mode === 'orbit' && room0) items0.forEach(i => { const c = C[i.code]; if (!c || !behind(i.wall)) return; if (c.wallMount || c.type === 'panel') now.add(i.id); else if (E.itemSize(i).h >= 1.1) thru.add(i.id); });
+    // מי שצילם עמד עם הגב לקיר, ועכשיו עומד שם רהיט (ספרייה): המצלמה בתוכו, והדופן שלו היתה ממלאת את התמונה. הרהיט מאחורי המצלם, ולכן לא מצויר בתמונה הזו
+    if (mode === 'photo' && photoCam && room0) items0.forEach(i => { const c = C[i.code]; if (!c || c.wallMount || c.type === 'panel' || E.itemSize(i).h < photoCam.h - 0.4) return; const b = E.bbox(E.footprint(i)), m = 0.12; if (photoCam.x > b.x0 - m && photoCam.x < b.x1 + m && photoCam.y > b.y0 - m && photoCam.y < b.y1 + m) now.add(i.id); });
     backs.forEach(id => { if (!now.has(id) && groups[id]) groups[id].visible = true; }); now.forEach(id => { if (groups[id]) groups[id].visible = false; }); backs = now;
     Object.entries(groups).forEach(([id, g]) => ghost(g, thru.has(id)));
     // חצי קיר הוא קיר אטום; שקוף למחצה רק כשמסתכלים מאחוריו, כדי שלא יסתיר את החדר
@@ -1112,6 +1121,7 @@ export function createScene(host) {
     out.fronts = [...new Set(frontMeshes.filter((o, i) => fr[i]()).map(o => o.userData.front))];
     // איפה בתמונה הצד הפתוח: כך המודל יודע שאין שם קיר
     out.open = {}; if (photoCam) (room0.open || []).forEach(o => { const d = (({ N: 0, E: 90, S: 180, W: -90 }[o] - photoCam.yaw + 540) % 360) - 180; if (Math.abs(d) < 125) out.open[o] = d > 35 ? 'right' : d < -35 ? 'left' : 'far'; });
+    out.passes = {}; (room0.openings || []).filter(o => E.isPass(o)).forEach(o => { const us = []; [0.2, 0.5, 0.8].forEach(a => [0.1, 1, 2].forEach(z => { const t = o.offset + o.width * a, q = project(o.wall === 'E' ? room0.L : o.wall === 'W' ? 0 : t, o.wall === 'N' ? room0.W : o.wall === 'S' ? 0 : t, z); if (q.vis) us.push(q.u); })); if (us.length > 1) { const u = us.reduce((a, b) => a + b) / us.length; out.passes[o.wall] = u < 0.38 ? 'left' : u > 0.62 ? 'right' : 'far'; } });
     out.windows = (room0.openings || []).filter(o => o.type === 'window' && out.walls[o.wall]).filter(o => [0.1, 0.5, 0.9].some(a => [0.2, 0.8].some(b => { // חלון שרואים בתמונה. חלון שלא רואים לא מוזכר, אחרת המודל ממציא אותו
       const t = o.offset + o.width * a, q = project(o.wall === 'E' ? room0.L : o.wall === 'W' ? 0 : t, o.wall === 'N' ? room0.W : o.wall === 'S' ? 0 : t, (o.sill || 0) + (o.height || 1.2) * b); return q.vis; }))).length;
     return out;

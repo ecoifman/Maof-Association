@@ -436,7 +436,7 @@ function renderHeader() {
 const NO_NAME = 'חדר חדש', unnamed = n => !String(n || '').trim() || /^חדר חדש( \d+)?$/.test(String(n).trim());
 const freeRoom = (name, id) => freeName(store.index().list.filter(r => r.id !== id), name);
 function useRoom(p) {
-  P = p; themeShots = {}; designerRun = null; const ix = store.index(); ix.cur = p.id; store.saveIndex(ix); fixNiche(P); fixEntry(P); fixHalf(P); fixPower(P); fixFloor(P); save(); go('room');
+  P = p; themeShots = {}; designerRun = null; const ix = store.index(); ix.cur = p.id; store.saveIndex(ix); rememberRoom(P); repairRoom(P); fixFloor(P); save(); go('room');
 }
 async function openRoom(id) { if (id === P.id) return true; const p = await store.load(id); if (p) useRoom(p); else toast('החדר לא נטען. נסו לרענן את הדף'); return !!p; }
 function renameRoom(id, v) { // מחזיר את השם שנקבע. שם ריק לא נשמר, ושם שכבר קיים מקבל מספר
@@ -522,7 +522,7 @@ function saveDesign(name) { // name = עיצוב חדש, בלי name = עדכו�
   if (step === 'room') syncRoom();
   P.designs = P.designs || [];
   let d = name ? null : curDesign();
-  const fits = P.renders.filter(r => r.stamp === designStamp(P) && !otherDesign(r));
+  const fits = P.renders.filter(r => r.stamp === designStamp(P) && !geoDiff(r.geo, geoOf(P)) && !otherDesign(r));
   if (!d) { d = { id: E.uid('d') + Date.now().toString(36), name, created: Date.now() }; P.designs.push(d); }
   d.data = designData(P); d.data.layoutRoom = P.layoutRoom || roomKey(P.room); d.saved = Date.now(); d.shot = null; P.designId = d.id;
   fits.forEach(r => { r.designs = [...new Set((r.designs || []).concat(d.id))]; });
@@ -672,7 +672,7 @@ const estNotes = t => String(t || '').split(/(?<=[.!?])\s+/).filter(x => !/קי�
 const curStage = () => (P.prefs && E.STAGES[P.prefs.stage]) ? P.prefs.stage : null;
 /* פינה או חדר (אייל 30.12: "בגנים ברוב המקרים מדובר בפינה שרוצים להקצות"): בגן ברירת המחדל היא פינה עם 2 קירות. walls = הקירות שיש */
 const WALL_SETS = [['NW', 'שניים: למעלה ומשמאל'], ['NE', 'שניים: למעלה ומימין'], ['SW', 'שניים: למטה ומשמאל'], ['SE', 'שניים: למטה ומימין'], ['ENW', 'שלושה: פתוח למטה'], ['ESW', 'שלושה: פתוח למעלה'], ['ENS', 'שלושה: פתוח משמאל'], ['NSW', 'שלושה: פתוח מימין'], ['N', 'אחד: למעלה'], ['S', 'אחד: למטה'], ['W', 'אחד: משמאל'], ['E', 'אחד: מימין']];
-const photoYaws = () => P.photos.filter(p => p.cam && (!p.other || p.matched)).map(p => p.cam.yaw); // לאן מסתכלות התמונות: קיר שצולם הוא קיר אמיתי
+const photoYaws = () => P.photos.filter(p => p.cam).map(p => p.cam.yaw); // כל התמונות הן של אותו חלל מזוויות שונות (אייל 2.1.2027), וקיר שצולם הוא קיר אמיתי
 const wallSet = R => E.WALLS.filter(w => !E.isOpen(R, w)).sort().join('');
 // בחרת "פינה" במפורש: תמיד 2 קירות, גם אם זוהו 3
 const cornerOpen = () => { const o = E.defaultOpen(P.room, photoYaws()); return o.length === 2 ? o : E.defaultOpen(Object.assign({}, P.room, { openings: [], shut: [] })); };
@@ -698,21 +698,6 @@ function setStage(stage, open) {
 }
 /* מה שמשתנה בתוך השכבה: הפינה בגן, הכיתות ביסודי, ומספר המדפסות. מופיע גם בשלב 1 וגם בשלב 2 */
 /* חלון או דלת על צד שסומן "בלי קיר" לא מופיעים בתלת-ממד ובהדמיה (אייל 30.12: "בתמונה אחת יש חלון"). מציגים את זה, ולא מעלימים בשקט */
-/* חדר גן שנשמר כשהכלי עוד פתח קיר שיש בו חלון או שצולם (אייל 30.12: "אין את גבולות הנישה, זה פתוח יותר"). מתוקן לבד בפתיחה, עם דרך חזרה.
-   בחירה ידנית של הקירות (wallsSet) לא נוגעים בה, ופעם אחת לחדר */
-function fixNiche(p) {
-  if (!p || p.nicheSeen || p.wallsSet || p.askStage || !p.prefs || p.prefs.stage !== 'gan') return;
-  const next = E.provenOpen(p.room, photoYaws()); if (!next) return;
-  p.nicheSeen = true; p.nicheFix = Object.assign(snapshot(), { layoutVer: p.layoutVer, prompt: p.prompt || null }); pushHistory();
-  E.setOpen(p.room, next); relayoutToRoom(p); p.lastDesign = null; p.prompt = null;
-}
-/* נישה ששמורה עם קיר כוח שלא מול הצד הפתוח (אייל 2.1.2027, 3 פעמים: "עדיין מראה חלון בצד ימין במקום צד פתוח"): כדי לראות את קיר הכוח היה צריך
-   להסתכל מהצד הפתוח, ואז קיר החלון מימין. מסודר מחדש פעם אחת לחדר, עם דרך חזרה, ורק אם הסידור החדש באמת שם את קיר הכוח ממול */
-function fixPower(p) {
-  if (!p || p.powerSeen || p.askStage || !LS || !p.prefs || p.prefs.stage !== 'gan' || (p.room.open || []).length !== 1 || p.room.centralWall || !(p.items || []).length || p.centralWall === OPP[p.room.open[0]]) return;
-  p.powerSeen = true; if (layoutFor(p.room, p.prefs).centralWall !== OPP[p.room.open[0]]) return;
-  const was = Object.assign(snapshot(), { layoutVer: p.layoutVer }); pushHistory(); relayoutToRoom(p); p.powerFix = was; p.lastDesign = null; p.prompt = null;
-}
 /* חצי קיר (אייל 2.1.2027: "יש שם חומה, חצי קיר, שצריך לתת אומדן של הגודל שלו, ולא משהו אחר"). ניתוח התמונות קרא לו "קיר עם אולי חלון גבוה מעליו":
    פתח גבוה על צד פתוח הוא האוויר שמעל חצי קיר. האורך מהניתוח; הגובה 1.2, כי האדן של מה שרואים מעל הקיר הוא לא הגובה שלו */
 const halfLen = len => r2(Math.min(len, Math.max(1.8, len / 2)));
@@ -742,7 +727,7 @@ function openNiche(p) {
   o.offset = halfAtEnd(o.wall, p) ? r2(len - n) : 0; o.width = n; o.est = true; return true;
 }
 /* איפה הפתח (אייל 2.1.2027: "צריך לאתר את הפתח מהתמונה", "שמת ספריית חומרים במעבר שאמור להיות פתוח").
-   הניתוח מחזיר לכל צד איזה קטע ממנו כל תמונה מראה (seen), בלי תמונות של פינה אחרת. קטע שנראה פתוח הוא הפתח. אם לא נראה פתח:
+   הניתוח מחזיר לכל צד איזה קטע ממנו כל תמונה מראה (seen). כל התמונות הן של אותו חלל, ולכן קיר שנראה באחת מהן הוא קיר. קטע שנראה פתוח הוא הפתח. אם לא נראה פתח:
    צד שלם שאף תמונה לא מראה הוא המעבר (משם צילמו), ורק אחריו קטע לא מצולם ליד חצי קיר */
 const OPPO = { N: 'S', S: 'N', E: 'W', W: 'E' };
 const yawWall = y => ['N', 'E', 'S', 'W'][((Math.round((y || 0) / 90) % 4) + 4) % 4];
@@ -761,33 +746,54 @@ function placeEntry(p, seen, openSides) {
     on(w).sort((x, y) => x.a - y.a).concat([{ a: len, b: len }]).forEach(s => { if (s.a - cur >= 0.6) cand.push({ wall: w, a: cur, b: s.a, seen: false, n: hint }); cur = Math.max(cur, s.b); }); });
   const c = cand.sort((x, y) => y.n - x.n || y.b - y.a - x.b + x.a)[0]; if (!c) return false;
   cand.forEach(x => { if (x.wall !== c.wall && !also.includes(x.wall)) also.push(x.wall); });
+  // קטע שלא רואים בו קיר, ומשני צידיו רואים קיר מלא: מעבר בתוך הקיר (אייל 2.1.2027: נכנסים גם מימין וגם משמאל). הקיר נשאר קיר, עם פתח ברוחב הזה
+  const inWall = x => x.b - x.a <= 2.2 && on(x.wall).some(s => s.kind === 'wall' && Math.abs(s.b - x.a) < 0.06) && on(x.wall).some(s => s.kind === 'wall' && Math.abs(s.a - x.b) < 0.06), pass = x => R.openings.push({ id: E.uid('o'), wall: x.wall, type: 'door', pass: true, seen: true, offset: r2(x.a), width: r2(x.b - x.a), sill: 0, height: H, depth: 0, label: 'מעבר פתוח', est: true });
+  const passes = cand.filter(inWall); if (inWall(c)) { E.setOpen(R, E.WALLS.filter(w => on(w).some(s => s.kind === 'low'))); passes.forEach(pass); p.entry = { wall: c.wall, seen: c.seen, also: [] }; return true; }
   const whole = c.b - c.a > E.wallLen(R, c.wall) - 0.05, border = (w, s) => { // מה שנראה בצד פתוח הוא הגבול שלו
     const len = E.wallLen(R, w); let x = R.openings.find(o => o.wall === w && o.type === s.kind && Math.min(o.offset + o.width, s.b) - Math.max(o.offset, s.a) > 0.1);
     if (!x) { x = { id: E.uid('o'), wall: w, type: s.kind, depth: 0, sill: s.kind === 'low' ? 1.2 : 0, height: s.kind === 'low' ? r2(H - 1.2) : H, label: s.kind === 'low' ? 'חצי קיר' : 'קטע קיר' }; R.openings.push(x); }
     Object.assign(x, { offset: r2(s.a), width: r2(s.b - s.a) }); if (s.kind === 'low') { x.est = true; if (whole) { x.offset = 0; x.width = len; } } }; // הנישה נפתחת בצד אחר, ולכן חצי הקיר נמשך עד סוף הצד
   openSide(p, c.wall, !whole); E.setOpen(R, E.WALLS.filter(w => w === c.wall || E.isOpen(R, w) || on(w).some(s => s.kind === 'low')));
   E.WALLS.filter(w => E.isOpen(R, w)).forEach(w => { const l = on(w).filter(s => s.kind === 'low' || s.kind === 'wall' && !whole); if (l.length) R.openings = R.openings.filter(o => o.wall !== w || o.type !== 'wall'); l.forEach(s => border(w, s)); });
-  p.entry = { wall: c.wall, seen: c.seen, also }; return true;
+  if (!whole) passes.forEach(pass); p.entry = { wall: c.wall, seen: c.seen, also: also.filter(w => whole || !passes.some(x => x.wall === w)) }; return true;
 }
-/* חדר גן ששמור סגור מארבעה צדדים ובלי דלת: אין איך להיכנס. הצד שמאחורי המצלם נפתח, פעם אחת ועם ביטול */
-function fixEntry(p) {
-  if (!p || p.entrySeen || p.askStage || !LS || !p.prefs || p.prefs.stage !== 'gan' || !(p.items || []).length || !(p.photos || []).length || E.isCorner(p.room) && !noWayIn(p.room) || (p.room.openings || []).concat(p.doubts || []).some(o => o.type === 'door')) return;
-  const room = JSON.parse(JSON.stringify(p.room)), was = Object.assign(snapshot(), { layoutVer: p.layoutVer, room, doubts: p.doubts || [], wallsSet: p.wallsSet, why: 'entry' }), w = behindPhoto(p); if ((p.room.openings || []).some(o => o.wall === w && o.type === 'window')) return;
-  p.entrySeen = p.halfSeen = p.powerSeen = true; pushHistory(); p.history[p.history.length - 1].room = room; openSide(p, w); delete p.wallsSet; p.entry = { wall: w, seen: false, also: [] };
+/* בדיקה אחת של חדר גן שמור, במקום ארבעה תיקונים שכל אחד מהם סידר את החדר מחדש (אייל 2.1.2027: "תבדוק את הקוד מהתחלה").
+   כל שלב משנה רק צדדים ופתחים. אם משהו השתנה: סידור אחד, ביטול אחד והודעה אחת. קירות שנבחרו ביד (wallsSet) לא נפתחים ולא נסגרים, וכל שלב רץ פעם אחת לחדר */
+function repairSides(p) {
+  const R = p.room, why = [], faced = photoYaws().map(yawWall), half = w => (R.openings || []).some(o => o.wall === w && o.type === 'low' && !o.byHand);
+  if (!p.nicheSeen && !p.wallsSet) { const next = E.provenOpen(R, photoYaws()); if (next) { p.nicheSeen = true; E.setOpen(R, next); why.push('walls'); } } // קיר שיש בו חלון או שצולם, וסומן פתוח
+  if (!(p.items || []).length) return why;
+  if (!p.entrySeen && (p.photos || []).length && (!E.isCorner(R) || noWayIn(R)) && !(R.openings || []).concat(p.doubts || []).some(o => o.type === 'door')) { // סגור מארבעה צדדים ובלי דלת
+    const back = behindPhoto(p), side = [back].concat(E.WALLS.filter(w => half(w))).filter(w => !faced.includes(w) && !(R.openings || []).some(o => o.wall === w && o.type === 'window'))[0]; // קיר שתמונה אחרת מראה הוא לא המעבר
+    if (side) { p.entrySeen = true; delete p.wallsSet; openSide(p, side, side !== back); p.entry = { wall: side, seen: false, also: [] }; why.push('entry'); }
+  }
+  if (!p.halfSeen) { const added = toHalfWall(p) || halfFromNotes(p); if (openNiche(p) || added) { p.halfSeen = true; why.push(added ? 'half' : 'niche'); } }
+  return why;
+}
+function repairRoom(p) {
+  if (!p || p.askStage || !LS || !p.prefs || p.prefs.stage !== 'gan') return; (p.photos || []).forEach(ph => { delete ph.other; });
+  const room = JSON.parse(JSON.stringify(p.room)), was = Object.assign(snapshot(), { layoutVer: p.layoutVer, prompt: p.prompt || null, room, doubts: p.doubts || [], wallsSet: p.wallsSet });
+  was.why = repairSides(p); if (fullWindows(p.room, p.photos, p.measured)) was.why.push('window');
+  // קיר הכוח לא מול הצד הפתוח היחיד: רואים אותו רק מהכיוון ההפוך לתמונה. בודקים רק אם שום דבר אחר לא השתנה, כי סידור חדש ממילא שם אותו נכון
+  const op = (p.room.open || []).length === 1 && OPP[p.room.open[0]]; if (!was.why.length && op && !p.powerSeen && !p.room.centralWall && (p.items || []).length && p.centralWall !== op) { p.powerSeen = true; if (layoutFor(p.room, p.prefs).centralWall === op) was.why.push('power'); }
+  if (!was.why.length) return;
+  if (was.why.some(x => x !== 'window')) p.halfSeen = p.powerSeen = true;
+  const next = p.room; p.room = room; pushHistory(); p.history[p.history.length - 1].room = JSON.parse(JSON.stringify(room)); p.room = next;
   relayoutToRoom(p); p.powerFix = was; p.lastDesign = null; p.prompt = null;
+}
+/* חלון שהתמונה חתכה בראשו (אייל 2.1.2027): קצה התמונה נשמר כאילו הוא ראש החלון, והחלון יצא בגובה חצי מטר. הראש המקובל הוא כ-2.2 מ׳ */
+function fullWindows(room, photos, ms) {
+  let n = 0; const cut = o => (photos || []).some(ph => ['01', '11'].some(q => { const m = (ph.marks || {})[`o:${o.id}:${q}`]; return m && m.v < 0.04; }));
+  if (!(ms || {}).window) (room.openings || []).forEach(o => { const top = Math.min((room.H || 2.8) - 0.1, 2.2); if (o.type === 'window' && o.height < 0.8 && (o.sill || 0) + o.height < top - 0.1 && cut(o)) { o.height = r2(top - (o.sill || 0)); o.est = true; n++; } });
+  return n;
 }
 const entryHtml = () => { const e = P.entry, g = e && E.isOpen(P.room, e.wall) && E.openGaps(P.room, e.wall).sort((a, b) => b[1] - b[0] - a[1] + a[0])[0]; if (!g) return '';
   const side = (sideNames().find(x => x[0] === e.wall) || [0, E.WALL_NAMES[e.wall]])[1];
-  return `<div class="fitbox"><b>המעבר: ${esc(side)}, כ-${r2(g[1] - g[0])} מ׳.</b> ${e.seen ? 'הוא נראה בתמונות.' : 'הצד הזה לא מצולם כקיר, ולכן הוא נשאר פתוח ובלי רהיטים. אם הכניסה בצד אחר, משנים כאן למעלה.'}</div>`; };
-function fixHalf(p) {
-  if (!p || p.halfSeen || p.askStage || !LS || !p.prefs || p.prefs.stage !== 'gan' || !(p.items || []).length) return;
-  const room = JSON.parse(JSON.stringify(p.room)), was = Object.assign(snapshot(), { layoutVer: p.layoutVer, room, doubts: p.doubts || [] }); // doubts מוחלפים ברשימה חדשה ולא משתנים במקום
-  const added = toHalfWall(p) || halfFromNotes(p); if (!openNiche(p) && !added) return; was.why = added ? 'half' : 'niche';
-  p.halfSeen = p.powerSeen = true; pushHistory(); p.history[p.history.length - 1].room = room;
-  relayoutToRoom(p); p.powerFix = was; p.lastDesign = null; p.prompt = null;
-}
+  return `<div class="fitbox"><b>המעבר: ${esc(side)}, כ-${r2(g[1] - g[0])} מ׳.</b> ${e.seen ? 'הוא נראה בתמונות.' : 'הצד הזה לא מצולם כקיר, ולכן הוא נשאר פתוח ובלי רהיטים. אם הכניסה בצד אחר, משנים כאן למעלה.'}${(P.room.openings || []).some(E.isPass) ? ' <b>יש גם מעבר בקיר שממול, ולכן כל הרצועה ביניהם נשארת פנויה.</b>' : ''}</div>`; };
+const FIX_TEXT = { walls: '<b>קיר שצולם חזר להיות קיר.</b> הוא היה מסומן קודם כפתוח.', entry: '<b>המעבר נפתח.</b> החדר היה שמור סגור מארבעה צדדים. בצד של הכניסה אין רהיטים.', half: '<b>נוסף חצי הקיר שרואים בתמונה.</b> הגודל הוא אומדן.', niche: '<b>החלל הוא שוב נישה, פתוחה לצד אחד.</b> חצי הקיר נמשך לאורך כל הצד וסגר אותה. עכשיו הוא צמוד לקיר החלון, וההמשך שלו פתוח. האורך הוא אומדן.', window: '<b>החלון חזר לגובה מלא.</b> התמונה חתכה אותו למעלה, ולכן הוא נשמר נמוך מדי. הגובה הוא אומדן.', power: '<b>קיר הכוח עבר לקיר שמול הצד הפתוח.</b> כך רואים אותו מהכיוון של התמונה, יחד עם הצד הפתוח.' };
 function powerHtml() {
-  return P.powerFix ? `<div class="fitbox">${P.powerFix.why === 'entry' ? '<b>המעבר נפתח.</b> החדר היה שמור סגור מארבעה צדדים. הצד שמאחורי המצלם הוא עכשיו הכניסה, ואין בו רהיטים.' : P.powerFix.why === 'niche' ? '<b>החלל הוא שוב נישה, פתוחה לצד אחד.</b> חצי הקיר נמשך לאורך כל הצד וסגר אותה. עכשיו הוא צמוד לקיר החלון, וההמשך שלו פתוח. האורך הוא אומדן.' : P.powerFix.room ? '<b>נוסף חצי הקיר שרואים בתמונה.</b> הגודל הוא אומדן, והחדר סודר מחדש לפיו.' : '<b>קיר הכוח עבר לקיר שמול הצד הפתוח.</b> כך רואים אותו מהכיוון של התמונה, יחד עם הצד הפתוח. החדר סודר מחדש.'}<div class="row"><button class="btn sm" data-power="ok">מצוין</button><button class="btn ghost sm" data-power="back">להחזיר למה שהיה</button></div></div>` : '';
+  const q = P.powerFix; if (!q) return ''; const why = [].concat(q.why || (q.room ? 'half' : 'power'));
+  return `<div class="fitbox">${why.map(k => FIX_TEXT[k] || '').join('<br>')} החדר סודר מחדש.<div class="row"><button class="btn sm" data-power="ok">מצוין</button><button class="btn ghost sm" data-power="back">להחזיר למה שהיה</button></div></div>`;
 }
 function bindPower(refresh) {
   document.querySelectorAll('[data-power]').forEach(b => b.onclick = () => { const q = P.powerFix; delete P.powerFix; if (b.dataset.power === 'back') { delete q.open; delete q.why; Object.assign(P, q); P.lastDesign = null; themeShots = {}; } save(); refresh(); });
@@ -970,13 +976,12 @@ async function estimate() {
     // קנבס ריק: הקיר המרכזי נבחר מהחלל עצמו, לא לפי מה שעומד בו היום (ה-AI נמנע מקיר הלוח)
     P.room.centralWall = null; P.estimate = { floor: r.floor, confidence: r.confidence, notes: r.notes, refs: (r.refs || []).filter(x => x && x.name && x.tiles > 0 && x.lo > 0 && x.hi >= x.lo).slice(0, 8) }; delete P.doubts; dropGuesses(P); // לפני שקובעים אילו קירות יש: ניחוש לא מוכיח קיר
     delete P.nicheFix; P.nicheSeen = true;
-    P.photos.forEach((ph, i) => { if ((r.otherSpace || []).includes(i) && i) ph.other = true; else delete ph.other; }); // צילום של פינה אחרת לא קובע קירות בחלל הזה
     (r.cameras || []).forEach(c => { const ph = P.photos[c.photo]; if (ph && !ph.matched) ph.cam = { x: c.x, y: c.y, h: c.h || 1.5, yaw: c.yaw || 0, pitch: c.pitch || 0, fov: c.fov || 60 }; });
     if (E.isCorner(P.room) && !P.wallsSet && !kept) { // אחרי המצלמות: קיר שצולם או שיש בו פתח נשאר. צד שה-AI ראה שהוא פתוח קודם לניחוש שלנו
       const seenOpen = (room.openSides || []).filter(w => E.WALLS.includes(w) && !P.room.openings.concat(P.room.shut || []).some(o => o.wall === w && !E.isBorder(o)));
       E.setOpen(P.room, seenOpen.length && seenOpen.length < 4 ? seenOpen : E.defaultOpen(P.room, photoYaws()));
     }
-    toHalfWall(P); if (kept || !placeEntry(P, (r.seen || []).filter(q => q && !(r.otherSpace || []).includes(q.photo)), room.openSides)) halfFromNotes(P); openNiche(P); fixFloor(P); relayout(P); save(); toast(P.doubts ? 'המידות עודכנו. יש פתח שלא רואים בתמונות: ענו עליו לפני שממשיכים.' : 'המידות עודכנו. בדקו ותקנו לפני שממשיכים.'); viewRoom();
+    toHalfWall(P); if (kept || !placeEntry(P, r.seen, room.openSides)) halfFromNotes(P); openNiche(P); fixFloor(P); relayout(P); save(); toast(P.doubts ? 'המידות עודכנו. יש פתח שלא רואים בתמונות: ענו עליו לפני שממשיכים.' : 'המידות עודכנו. בדקו ותקנו לפני שממשיכים.'); viewRoom();
   } catch (e) { $('estSt').textContent = e.message; $('est').disabled = false; }
 }
 
@@ -1588,13 +1593,18 @@ function paintPricing() {
 
 /* ---------- שלב 3: תלת-ממד ---------- */
 /* מה יש בכל צד של החלל: קיר, פתוח או מחיצה נמוכה. הצדדים נקראים כמו שרואים אותם בתמונה הראשונה (אייל 2.1.2027: "כל הצד הימני פתוח") */
-const sideKind = w => E.isOpen(P.room, w) ? ((P.room.openings || []).some(o => o.wall === w && o.type === 'low') ? 'low' : 'open') : 'wall';
+const sideKind = w => E.isOpen(P.room, w) ? ((P.room.openings || []).some(o => o.wall === w && o.type === 'low') ? 'low' : 'open') : (P.room.openings || []).some(o => o.wall === w && E.isPass(o)) ? 'pass' : 'wall';
 function sideNames() {
   const ph = P.photos.find(p => p.cam), ring = ['N', 'E', 'S', 'W']; if (!ph) return ring.map(w => [w, E.WALL_NAMES[w]]);
   const k = ((Math.round(ph.cam.yaw / 90) % 4) + 4) % 4; return [['מימין בתמונה', 1], ['משמאל בתמונה', 3], ['ממול', 0], ['מאחורי המצלם', 2]].map(([n, d]) => [ring[(k + d) % 4], n]);
 }
-const sidesHtml = () => !(E.isCorner(P.room) || (P.prefs || {}).basic) ? '' : `<div class="card" id="sidesCard"><h3>מה יש בכל צד?</h3><div class="f3">${sideNames().map(([w, n]) => `<div class="f"><label for="sd${w}">${esc(n)}</label><select id="sd${w}" data-sd="${w}">${[['wall', 'קיר'], ['open', 'פתוח'], ['low', 'חצי קיר']].map(([v, t]) => `<option value="${v}"${sideKind(w) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`).join('')}</div>${entryHtml()}${halfHtml()}<p class="hint">שינוי כאן מסדר את החדר מחדש. ↶ בשלב 2 מחזיר.</p></div>`;
+const sidesHtml = () => !(E.isCorner(P.room) || (P.prefs || {}).basic) ? '' : `<div class="card" id="sidesCard"><h3>מה יש בכל צד?</h3><div class="f3">${sideNames().map(([w, n]) => `<div class="f"><label for="sd${w}">${esc(n)}</label><select id="sd${w}" data-sd="${w}">${[['wall', 'קיר'], ['pass', 'קיר עם מעבר'], ['open', 'פתוח'], ['low', 'חצי קיר']].map(([v, t]) => `<option value="${v}"${sideKind(w) === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`).join('')}</div>${entryHtml()}${halfHtml()}${passSizeHtml()}<p class="hint">שינוי כאן מסדר את החדר מחדש. ↶ בשלב 2 מחזיר.</p></div>`;
 /* הגודל של חצי הקיר: אומדן מהתמונה, ואפשר לתקן כאן */
+const passSizeHtml = () => (P.room.openings || []).filter(E.isPass).map(o => `<div class="f3" style="margin-top:8px"><div class="f"><label for="pw${o.id}">רוחב המעבר (מ׳)</label><input id="pw${o.id}" type="number" step="0.05" min="0.6" max="3" value="${o.width}" data-pass="${o.id}" data-k="width"></div><div class="f"><label for="po${o.id}">מרחק מהפינה (מ׳)</label><input id="po${o.id}" type="number" step="0.05" min="0" max="${E.wallLen(P.room, o.wall)}" value="${o.offset}" data-pass="${o.id}" data-k="offset"></div></div>${o.est ? '<p class="hint">המעבר הזה הוא קטע שלא רואים בו קיר באף תמונה. הרוחב והמקום הם אומדן.</p>' : ''}`).join('');
+function setPass(id, k, v) { const o = P.room.openings.find(x => x.id === id), len = o && E.wallLen(P.room, o.wall); if (!o || !(v >= 0)) return;
+  pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room));
+  if (k === 'width') { o.width = r2(Math.min(len, Math.max(0.6, v))); o.offset = Math.min(o.offset, r2(len - o.width)); } else o.offset = r2(Math.min(len - o.width, v));
+  delete o.est; o.byHand = true; P.wallsSet = true; relayoutToRoom(P); P.lastDesign = null; P.prompt = null; themeShots = {}; save(); }
 const halves = () => (P.room.openings || []).filter(o => o.type === 'low' && E.isOpen(P.room, o.wall));
 const halfHtml = () => halves().map(o => `<div class="f3" style="margin-top:8px"><div class="f"><label for="hh${o.id}">גובה חצי הקיר (מ׳)</label><input id="hh${o.id}" type="number" step="0.05" min="0.5" max="2" value="${o.sill}" data-half="${o.id}" data-k="sill"></div><div class="f"><label for="hl${o.id}">אורך (מ׳)</label><input id="hl${o.id}" type="number" step="0.05" min="0.3" max="${E.wallLen(P.room, o.wall)}" value="${o.width}" data-half="${o.id}" data-k="width"></div></div>${o.est === 'len' ? '<p class="hint">הגובה לפי הסימון בתמונה. האורך הוא אומדן, כי הקצה לא סומן. כדאי למדוד אותו ולתקן כאן.</p>' : o.est ? '<p class="hint">הגודל הוא אומדן. בוחרים את התמונה וגוררים את הנקודות של חצי הקיר למקומן, או מתקנים כאן.</p>' : ''}`).join('') + (noWayIn(P.room) ? '<div class="fitbox"><b>אין פתח לנישה.</b> החלל סגור מכל הצדדים. מקצרים את חצי הקיר, או בוחרים "פתוח" באחד הצדדים.</div>' : '');
 // הקצה של חצי הקיר שצמוד לקיר שמולו צילמו: משם הוא מתחיל, ולשם הוא נשאר צמוד כשמשנים אורך
@@ -1607,14 +1617,15 @@ function setHalf(id, k, v) {
   delete o.est; o.byHand = true; P.wallsSet = true; relayoutToRoom(P); P.lastDesign = null; P.prompt = null; themeShots = {}; save(); return true;
 }
 function setSide(w, v) {
-  const open = (P.room.open || []).filter(x => x !== w).concat(v === 'wall' ? [] : [w]); if (open.length > 3) { toast('חייב להישאר לפחות קיר אחד'); return false; }
+  const open = (P.room.open || []).filter(x => x !== w).concat(v === 'wall' || v === 'pass' ? [] : [w]); if (open.length > 3) { toast('חייב להישאר לפחות קיר אחד'); return false; }
   pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room));
-  ['openings', 'shut'].forEach(k => { if (P.room[k]) P.room[k] = P.room[k].filter(o => o.wall !== w || !E.isBorder(o)); });
+  ['openings', 'shut'].forEach(k => { if (P.room[k]) P.room[k] = P.room[k].filter(o => o.wall !== w || !E.isBorder(o) && !E.isPass(o)); });
+  if (v === 'pass') { const len = E.wallLen(P.room, w), g = Math.min(1, r2(len * 0.5)), end = halfAtEnd(w); P.room.openings.push({ id: E.uid('o'), wall: w, type: 'door', pass: true, seen: true, byHand: true, offset: w === 'N' || w === 'S' ? r2((len - g) / 2) : end ? 0.5 : r2(len - g - 0.5), width: g, sill: 0, height: P.room.H || 2.8, depth: 0, label: 'מעבר פתוח' }); } // קרוב לצד של המצלם: משם נכנסים
   E.setOpen(P.room, open); P.wallsSet = true;
   if (v === 'low' && !toHalfWall(P)) estHalf(P, w);
   relayoutToRoom(P); P.lastDesign = null; P.prompt = null; themeShots = {}; save(); return true;
 }
-function bindSides() { document.querySelectorAll('[data-sd]').forEach(s => s.onchange = () => { const w = s.dataset.sd; if (setSide(w, s.value)) toast(s.value === 'wall' ? 'הצד סומן כקיר, והחדר סודר מחדש' : s.value === 'low' ? 'נוסף חצי קיר, והחדר סודר מחדש' : 'הצד פתוח עכשיו, והחדר סודר מחדש', 5000); view3d(); }); document.querySelectorAll('[data-half]').forEach(i => i.onchange = () => { setHalf(i.dataset.half, i.dataset.k, +i.value); view3d(); }); }
+function bindSides() { document.querySelectorAll('[data-sd]').forEach(s => s.onchange = () => { const w = s.dataset.sd; if (setSide(w, s.value)) toast(s.value === 'wall' ? 'הצד סומן כקיר, והחדר סודר מחדש' : s.value === 'pass' ? 'נוסף מעבר פתוח בקיר, והחדר סודר מחדש. את הרוחב והמקום מתקנים למטה' : s.value === 'low' ? 'נוסף חצי קיר, והחדר סודר מחדש' : 'הצד פתוח עכשיו, והחדר סודר מחדש', 5000); view3d(); }); document.querySelectorAll('[data-half]').forEach(i => i.onchange = () => { setHalf(i.dataset.half, i.dataset.k, +i.value); view3d(); }); document.querySelectorAll('[data-pass]').forEach(i => i.onchange = () => { setPass(i.dataset.pass, i.dataset.k, +i.value); view3d(); }); }
 /* תווית על כל צד פתוח במבט החופשי, כדי שלא ייראה כמו קיר חסר */
 function sideLabels(sc) {
   if (sc.mode !== 'orbit') return []; const R = P.room;
@@ -1790,6 +1801,8 @@ function matchPhoto(host, ph) {
     conflict.forEach(k => { P.measured = Object.assign({}, P.measured); delete P.measured[k]; });
     const next = CF.scaleRoom(P.room, gridOn() ? tile / tileOf() : 1, ms); next.L = r2(room.L); next.W = r2(room.W); if (gridOn()) { next.tile = tile; P.tileSet = true; tileUndo = null; }
     next.openings = (room.openings || []).map(o => { const len = E.wallLen(next, o.wall); if (o.type === 'low') return Object.assign({}, o, (() => { const end = Math.min(len, o.offset + o.width > E.wallLen(room, o.wall) - 0.03 ? len : r2(o.offset + o.width)), a = r2(Math.max(0, Math.min(o.offset, end - 0.3))), up = mk.includes('t:' + o.id) || mk.some(k => k.startsWith('l:' + o.id)), long = [0, 1].some(q => mk.includes('l:' + o.id + ':' + q) && (q ? end < len - 0.03 : a > 0.03)); return Object.assign({ offset: a, width: r2(end - a) }, !o.est ? {} : long ? { est: false, byHand: true } : up ? { est: 'len' } : {}); })(), { sill: r2(o.sill), height: r2((next.H || 2.8) - o.sill) }); const w = Math.min(len, r2(o.width)), sill = r2(o.sill || 0); return Object.assign({}, o, { width: w, offset: r2(Math.max(0, Math.min(len - w, o.offset))), sill, height: r2(Math.min(o.height, (next.H || 2.8) - sill)) }); });
+    fullWindows(next, [{ marks }].concat(others), ms);
+    ['L', 'W'].forEach(k => { if (ms[k] && Math.abs(next[k] - P.room[k]) > 0.01 && P.measured[k]) { P.measured = Object.assign({}, P.measured); delete P.measured[k]; } }); // ערך שהתמונה שינתה כבר לא המספר מהסרט
     const L0 = P.room.L, W0 = P.room.W, scale = tile / tileOf(), moved = roomKey(next) !== roomKey(P.room);
     if (moved) { pushHistory(); P.history[P.history.length - 1].room = JSON.parse(JSON.stringify(P.room)); P.room = next; } else if (gridOn()) P.room.tile = tile;
     P.photos.forEach(p => { if (p !== ph && !others.includes(p) && p.cam) p.cam = Object.assign({}, p.cam, { x: p.cam.x * r2(room.L) / L0, y: p.cam.y * r2(room.W) / W0, h: p.cam.h * scale }); }); // תמונה שעוד לא הותאמה נשארת באותו מקום יחסי בחדר
@@ -1846,7 +1859,7 @@ async function realistic3d(host) {
     const url = await job.done; if (!url || dead) return;
     box.innerHTML = `<img src="${url}" alt="תמונה ריאליסטית של החדר"><div class="realbar"><button class="btn sm" data-a="save">💾 שמירה להדמיות ולדוח</button><a class="btn ghost sm" download="maker-room.jpg" href="${url}">⬇ הורדה</a><button class="btn ghost sm" data-a="cancel">סגירה</button></div>`;
     btn('cancel').onclick = close;
-    btn('save').onclick = () => { P.renders.push({ id: E.uid('r'), stamp: designStamp(P), designs: P.designId ? [P.designId] : [], photoId: ph && ph.cam ? ph.id : null, url, scene: null, labels, signs: [], model: 'local', status: 'done', created: Date.now(), inReport: true }); save(); close(); toast('נשמר בשלב ההדמיות ובדוח'); };
+    btn('save').onclick = () => { P.renders.push({ id: E.uid('r'), stamp: designStamp(P), geo: geoOf(P), designs: P.designId ? [P.designId] : [], photoId: ph && ph.cam ? ph.id : null, url, scene: null, labels, signs: [], model: 'local', status: 'done', created: Date.now(), inReport: true }); save(); close(); toast('נשמר בשלב ההדמיות ובדוח'); };
   } catch (e) { console.warn(e); close(); toast('המחשב הזה לא הצליח לצייר תמונה ריאליסטית. אפשר להשתמש בהדמיה הרגילה. (' + (e.message || e) + ')', 7000); }
 }
 
@@ -2027,10 +2040,21 @@ function paintSignFix(root) {
   });
 }
 const loadImg = (src, cors) => new Promise((res, rej) => { const i = new Image(); if (cors) i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => rej(new Error('התמונה לא נטענה')); i.src = src; });
+/* המודל מזיז לפעמים רהיט או קיר בכמה ס״מ, והשלט שמודבק לפי התלת-ממד יושב ליד. signAreas מוצא כל שלט בשכבה, וב-checkRender מודדים כמה זז מה שמסביבו */
+function signAreas(layer) { // תיבות [u0,v0,u1,v1] של כתמים בשכבה, כתמים קרובים יחד
+  const w = 192, h = 144, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(layer, 0, 0, w, h); const px = g.getImageData(0, 0, w, h).data, on = new Uint8Array(w * h), out = [];
+  for (let i = 0; i < w * h; i++) if (px[i * 4 + 3] > 24) { const x = i % w, y = (i - x) / w; for (let b = Math.max(0, y - 2); b <= Math.min(h - 1, y + 2); b++) for (let a = Math.max(0, x - 3); a <= Math.min(w - 1, x + 3); a++) on[b * w + a] = 1; }
+  for (let i = 0; i < w * h; i++) if (on[i]) { let x0 = w, y0 = h, x1 = 0, y1 = 0; const q = [i]; on[i] = 0; while (q.length) { const k = q.pop(), x = k % w, y = (k - x) / w; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].forEach(([a, b]) => { const n = b * w + a; if (a >= 0 && b >= 0 && a < w && b < h && on[n]) { on[n] = 0; q.push(n); } }); } out.push([x0 / w, y0 / h, (x1 + 1) / w, (y1 + 1) / h]); }
+  return out;
+}
+function moveAreas(img, fix) {
+  const W = img.naturalWidth, H = img.naturalHeight, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), at = b => [b[0] * W, b[1] * H, (b[2] - b[0]) * W, (b[3] - b[1]) * H]; g.drawImage(img, 0, 0);
+  fix.forEach(f => g.clearRect(...at(f.b))); fix.forEach(f => { const [x, y, w, h] = at(f.b); g.drawImage(img, x, y, w, h, x + f.dx * W, y + f.dy * H, w, h); }); return c;
+}
 /* מצייר את השלטים על הקנבס: שכבת השלטים, ובהדמיות מלפני 29.12 את המלבנים מתוך צילום התלת-ממד */
 async function drawSigns(cv, r) {
-  const g = cv.getContext('2d'), img = await loadImg(r.layer || r.scene);
-  if (r.layer) { g.save(); g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = cv.width * 0.0025; g.shadowOffsetX = cv.width * 0.0008; g.shadowOffsetY = cv.width * 0.0014; g.imageSmoothingQuality = 'high'; g.globalAlpha = 0.96; g.drawImage(img, 0, 0, cv.width, cv.height); g.restore(); return; }
+  const g = cv.getContext('2d'); let img = await loadImg(r.layer || r.scene);
+  if (r.layer) { if ((r.fix || []).length) img = moveAreas(img, r.fix); g.save(); g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = cv.width * 0.0025; g.shadowOffsetX = cv.width * 0.0008; g.shadowOffsetY = cv.width * 0.0014; g.imageSmoothingQuality = 'high'; g.globalAlpha = 0.96; g.drawImage(img, 0, 0, cv.width, cv.height); g.restore(); return; }
   r.signs.forEach(poly => { g.save(); g.beginPath(); poly.forEach(([u, v], i) => i ? g.lineTo(u * cv.width, v * cv.height) : g.moveTo(u * cv.width, v * cv.height)); g.closePath(); g.clip(); g.drawImage(img, 0, 0, cv.width, cv.height); g.restore(); });
 }
 /* תמונה אחת מוכנה, עם השלטים בתוכה (אייל 29.12: "אין כותרות, אין שילט של כל מרחב"): הקישור הישיר ל-Higgsfield מראה את התמונה לפני השלטים.
@@ -2042,7 +2066,7 @@ async function bakeRender(r) {
 }
 async function openRender(r) {
   const m = document.createElement('div'); m.className = 'modal3d'; let url = null, open = true;
-  m.innerHTML = `<div class="box rview"><div class="hd"><b>הדמיה</b><span><a class="btn sm" data-dl hidden>⬇ הורדת התמונה</a> <button class="btn ghost sm" data-x>✕ סגירה</button></span></div>${withLabels(`<img src="${esc(r.url)}" alt="">`, [], r)}<div class="hint" data-st>מכין תמונה להורדה, עם השלטים…</div></div>`;
+  m.innerHTML = `<div class="box rview"><div class="hd"><b>הדמיה</b><span><a class="btn sm" data-dl hidden>⬇ הורדת התמונה</a> <button class="btn ghost sm" data-x>✕ סגירה</button></span></div>${staleRender(r) ? `<div class="stalenote">${esc(staleWhy(r))}</div>` : ''}${withLabels(`<img src="${esc(r.url)}" alt="">`, [], r)}<div class="hint" data-st>מכין תמונה להורדה, עם השלטים…</div></div>`;
   document.body.appendChild(m);
   const key = e => { if (e.key === 'Escape') close(); }, close = () => { open = false; removeEventListener('keydown', key); if (url) URL.revokeObjectURL(url); m.remove(); };
   addEventListener('keydown', key); m.querySelector('[data-x]').onclick = close; m.onclick = e => { if (e.target === m) close(); };
@@ -2134,14 +2158,35 @@ function designStamp(p) {
   const c = {}; (p.items || []).forEach(i => { if (C[i.code] && C[i.code].type !== 'chair') c[i.code] = (c[i.code] || 0) + 1; });
   return JSON.stringify([Object.keys(c).sort().map(k => k + ':' + c[k]).join(','), p.look || null]);
 }
+/* כל הדמיה זוכרת גם את החדר עצמו: מידות, צדדים פתוחים, פתחים ומיקום הרהיטים (אייל 2.1.2027: "אין התאמה בכלל" על שתי הדמיות של שני סידורים).
+   החותמת סופרת רק פריטים וצבעים, ולכן חדר שמידותיו או הצדדים שלו השתנו נראה עדכני. הזזה של עד 12 ס״מ לא נחשבת שינוי */
+const geoOf = p => { const R = p.room, q = v => Math.round((v || 0) * 100) / 100; return { r: [q(R.L), q(R.W), q(R.H)], s: (R.open || []).slice().sort().join(''), w: p.centralWall || '', o: (R.openings || []).map(o => [o.wall + o.type, q(o.offset), q(o.width), q(o.sill), q(o.height)]), i: (p.items || []).filter(i => C[i.code] && C[i.code].type !== 'chair').map(i => [i.code + (i.wall || ''), q(i.x), q(i.y)]) }; };
+function geoDiff(a, b) { // מה השתנה: 'size' | 'sides' | 'openings' | 'items' | null
+  if (!a || !b) return null; const far = (x, y, t) => x.some((v, k) => typeof v === 'number' ? Math.abs(v - y[k]) > t : v !== y[k]), list = (x, y, t) => { if (x.length !== y.length) return true; const left = y.slice(); return x.some(v => { const k = left.findIndex(u => !far(v, u, t)); if (k < 0) return true; left.splice(k, 1); return false; }); };
+  return far(a.r, b.r, 0.05) ? 'size' : a.s !== b.s ? 'sides' : list(a.o, b.o, 0.08) ? 'openings' : a.w !== b.w || list(a.i, b.i, 0.12) ? 'items' : null;
+}
 // הדמיה של עיצוב שמור אחר באותו חדר: שני עיצובים יכולים להיות עם אותם פריטים בסידור שונה, ולכן החותמת לבדה לא מספיקה
 const otherDesign = r => { if (!P.designId) return null; const ds = (P.designs || []).filter(d => (r.designs || []).includes(d.id)); return ds.length && !ds.some(d => d.id === P.designId) ? ds[0] : null; };
-const staleRender = r => !!otherDesign(r) || (r.model !== 'local' && r.stamp !== designStamp(P));
+const staleRender = r => !!otherDesign(r) || (r.model !== 'local' && r.stamp !== designStamp(P)) || !!geoDiff(r.geo, geoOf(P));
+/* הדמיות מלפני הגרסה הזו לא זוכרות את החדר. מה שעוד תואם לחותמת מקבל את החדר כפי שהוא בפתיחה, לפני שמשהו משתנה */
+function rememberRoom(p) { if (!p || !p.room) return; (p.renders || []).forEach(r => { if (!r.geo && r.status === 'done' && r.stamp === designStamp(p)) r.geo = geoOf(p); }); }
+function staleWhy(r) {
+  const od = otherDesign(r); if (od) return `ההדמיה שייכת לעיצוב "${od.name}", ולא לעיצוב הפתוח.`;
+  const g = r.geo, d = geoDiff(g, geoOf(P));
+  return 'ההדמיה הזו היא של סידור קודם, ולא של החדר כפי שהוא עכשיו. ' + (d === 'size' ? `החדר היה ${g.r[0]}×${g.r[1]} מ׳, ועכשיו הוא ${r2(P.room.L)}×${r2(P.room.W)} מ׳.` : d === 'sides' ? 'מאז השתנו הצדדים הפתוחים.' : d === 'openings' ? 'מאז השתנו החלון, הדלת או חצי הקיר.' : 'מאז השתנו הרהיטים או הצבעים.');
+}
+const freshOverview = () => P.renders.some(r => r.overview && (r.status === 'done' || r.status === 'pending') && !r.off && !staleRender(r));
+let oldOpen = false;
 function paintRenders() {
   const host = $('renders'); if (!host) return;
-  host.innerHTML = P.renders.length ? P.renders.slice().reverse().map(r => `<figure${staleRender(r) && r.status === 'done' ? ' class="stale"' : ''}>${staleRender(r) && r.status === 'done' ? '<div class="stalenote">' + (otherDesign(r) ? 'ההדמיה שייכת לעיצוב "' + esc(otherDesign(r).name) + '", ולכן היא לא נכנסת לדוח של העיצוב הפתוח.</div>' : '⚠ ההדמיה הזו נוצרה לפני השינויים האחרונים בתכנון, ולכן היא לא תואמת לחדר כפי שהוא עכשיו. היא נשמרת כאן, אבל לא נכנסת לדוח. כדי לקבל הדמיה עדכנית מאותה זווית, לחצו שוב על יצירת ההדמיות.</div>') : ''}${(() => { const ph = r.photoId && P.photos.find(p => p.id === r.photoId); return ph ? `<div class="vsphoto"><img src="${ph.data}" alt=""><span>התמונה שבחרת${ph.cam ? '' : ' (לא מכוילת)'}</span></div>` : ''; })()}${r.off ? '<div class="stalenote">⛔ ההדמיה הזו לא תואמת לחדר: ה-AI צייר משהו אחר מהתלת-ממד. היא לא נכנסת לדוח. כדאי ליצור שוב.</div>' : r.loose ? '<div class="stalenote">⚠ התמונה הזו לא הותאמה, ולכן הזווית היא ניחוש. ההדמיה לא נכנסת לדוח. בשלב 3 מסמנים בה נקודות ויוצרים שוב.</div>' : ''}${r.url ? `<div class="pair"><button type="button" class="ropen" data-ropen="${esc(r.id)}" title="פתיחה בגדול והורדה, עם השלטים">${withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r)}</button>${r.scene ? `<img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה">` : ''}</div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
+  const fig = r => `<figure${staleRender(r) && r.status === 'done' ? ' class="stale"' : ''}>${staleRender(r) && r.status === 'done' ? '<div class="stalenote">' + esc(staleWhy(r)) + '</div>' : ''}${(() => { const ph = r.photoId && P.photos.find(p => p.id === r.photoId); return ph ? `<div class="vsphoto"><img src="${ph.data}" alt=""><span>התמונה שבחרת${ph.cam ? '' : ' (לא מכוילת)'}</span></div>` : ''; })()}${r.off ? '<div class="stalenote">⛔ ההדמיה הזו לא תואמת לחדר: ה-AI צייר משהו אחר מהתלת-ממד. היא לא נכנסת לדוח. כדאי ליצור שוב.</div>' : r.loose ? '<div class="stalenote">⚠ התמונה הזו לא הותאמה, ולכן הזווית היא ניחוש. ההדמיה לא נכנסת לדוח. בשלב 3 מסמנים בה נקודות ויוצרים שוב.</div>' : ''}${r.url ? `<div class="pair"><button type="button" class="ropen" data-ropen="${esc(r.id)}" title="פתיחה בגדול והורדה, עם השלטים">${withLabels(`<img src="${esc(r.url)}" alt="">`, r.labels, r)}</button>${r.scene ? `<img class="src3d" src="${r.scene}" alt="" title="התלת-ממד שממנו נוצרה ההדמיה">` : ''}</div>` : `<img src="${r.scene}" style="opacity:.5" alt="">`}
     <figcaption><span>${r.overview ? '<b>המרחב כולו</b> · ' : ''}${r.status === 'pending' ? '⏳ בעבודה…' : r.status === 'done' ? (r.off ? '⛔ לא תואמת לחדר · ' : '✅ ') + new Date(r.created).toLocaleString('he-IL') : '⛔ ' + esc(r.error || 'נכשל')}${r.model === 'local' ? ' · תמונה ריאליסטית מהתלת-ממד' : r.model ? ' · ' + esc((E.RENDER_MODELS.find(m => m.id === r.model) || {}).name || r.model) : ''}</span>
-    <span><label><input type="checkbox" data-pick="${r.id}"${r.inReport && !staleRender(r) ? ' checked' : ''}${staleRender(r) ? ' disabled title="ההדמיה לא תואמת לעיצוב הפתוח"' : ''}> בדוח</label> <button data-rdel="${r.id}">🗑</button></span></figcaption></figure>`).join('') : '<p class="hint">עוד אין הדמיות.</p>';
+    <span><label><input type="checkbox" data-pick="${r.id}"${r.inReport && !staleRender(r) ? ' checked' : ''}${staleRender(r) ? ' disabled title="ההדמיה לא תואמת לעיצוב הפתוח"' : ''}> בדוח</label> <button data-rdel="${r.id}">🗑</button></span></figcaption></figure>`;
+  const old = P.renders.filter(r => staleRender(r) && r.status === 'done').reverse(), now = P.renders.filter(r => !old.includes(r)).reverse(), done = now.filter(r => r.status === 'done' && !r.off);
+  // רק ההדמיות של החדר כפי שהוא עכשיו מוצגות יחד. הדמיות של סידור קודם מקופלות בנפרד, כדי שלא ישוו בין שני חדרים שונים
+  host.innerHTML = !P.renders.length ? '<p class="hint">עוד אין הדמיות.</p>' : (now.length ? now.map(fig).join('') : '<p class="fitbox">החדר השתנה מאז ההדמיות הקודמות, ועוד אין הדמיה שלו כפי שהוא עכשיו. לוחצים על "יצירת הדמיה".</p>')
+    + (old.length ? `<details class="oldr"${oldOpen ? ' open' : ''}><summary>הדמיות מסידורים קודמים (${old.length})</summary><div class="renders">${old.map(fig).join('')}</div></details>` : '');
+  const dt = host.querySelector('.oldr'); if (dt) dt.ontoggle = () => { oldOpen = dt.open; if (dt.open) { paintSignFix(dt); tidyLabels(dt); } };
   paintSignFix(host); tidyLabels(host);
   host.querySelectorAll('[data-ropen]').forEach(b => b.onclick = () => openRender(P.renders.find(r => r.id === b.dataset.ropen)));
   host.querySelectorAll('[data-pick]').forEach(c => c.onchange = () => { P.renders.find(r => r.id === c.dataset.pick).inReport = c.checked; save(); });
@@ -2154,7 +2199,7 @@ function capture(sc) {
   return { shot, signs, view, labels: labelsFor(sc, P.items), aiShot: hide ? sc.snapshot(1280, { hideSigns: true }) : null, layer };
 }
 async function renderShot({ shot, aiShot, labels, signs, layer, view }, ph, all) {
-  const rec = { overview: all ? all.mode : undefined, id: E.uid('r'), stamp: designStamp(P), designs: P.designId ? [P.designId] : [], photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], layer: layer || null, model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true, loose: !!(ph && !ph.matched) };
+  const rec = { overview: all ? all.mode : undefined, id: E.uid('r'), stamp: designStamp(P), geo: geoOf(P), designs: P.designId ? [P.designId] : [], photoId: ph ? ph.id : null, scene: shot, labels: labels || [], signs: signs || [], layer: layer || null, model: P.renderModel || 'sunburst', status: 'pending', created: Date.now(), inReport: true, loose: !!(ph && !ph.matched) };
   if (rec.loose) rec.inReport = false; // הזווית היא ניחוש: לא נכנסת לדוח מעצמה
   P.renders.push(rec); P.lastScene = shot; save(); paintRenders();
   try {
@@ -2164,24 +2209,27 @@ async function renderShot({ shot, aiShot, labels, signs, layer, view }, ph, all)
   return rec;
 }
 /* ---------- הדמיה כוללת (אייל 30.12: "בסוף צריך לייצר גם תמונה שיש לה הדמייה כוללת שהיא המשך של התמונות הקיימות") ----------
-   קודם מחפשים נקודה בתוך החדר שרואים ממנה כמעט הכל. אם אין, מבט מלמעלה על דגם פתוח, בלי שני הקירות הקרובים */
+   תמיד מאותו כיוון של התמונה הראשית, כדי שקיר החלון, חצי הקיר והשמאל והימין יהיו באותו מקום בשתי ההדמיות (אייל 2.1.2027: "אין התאמה בכלל").
+   הכלי בוחר את הנקודה: מאחורי המצלם, גבוה יותר, ולא מעל חצי קיר. אם משם לא רואים הכל, אותו כיוון מלמעלה, בלי הקיר הקרוב */
 async function overviewShot(sc) {
   const R = P.room, H = R.H || 2.8, asp = 4 / 3, big = P.items.filter(i => C[i.code] && !['chair', 'cnc', 'pouf'].includes(C[i.code].type)), cw = P.centralWall;
-  const aim = (x, y, h, tx, ty, th, fov) => ({ x, y, h, yaw: Math.atan2(tx - x, ty - y) * 180 / Math.PI, pitch: Math.atan2(th - h, Math.hypot(tx - x, ty - y)) * 180 / Math.PI, fov });
+  const ph = P.photos.find(p => p.cam && p.matched) || P.photos.find(p => p.cam), face = ph ? yawWall(ph.cam.yaw) : cw || 'N', near = OPP[face] === cw ? face : OPP[face]; // קיר הכוח חייב להיראות
+  const len = E.wallLen(R, near), D = near === 'N' || near === 'S' ? R.W : R.L, pt = (t, d) => near === 'S' ? [t, d] : near === 'N' ? [t, R.W - d] : near === 'W' ? [d, t] : [R.L - d, t];
+  const aim = ([x, y], h, [tx, ty], th, fov) => ({ x, y, h, yaw: Math.atan2(tx - x, ty - y) * 180 / Math.PI, pitch: Math.atan2(th - h, Math.hypot(tx - x, ty - y)) * 180 / Math.PI, fov });
   const frame = async (cam, cut) => { sc.setCamera(cam); sc.cutaway(cut); for (let i = 0; i < 2; i++) await nextFrame(); const v = sc.view(); return { cam, cut, v, cover: big.length ? big.filter(i => v.items[i.id]).length / big.length : 1 }; };
-  const best = l => l.sort((a, b) => b.score - a.score)[0], inside = [], cuts = [], wins = w => (R.openings || []).filter(o => o.wall === w && o.type === 'window').length;
-  for (const [sx, sy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-    const wx = sx ? 'E' : 'W', wy = sy ? 'N' : 'S', px = E.isOpen(R, wx) ? -1 : 0.2, py = E.isOpen(R, wy) ? -1 : 0.2;
-    const f = await frame(aim(sx ? R.L - px : px, sy ? R.W - py : py, Math.min(2.1, H - 0.4), R.L * (sx ? 0.4 : 0.6), R.W * (sy ? 0.4 : 0.6), 0.75, 72), null);
-    inside.push(Object.assign(f, { score: f.cover + (f.v.walls[cw] ? 0.1 : 0) }));
-    // דגם פתוח: מתרחקים עד שכל החדר בתוך התמונה
-    const dx = (sx ? 1 : -1) * 0.62, dy = (sy ? 1 : -1) * 0.78, box = []; for (const x of [0, R.L]) for (const y of [0, R.W]) for (const z of [0, H]) if (!(z && (x === (sx ? R.L : 0) || y === (sy ? R.W : 0)))) box.push([x, y, z]);
-    let cam; for (let d = 3; d < 40; d += 0.25) { cam = aim(R.L / 2 + dx * d * 0.74, R.W / 2 + dy * d * 0.74, 0.7 + d * 0.67, R.L / 2, R.W / 2, 0.7, 36); if (box.every(p => { const q = CF.project(cam, asp, p); return q && q.u > 0.05 && q.u < 0.95 && q.v > 0.05 && q.v < 0.95; })) break; }
-    const backs = P.items.filter(i => C[i.code] && (i.wall === wx || i.wall === wy) && !C[i.code].wallMount && C[i.code].type !== 'panel' && C[i.code].h > 1.2).length; // רהיט גבוה על קיר שהוסר היה מראה רק את הגב שלו
-    const c = await frame(cam, [wx, wy]); const floor = big.filter(i => !C[i.code].wallMount && C[i.code].type !== 'panel' || i.wall === cw), seen = floor.filter(i => c.v.items[i.id]).length / (floor.length || 1); // קישוט על קיר שהוסר חשוב פחות מרהיט
-    cuts.push(Object.assign(c, { score: seen + 0.3 * c.cover - 0.3 * backs + (cw === wx || cw === wy ? -1 : 0) + 0.08 * (wins(sx ? 'W' : 'E') + wins(sy ? 'S' : 'N')) }));
+  const best = l => l.sort((a, b) => b.score - a.score)[0], inside = [], cuts = [], free = t => E.openGaps(R, near).some(g => t > g[0] + 0.2 && t < g[1] - 0.2);
+  const backs = P.items.filter(i => C[i.code] && i.wall === near && !C[i.code].wallMount && C[i.code].type !== 'panel' && C[i.code].h > 1.2).length; // רהיט גבוה על הקיר שהוסר היה מראה רק את הגב שלו
+  for (const f of [0.5, 0.3, 0.7]) {
+    const t = len * f, a = await frame(aim(pt(t, free(t) ? -1.3 : 0.2), Math.min(2.1, H - 0.4), pt(len / 2, D * 0.6), 0.75, 72), null); inside.push(Object.assign(a, { score: a.cover + (a.v.walls[cw] ? 0.1 : 0) - Math.abs(f - 0.5) * 0.1 }));
+    const box = []; for (const x of [0, len]) for (const d of [0, D]) for (const z of [0, H]) if (!(z && !d)) box.push([...pt(x, d), z]); // מתרחקים עד שכל החדר בתוך התמונה
+    const up = backs ? [0.46, 0.89] : [0.74, 0.67]; // רהיט גבוה על הקיר שהוסר: מסתכלים תלול יותר, מעליו
+    let cam; for (let d = 2; d < 40; d += 0.25) { // המצלמה מכוונת כך שהחדר באמצע התמונה לגובה, וממלא אותה: בתמונה עם שוליים ריקים המודל מגדיל את החדר והשלטים לא יושבים
+      cam = aim(pt(t, D / 2 - d * up[0]), 0.7 + d * up[1], pt(len / 2, D / 2), 0.7, 36); let q;
+      for (let i = 0; i < 4; i++) { q = box.map(p => CF.project(cam, asp, p)); if (q.some(x => !x)) break; const v = q.map(x => x.v); cam.pitch += (0.5 - (Math.min(...v) + Math.max(...v)) / 2) * 36; }
+      if (q.every(x => x && x.u > 0.05 && x.u < 0.95 && x.v > 0.05 && x.v < 0.95)) break; }
+    const c = await frame(cam, [near]), floor = big.filter(i => !C[i.code].wallMount && C[i.code].type !== 'panel' || i.wall === cw); cuts.push(Object.assign(c, { score: floor.filter(i => c.v.items[i.id]).length / (floor.length || 1) + 0.3 * c.cover - Math.abs(f - 0.5) * 0.1 }));
   }
-  const a = best(inside), pick = a.cover >= 0.95 && a.v.walls[cw] ? a : best(cuts);
+  const a = best(inside), pick = a.cover >= 0.9 && (a.v.walls[cw] || !cw) ? a : best(cuts);
   sc.setCamera(pick.cam); sc.cutaway(pick.cut); await new Promise(r => setTimeout(r, 400)); await sc.ready(); sc.cutaway(pick.cut);
   return Object.assign(capture(sc), { mode: pick.cut ? 'cut' : 'room' });
 }
@@ -2213,8 +2261,8 @@ async function startRenders() {
     await new Promise(r => setTimeout(r, 400)); await sc.ready();
     recs.push(await renderShot(capture(sc), ph || null));
   }
-  // כל התמונות נשלחו: בסוף גם הדמיה כוללת. מחכים שיסתיימו, כדי שהיא תהיה המשך שלהן
-  const run = ++allRun, all = !photoSel && !fromScene && P === p0 && recs.some(x => x.status !== 'error') ? await overviewShot(sc) : null, stamp = designStamp(P);
+  // כל התמונות נשלחו: בסוף גם הדמיה כוללת. גם אחרי תמונה אחת, אם אין עדיין הדמיה כוללת של הסידור הזה: כך שתי ההדמיות הן תמיד של אותו חדר. מחכים שיסתיימו, כדי שהיא תהיה המשך שלהן
+  const run = ++allRun, all = (!photoSel || !freshOverview()) && !fromScene && P === p0 && recs.some(x => x.status !== 'error') ? await overviewShot(sc) : null, stamp = designStamp(P);
   sc.dispose();
   if ($('go')) $('go').disabled = false;
   if (!all) return;
@@ -2241,9 +2289,10 @@ function defaultCam(toWall) {
 async function checkRender(rec) {
   if (!rec.scene) return;
   try {
-    const px = im => { const c = document.createElement('canvas'); c.width = 96; c.height = 72; const m = document.createElement('canvas'); m.width = 384; m.height = 288; const g = m.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, 384, 288); const q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(m, 0, 0, 96, 72); return q.getImageData(0, 0, 96, 72).data; };
+    let gray = null; const px = im => { const c = document.createElement('canvas'); c.width = 96; c.height = 72; const m = document.createElement('canvas'); m.width = 384; m.height = 288; const g = m.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(im, 0, 0, 384, 288); { const d = g.getImageData(0, 0, 384, 288).data; gray = new Float32Array(384 * 288); for (let i = 0; i < gray.length; i++) gray[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3; } const q = c.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(m, 0, 0, 96, 72); return q.getImageData(0, 0, 96, 72).data; };
     const read = async () => { try { return px(await loadImg(rec.url + (rec.url.includes('?') ? '&' : '?') + 'c=1', true)); } catch (e) { return px(await loadImg((await api('mk_render_image', { url: rec.url }, 60000)).data)); } };
-    rec.match = Math.round(CF.sameScene(px(await loadImg(rec.scene)), await read(), 96, 72) * 100) / 100; if (rec.match < CF.SAME) { rec.off = true; rec.inReport = false; }
+    const a = px(await loadImg(rec.scene)), ga = CF.grad(gray, 384, 288), b = await read(), gb = CF.grad(gray, 384, 288); rec.match = Math.round(CF.sameScene(a, b, 96, 72) * 100) / 100; if (rec.match < CF.SAME) { rec.off = true; rec.inReport = false; }
+    else if (rec.layer) { const ar = signAreas(await loadImg(rec.layer)); rec.fix = ar.map(b => Object.assign({ b }, CF.localShift(ga, gb, 384, 288, [b[0] - 0.06, b[1] - 0.08, b[2] + 0.06, b[3] + 0.08], ar, 0.05))).filter(f => f.dx || f.dy).map(f => ({ b: f.b, dx: f.dx, dy: f.dy })); }
   } catch (e) { console.warn('render check', e); }
 }
 const polling = new Set();
@@ -2452,7 +2501,7 @@ document.addEventListener('visibilitychange', checkVersion); setInterval(checkVe
   const ix = store.index();
   P = ix.cur && await store.load(ix.cur);
   setTimeout(() => store.tidy().catch(() => {}), 8000);
-  if (!P) P = newProject(true); fixNiche(P); fixEntry(P); fixHalf(P); fixPower(P); fixFloor(P);
+  if (!P) P = newProject(true); rememberRoom(P); repairRoom(P); fixFloor(P);
   save(); // שומר גם עדכון גרסה של פרויקט ישן
   go('room');
 })();

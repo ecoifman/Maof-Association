@@ -241,3 +241,4 @@ svg.plan{max-height:calc(100vh - 190px);min-height:420px}
 .rbin{padding:8px 0;border-top:1px solid var(--line)}.rbin small{color:var(--muted)}.rbin .sp{flex:1}
 .ds input::placeholder{font-weight:500}
 .dspic{padding:0}.dspic svg{max-height:100%;min-height:0;display:block}
+.oldr{grid-column:1/-1;margin-top:10px}.oldr>summary{cursor:pointer;padding:10px 12px;background:#fff;border-radius:10px;box-shadow:var(--shadow);font-size:14px}.oldr>.renders{margin-top:10px}
