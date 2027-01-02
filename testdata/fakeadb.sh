@@ -16,6 +16,8 @@ case "$1" in
     case "$3" in
       exec-out) cat "$(dirname "$0")/eyes.png" ;;
       tcpip) echo "restarting in TCP mode port: 5555" ;;
+      # The tunnel for the player page; real adb prints the port it opened.
+      reverse) [ "$4" = "--remove" ] || echo "${4#tcp:}" ;;
       push)
         sleep "${FAKEADB_PUSH_DELAY:-0}"
         mkdir -p "$state" && cp "$4" "$state/$(basename "$5")" || { echo "adb: error: failed to copy '$4' to '$5'"; exit 1; }

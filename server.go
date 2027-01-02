@@ -18,6 +18,11 @@ import (
 //go:embed web/index.html
 var webFS embed.FS
 
+// The VR Control player: the page a headset's browser opens.
+//
+//go:embed web/player.html
+var playerFS embed.FS
+
 // pageMarker identifies our control page to a second copy of the program.
 const pageMarker = `name="app" content="vr-control"`
 
@@ -54,6 +59,18 @@ func NewServer(f *Fleet, port int) http.Handler {
 	mux.HandleFunc("POST /api/files/play", s.playFile)
 	mux.HandleFunc("POST /api/files/stop", s.stopFile)
 	mux.HandleFunc("DELETE /api/files/{name}", s.deleteFile)
+	mux.HandleFunc("GET /player", s.playerPage)
+	mux.HandleFunc("GET /media/{name}", s.media)
+	mux.HandleFunc("GET /api/player/events", s.playerEvents)
+	mux.HandleFunc("GET /api/player/time", s.playerTime)
+	mux.HandleFunc("POST /api/player/report", s.playerReport)
+	mux.HandleFunc("GET /api/player/state", s.playerState)
+	mux.HandleFunc("POST /api/player/play", s.playerPlay)
+	mux.HandleFunc("POST /api/player/pause", s.playerPause)
+	mux.HandleFunc("POST /api/player/resume", s.playerResume)
+	mux.HandleFunc("POST /api/player/restart", s.playerRestart)
+	mux.HandleFunc("POST /api/player/stop", s.playerStop)
+	mux.HandleFunc("POST /api/player/look", s.playerLook)
 	return s.guard(mux)
 }
 

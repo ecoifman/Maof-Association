@@ -10,9 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { I18N, t } from '@/lib/i18n'
 import {
-  addApp, addVideo, closeAll, deleteFile, fileOn, fileSize, freeApps, launchAll, loadFiles, pickApp, pickFile, pickVideo,
-  playAll, playFile, pretty, removeApp, removeVideo, restartAll, sendFile, setMinutes, setTab, stopAll, stopFile,
-  toggleEditing, type State, type Tab,
+  addApp, addVideo, closeAll, deleteFile, fileOn, fileSize, freeApps, launchAll, LAYOUTS, layoutOf, loadFiles, pickApp,
+  pickFile, pickVideo, playAll, playFile, pretty, removeApp, removeVideo, restartAll, sendFile, setLayout, setMinutes,
+  setPlayMode, setTab, stopAll, stopFile, toggleEditing, type PlayMode, type State, type Tab,
 } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
@@ -356,8 +356,11 @@ function FilePane({ s }: { s: State }) {
   const cur = s.files.find(f => f.name === s.selFile && !f.problem)
   const on = cur ? fileOn(s, cur) : { have: 0, all: 0 }
   const missing = on.all - on.have
+  // Our player streams the film from this computer; the headset's own player needs a copy on it.
+  const player = s.playMode === 'player'
   // Why the play button is off, in the operator's words.
-  const why = !cur ? '' : !on.all ? t('noConnected') : missing === 1 ? t('needSendOne') : missing > 1 ? t('needSend', { n: missing }) : ''
+  const why = !cur ? '' : !on.all ? t('noConnected') : player ? ''
+    : missing === 1 ? t('needSendOne') : missing > 1 ? t('needSend', { n: missing }) : ''
   const usable = s.files.some(f => !f.problem)
   const folder = s.filesDir && (
     <p className="mt-3 text-sm text-muted-foreground">
@@ -409,19 +412,53 @@ function FilePane({ s }: { s: State }) {
           <span className="shrink-0">{t('selected')}</span>
           <b className="truncate font-medium text-foreground"><bdi>{cur ? cur.name : '—'}</bdi></b>
         </p>
+        <Choice label={t('playWith')} value={s.playMode} onPick={v => setPlayMode(v as PlayMode)}
+          options={[['player', t('modePlayer')], ['builtin', t('modeBuiltin')]]} />
+        {player && cur && (
+          <Choice label={t('layoutLabel')} value={layoutOf(s, cur)} onPick={v => setLayout(cur.name, v as typeof LAYOUTS[number])}
+            options={LAYOUTS.map(l => [l, t('layout_' + l)])} />
+        )}
         <Button variant="default" size="lg" className={cn(PLAY_BTN, 'whitespace-normal')} disabled={s.busy || !cur || !!why}
           aria-describedby={why ? 'file-why' : undefined} onClick={playFile}>
           <Play className="size-5 fill-current" />{playLabel(s, 'playAll')}
         </Button>
         {why && <p id="file-why" className="mt-2 text-sm text-primary">{why}</p>}
-        <div className="mt-2.5 grid grid-cols-2 gap-2.5">
-          <Button className="whitespace-normal" disabled={s.busy || !cur || !on.all} onClick={sendFile}>
-            {s.sending ? <LoaderCircle className="animate-spin" /> : <Upload />}{t('sendFile')}
-          </Button>
-          <Button className="whitespace-normal" variant="destructive" disabled={s.busy} onClick={stopFile}>{t('stop')}</Button>
-        </div>
-        <p className="mt-3 text-sm text-muted-foreground">{t('fileNote')}</p>
+        {player ? (
+          <Button className="mt-2.5 w-full whitespace-normal" variant="destructive" disabled={s.busy} onClick={stopFile}>{t('stop')}</Button>
+        ) : (
+          <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+            <Button className="whitespace-normal" disabled={s.busy || !cur || !on.all} onClick={sendFile}>
+              {s.sending ? <LoaderCircle className="animate-spin" /> : <Upload />}{t('sendFile')}
+            </Button>
+            <Button className="whitespace-normal" variant="destructive" disabled={s.busy} onClick={stopFile}>{t('stop')}</Button>
+          </div>
+        )}
+        <p className="mt-3 text-sm text-muted-foreground">{t(player ? 'playerNote' : 'fileNote')}</p>
       </Dock>
     </>
+  )
+}
+
+/** A short either-or choice: a labelled row of buttons, the chosen one pressed. */
+function Choice({ label, value, options, onPick }: {
+  label: string; value: string; options: string[][]; onPick: (v: string) => void
+}) {
+  return (
+    <div role="group" aria-label={label} className="mb-3 flex flex-wrap items-center gap-1.5">
+      <span className="me-1 text-sm text-muted-foreground">{label}</span>
+      {options.map(([v, text]) => (
+        <button
+          key={v}
+          aria-pressed={value === v}
+          onClick={() => onPick(v)}
+          className={cn(
+            'min-h-8 rounded-md border px-3 py-1 text-sm transition-colors',
+            value === v ? 'border-transparent bg-foreground font-medium text-background' : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
   )
 }

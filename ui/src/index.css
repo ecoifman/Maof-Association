@@ -128,6 +128,13 @@
   animation: pulse-ring 2s infinite;
 }
 
+/* The director's picture before (or without) the film: the lines of a flat world map. */
+.graticule {
+  background-image:
+    repeating-linear-gradient(to right, rgb(255 255 255 / 0.09) 0 1px, transparent 1px 12.5%),
+    repeating-linear-gradient(to bottom, rgb(255 255 255 / 0.09) 0 1px, transparent 1px 25%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

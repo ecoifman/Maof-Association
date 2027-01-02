@@ -58,6 +58,8 @@ type FileInfo struct {
 	Problem string `json:"problem"`
 	// On lists the serials of the headsets that hold the file at its full size.
 	On []string `json:"on"`
+	// Layout is how the VR Control player projects the file.
+	Layout string `json:"layout"`
 }
 
 // FileList is the videos folder and which headsets answered about it.
@@ -160,6 +162,9 @@ func (f *Fleet) Files(ctx context.Context) (FileList, error) {
 	}
 	fl.Files = list
 	c := f.snapshot()
+	for i := range fl.Files {
+		fl.Files[i].Layout = layoutOf(c, fl.Files[i].Name)
+	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	for _, h := range c.Headsets {

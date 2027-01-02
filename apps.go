@@ -36,6 +36,10 @@ type Session struct {
 	File    string `json:"file"`
 	// Group names the audience when it is one group and not the whole fleet.
 	Group string `json:"group"`
+	// Mode is "player" when File is shown by the VR Control player and not by
+	// the headset's own video player; Layout is how it is projected.
+	Mode   string `json:"mode"`
+	Layout string `json:"layout"`
 }
 
 type session struct {
@@ -229,7 +233,11 @@ func (f *Fleet) Session() Session {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.session == nil {
-		return Session{RemainingSec: -1, VideoID: f.video, File: f.file, Group: f.group}
+		s := Session{RemainingSec: -1, VideoID: f.video, File: f.file, Group: f.group}
+		if f.show != nil {
+			s.Mode, s.Layout = "player", f.show.layout
+		}
+		return s
 	}
 	s := Session{Package: f.session.app.Package, Name: f.session.app.Name, RemainingSec: -1, Group: f.group}
 	if !f.session.ends.IsZero() {

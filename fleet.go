@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -36,6 +37,11 @@ type Status struct {
 	PositionSec int    `json:"position_sec"`
 	// Group is the headset's group; empty when it has none.
 	Group string `json:"group"`
+	// Player is what the VR Control player page on the headset reports; nil
+	// when the headset is not in a player show. While it is, Viewing is
+	// playing, paused, buffering, waiting_start (the page is open but the
+	// viewer has not entered VR), finished or closed.
+	Player *PlayerStatus `json:"player,omitempty"`
 }
 
 // Target is who an action goes to. No serials: every headset. Serials with a
@@ -68,11 +74,22 @@ type Fleet struct {
 	group string
 	scope []string
 	files map[string]string // per headset serial: the video file it was told to play
+
+	// The VR Control player (player.go).
+	clients   map[string]*playerClient // per headset serial: its player page
+	tokens    map[string]string        // token -> headset serial
+	show      *playerShow              // what the player is showing, if anything
+	inShow    map[string]bool          // per headset serial: part of the show
+	gen       int                      // number of the last load
+	lead      time.Duration            // how far ahead a synchronized start is set
+	readyWait time.Duration            // how long Play waits for the pages to be ready
 }
 
 func NewFleet(cfgPath string, cfg Config, r Runner) *Fleet {
 	return &Fleet{cfgPath: cfgPath, cfg: cfg, r: r, settle: 2 * time.Second,
-		played: map[string]bool{}, finished: map[string]bool{}, files: map[string]string{}, minute: time.Minute}
+		played: map[string]bool{}, finished: map[string]bool{}, files: map[string]string{}, minute: time.Minute,
+		clients: map[string]*playerClient{}, tokens: map[string]string{}, inShow: map[string]bool{},
+		lead: 1500 * time.Millisecond, readyWait: 20 * time.Second}
 }
 
 func target(h Headset) string { return h.IP + ":" + adbPort }
@@ -83,6 +100,7 @@ func (f *Fleet) snapshot() Config {
 	c := f.cfg
 	c.Headsets = append([]Headset(nil), f.cfg.Headsets...)
 	c.Playlist = append([]Video(nil), f.cfg.Playlist...)
+	c.FileLayouts = maps.Clone(f.cfg.FileLayouts)
 	return c
 }
 
@@ -175,14 +193,27 @@ func (f *Fleet) eachDo(serials []string, do func(c Config, h Headset) Result) []
 
 // runOn runs the command list on one headset, stopping at the first failure.
 func (f *Fleet) runOn(ctx context.Context, c Config, h Headset, commands []string, vars *strings.Replacer, okMsg string) Result {
+	if res, ok := f.reach(ctx, c, h); !ok {
+		return res
+	}
+	return f.runLines(ctx, c, h, commands, vars, okMsg)
+}
+
+// reach connects to a headset; when it cannot, the result says why.
+func (f *Fleet) reach(ctx context.Context, c Config, h Headset) (Result, bool) {
 	if h.IP == "" {
-		return Result{Name: h.Name, Message: msgStale}
+		return Result{Name: h.Name, Message: msgStale}, false
 	}
 	if out, err := f.run(ctx, c.TimeoutSec, "connect", target(h)); err != nil {
-		return Result{Name: h.Name, Message: failure(out, err)}
+		return Result{Name: h.Name, Message: failure(out, err)}, false
 	} else if connectFailed(out) {
-		return Result{Name: h.Name, Message: msgNoAnswer}
+		return Result{Name: h.Name, Message: msgNoAnswer}, false
 	}
+	return Result{Name: h.Name}, true
+}
+
+// runLines runs the command list on a headset that was reached.
+func (f *Fleet) runLines(ctx context.Context, c Config, h Headset, commands []string, vars *strings.Replacer, okMsg string) Result {
 	for _, cmd := range commands {
 		line := vars.Replace(cmd)
 		out, err := f.run(ctx, c.TimeoutSec, "-s", target(h), "shell", line)
@@ -201,10 +232,25 @@ func (f *Fleet) runOn(ctx context.Context, c Config, h Headset, commands []strin
 }
 
 // forget clears what was learned about viewing since the last Play or Stop,
-// for the given headsets or for all of them.
+// for the given headsets or for all of them, and takes them out of the
+// player's show.
 func (f *Fleet) forget(serials ...string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.forgetViewing(serials)
+	if len(serials) == 0 {
+		serials = slices.Collect(maps.Keys(f.inShow))
+	}
+	for _, s := range serials {
+		if cl := f.clients[s]; cl != nil && f.inShow[s] {
+			cl.send("stop", struct{}{}) // its page goes black
+		}
+		delete(f.inShow, s)
+	}
+}
+
+// forgetViewing is forget without leaving the show. Called with f.mu held.
+func (f *Fleet) forgetViewing(serials []string) {
 	if len(serials) == 0 {
 		clear(f.played)
 		clear(f.finished)
@@ -224,6 +270,7 @@ func (f *Fleet) setShow(video, file string, t Target) {
 	defer f.mu.Unlock()
 	f.video, f.file = video, file
 	f.group, f.scope = "", nil
+	f.closeShow() // whatever comes next, the player's show is over
 	if (video != "" || file != "") && t.Group != "" {
 		f.group, f.scope = t.Group, slices.Clone(t.Serials)
 	}
@@ -411,6 +458,9 @@ func (f *Fleet) Status(ctx context.Context) []Status {
 						if s.Foreground == app {
 							s.Viewing = "in_app"
 						}
+					} else if ps, ok := f.playerStatus(h.Serial); ok {
+						s.Player = &ps
+						s.Viewing, s.PositionSec = f.playerViewing(h.Serial, ps)
 					} else if f.playsFile(h.Serial) {
 						// The file plays in the headset's own player, whichever
 						// app that is: read the playback of the app in front.
@@ -534,6 +584,7 @@ func (f *Fleet) Remove(serial string) error {
 	for i, h := range f.cfg.Headsets {
 		if h.Serial == serial {
 			f.cfg.Headsets = append(f.cfg.Headsets[:i:i], f.cfg.Headsets[i+1:]...)
+			f.dropClient(serial)
 			return f.cfg.Save(f.cfgPath)
 		}
 	}

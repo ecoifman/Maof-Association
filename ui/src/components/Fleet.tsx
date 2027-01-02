@@ -2,6 +2,7 @@ import { BatteryFull, BatteryLow, BatteryMedium, Check, Plus, RefreshCw, Users, 
 import { motion } from 'motion/react'
 
 import { ClosesIn, useRemaining } from '@/components/Countdown'
+import { Director } from '@/components/Director'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -21,14 +22,14 @@ export function ringOf(h: Headset, r?: Result): Ring {
   if (st === 'offline') return 'idle'
   if (st === 'left_app' || (r && !r.ok)) return 'alert'
   if (st === 'playing' || st === 'in_app') return 'live'
-  if (st === 'paused' || st === 'buffering' || st === 'open') return 'warn'
+  if (st === 'paused' || st === 'buffering' || st === 'open' || st === 'waiting_start') return 'warn'
   if (st === 'finished') return 'info'
   return 'idle'
 }
 function badgeOf(h: Headset): 'live' | 'warn' | 'alert' | 'info' | 'neutral' {
   const st = stateOf(h)
   if (st === 'playing' || st === 'in_app') return 'live'
-  if (st === 'paused' || st === 'buffering' || st === 'open') return 'warn'
+  if (st === 'paused' || st === 'buffering' || st === 'open' || st === 'waiting_start') return 'warn'
   if (st === 'left_app') return 'alert'
   if (st === 'finished') return 'info'
   return 'neutral'
@@ -55,6 +56,7 @@ export function Fleet({ s, shots }: { s: State; shots: Record<string, string> })
       <Guide s={s} />
       <NowBar s={s} />
       <FailedAlert s={s} />
+      <Director s={s} />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(158px,1fr))] gap-x-4 gap-y-5 sm:grid-cols-[repeat(auto-fill,minmax(212px,1fr))]">
         {!s.fleet.length && s.played && ( // before the first session the guide covers this
           <div className="col-span-full flex max-w-md flex-col items-start gap-3 rounded-xl border border-dashed p-5">
@@ -133,6 +135,8 @@ function Tile({ h, result, src, aside }: { h: Headset; result?: Result; src?: st
           <span className="mt-1 block text-sm break-words text-[#ffb3ae]">{srv(result.message)}</span>
         ) : !h.connected ? (
           <span className="mt-1 block text-sm text-primary">{t('offlineHelp')}</span>
+        ) : h.viewing === 'waiting_start' ? (
+          <span className="mt-1 block text-sm text-primary">{t('waitingStartHint')}</span>
         ) : low ? (
           <span className="mt-1 block text-sm text-primary">{t('lowBattery')}</span>
         ) : null}

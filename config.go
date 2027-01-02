@@ -44,6 +44,15 @@ type Config struct {
 	// it without quotes of your own.
 	FilePlayCommands []string `json:"file_play_commands"`
 	FileStopCommands []string `json:"file_stop_commands"`
+	// PlayerCommands open the VR Control player page in the headset's browser;
+	// PlayerStopCommands close it and turn the screen off. {{URL}} is the
+	// page's address on the headset, already inside single quotes: write it
+	// without quotes of your own.
+	PlayerCommands     []string `json:"player_commands"`
+	PlayerStopCommands []string `json:"player_stop_commands"`
+	// FileLayouts remembers, per file name, how the film is projected in the
+	// VR Control player: mono360, stereo_tb360 or flat.
+	FileLayouts map[string]string `json:"file_layouts"`
 }
 
 // Video is one entry of the operator's saved list.
@@ -114,6 +123,22 @@ func DefaultConfig() Config {
 			"input keyevent KEYCODE_SLEEP",
 			"setprop debug.oculus.guardian_pause 0",
 		},
+		PlayerCommands: []string{
+			"setprop debug.oculus.guardian_pause 1",
+			"input keyevent KEYCODE_WAKEUP",
+			"am broadcast -a com.oculus.vrpowermanager.prox_close",
+			"am start -a android.intent.action.VIEW -d {{URL}} com.oculus.browser",
+			// The page puts the keyboard focus on its Start button; Enter
+			// presses it, which lets the page enter VR by itself. Not yet
+			// confirmed on a real headset.
+			"sleep 3; input keyevent KEYCODE_ENTER",
+		},
+		PlayerStopCommands: []string{
+			"am force-stop com.oculus.browser",
+			"input keyevent KEYCODE_SLEEP",
+			"setprop debug.oculus.guardian_pause 0",
+		},
+		FileLayouts: map[string]string{},
 	}
 }
 
@@ -171,6 +196,17 @@ func LoadConfig(path string) (Config, error) {
 	}
 	if len(onDisk.FileStopCommands) > 0 {
 		c.FileStopCommands = onDisk.FileStopCommands
+	}
+	if len(onDisk.PlayerCommands) > 0 {
+		c.PlayerCommands = onDisk.PlayerCommands
+	}
+	if len(onDisk.PlayerStopCommands) > 0 {
+		c.PlayerStopCommands = onDisk.PlayerStopCommands
+	}
+	for name, layout := range onDisk.FileLayouts {
+		if validFileName(name) && validLayout(layout) {
+			c.FileLayouts[name] = layout
+		}
 	}
 	if onDisk.Apps != nil {
 		c.Apps = onDisk.Apps

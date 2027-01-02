@@ -8,13 +8,34 @@ import { getLang, setLangValue, srv, t, type Lang } from './i18n'
 export interface Video { id: string; name: string }
 export interface App { package: string; name: string }
 export interface InstalledApp { package: string; count: number }
-export interface Session { package: string; name: string; remaining_sec: number; video_id?: string; file?: string; group?: string }
+/** How the VR Control player projects a film. */
+export type Layout = 'mono360' | 'stereo_tb360' | 'flat'
+export const LAYOUTS: Layout[] = ['mono360', 'stereo_tb360', 'flat']
+/** Who plays a file: our player page, or the headset's own video player. */
+export type PlayMode = 'player' | 'builtin'
+/** `mode` is 'player' while `file` is shown by the VR Control player. */
+export interface Session {
+  package: string; name: string; remaining_sec: number; video_id?: string; file?: string; group?: string
+  mode?: string; layout?: string
+}
+/** What a headset's player page last reported. Angles in degrees: yaw 0 is the middle of the picture, right is positive. */
+export interface PlayerReport {
+  connected: boolean; in_vr: boolean; state: string; position: number; duration: number; yaw: number; pitch: number; age_ms: number
+}
+export interface Viewer extends PlayerReport { serial: string; name: string }
+export interface Look { yaw: number; pitch: number }
+/** The player's show, for the director's panel. `phase`: loading, playing, paused or ended. */
+export interface PlayerState {
+  active: boolean; name: string; layout: Layout; phase: string; position: number; duration: number
+  look: Look | null; headsets: Viewer[]
+}
 export interface Headset {
   name: string; serial: string; ip: string; connected: boolean
   battery: number; foreground?: string; viewing: string; position_sec: number; group?: string
+  player?: PlayerReport
 }
 /** A file of the videos folder. `problem` is '' when it can be sent; `on` lists the serials that hold it. */
-export interface FileInfo { name: string; size: number; problem: string; on: string[] }
+export interface FileInfo { name: string; size: number; problem: string; on: string[]; layout?: Layout }
 export interface Result { name: string; ok: boolean; message: string }
 export type Tab = 'video' | 'app' | 'file'
 export type ToastKind = '' | 'ok' | 'err'
@@ -42,6 +63,14 @@ export interface State {
   videosLoaded: boolean; appsLoaded: boolean; fleetLoaded: boolean; filesLoaded: boolean
   /** A file is being copied to the headsets. */
   sending: boolean
+  /** The player is being opened on the headsets: the page keeps refreshing meanwhile. */
+  opening: boolean
+  playMode: PlayMode
+  /** Layouts chosen on this page, by file name, until the file is played. */
+  layouts: Record<string, Layout>
+  /** The player's show, read every second; `showAt` is when (ms). */
+  show: PlayerState | null
+  showAt: number
   results: Record<string, Result>
   lastAction: LastAction | null
   openSerial: string; headsetOpen: boolean
@@ -67,7 +96,9 @@ let state: State = {
   selFile: localStorage.getItem('vr-file') || '',
   minutes: 0,
   videosLoaded: false, appsLoaded: false, fleetLoaded: false, filesLoaded: false,
-  sending: false,
+  sending: false, opening: false,
+  playMode: localStorage.getItem('vr-playmode') === 'builtin' ? 'builtin' : 'player',
+  layouts: {}, show: null, showAt: 0,
   results: {},
   lastAction: null,
   openSerial: '', headsetOpen: false,
@@ -105,7 +136,7 @@ export function pretty(pkg: string) {
 export function needs(h: Headset, results: Record<string, Result>) {
   const r = results[h.name]
   if (!h.connected) return 3
-  if (h.viewing === 'left_app' || (r && !r.ok)) return 2
+  if (h.viewing === 'left_app' || h.viewing === 'waiting_start' || (r && !r.ok)) return 2
   if (h.battery >= 0 && h.battery < 20) return 1
   return 0
 }
@@ -223,6 +254,15 @@ export function pickApp(pkg: string) {
   set({ selApp: pkg })
 }
 export const setMinutes = (minutes: number) => set({ minutes })
+export function setPlayMode(playMode: PlayMode) {
+  localStorage.setItem('vr-playmode', playMode)
+  set({ playMode })
+}
+export const setLayout = (name: string, layout: Layout) => set({ layouts: { ...state.layouts, [name]: layout } })
+/** The layout a file will be played in: chosen here, else the remembered one. */
+export function layoutOf(s: State, f: FileInfo): Layout {
+  return s.layouts[f.name] || f.layout || 'mono360'
+}
 export const toggleEditing = (kind: Tab) => set({ editing: { ...state.editing, [kind]: !state.editing[kind] } })
 export function setShotsOn(on: boolean) {
   localStorage.setItem('vr-shots', on ? '1' : '0')
@@ -289,6 +329,19 @@ export async function loadFiles() {
   } catch (e) { fail(e) }
   loadingFiles = false
 }
+/** Reads the player's show. Cheap (no headset is asked), so it runs every second. */
+let loadingShow = false
+export async function loadShow() {
+  if (loadingShow) return
+  loadingShow = true
+  try {
+    const show = await api<PlayerState>('GET', '/api/player/state')
+    // A mark that was just set here is newer than what this reading saw.
+    if (state.show && show.active && (lookBusy || Date.now() - lookAt < 1500)) show.look = state.show.look
+    if (show.active || state.show) set({ show: show.active ? show : null, showAt: Date.now() })
+  } catch { /* the status poll reports a lost connection */ }
+  loadingShow = false
+}
 export function refreshAll() { refresh(); loadApps(true); if (state.tab === 'file') loadFiles() }
 
 // ---------- actions on headsets ----------
@@ -308,7 +361,7 @@ const cf = (key: string) => t(state.group ? key + 'G' : key, { g: state.group })
 
 async function act(path: string, body: Record<string, unknown>, doing: string, doneKey: string, targeted = false) {
   if (state.busy) return
-  set({ busy: true, sending: doneKey === 'd_send' }); setMsg(doing)
+  set({ busy: true, sending: doneKey === 'd_send', opening: path === '/api/player/play' || path === '/api/player/restart' }); setMsg(doing)
   try {
     const list = await api<Result[]>('POST', path, body)
     let results = state.results
@@ -322,7 +375,7 @@ async function act(path: string, body: Record<string, unknown>, doing: string, d
     for (const r of list) results[r.name] = r
     patch.results = results
     const ok = list.filter(r => r.ok).length, d = t(doneKey)
-    if (ok && ['d_play', 'd_launch', 'd_fplay'].includes(doneKey)) {
+    if (ok && ['d_play', 'd_launch', 'd_fplay', 'd_pplay'].includes(doneKey)) {
       patch.played = true
       localStorage.setItem('vr-played', '1')
     }
@@ -330,8 +383,8 @@ async function act(path: string, body: Record<string, unknown>, doing: string, d
     setMsg(ok === list.length ? t('doneAll', { d, ok }) : t('donePart', { d, ok, all: list.length }),
       ok === list.length ? 'ok' : 'err')
   } catch (e) { fail(e) }
-  set({ busy: false, sending: false })
-  await Promise.all([refresh(), loadApps(false), state.tab === 'file' ? loadFiles() : null])
+  set({ busy: false, sending: false, opening: false })
+  await Promise.all([refresh(), loadApps(false), loadShow(), state.tab === 'file' ? loadFiles() : null])
 }
 function chosenVideo() {
   const v = state.videos.find(v => v.id === state.selVideo)
@@ -347,10 +400,12 @@ export async function restartAll() {
   if (!v || !to || (anyLive() && !await confirmBox(cf('cfRestartT'), cf('cfRestartB'), t('cfRestartY')))) return
   act('/api/restart', { url: v.id, ...to }, t('restarting'), 'd_restart')
 }
+/** The VR Control player is showing a film. */
+const inPlayer = () => state.session.mode === 'player'
 export async function stopAll() {
   const to = scope()
   if (!to || (anyLive() && !await confirmBox(cf('cfStopT'), cf('cfStopB'), cf('cfStopY')))) return
-  act('/api/stop', to, t('stopping'), 'd_stop')
+  act(inPlayer() ? '/api/player/stop' : '/api/stop', to, t('stopping'), 'd_stop')
 }
 export function release() {
   act('/api/release', {}, t('releasing'), 'd_release')
@@ -382,12 +437,65 @@ export function sendFile() {
 }
 export function playFile() {
   const f = chosenFile(), to = f && scope()
-  if (f && to) act('/api/files/play', { name: f.name, ...to }, t('playingFile', { n: f.name }), 'd_fplay')
+  if (!f || !to) return
+  if (state.playMode === 'player') {
+    act('/api/player/play', { name: f.name, layout: layoutOf(state, f), ...to }, t('openingPlayer', { n: f.name }), 'd_pplay')
+  } else act('/api/files/play', { name: f.name, ...to }, t('playingFile', { n: f.name }), 'd_fplay')
 }
 export async function stopFile() {
   const to = scope()
   if (!to || (anyLive() && !await confirmBox(cf('cfStopT'), cf('cfStopB'), cf('cfStopY')))) return
-  act('/api/files/stop', to, t('stopping'), 'd_stop')
+  // What is running decides; with nothing running, the way files are played.
+  const player = inPlayer() || (!state.session.file && state.playMode === 'player')
+  act(player ? '/api/player/stop' : '/api/files/stop', to, t('stopping'), 'd_stop')
+}
+
+// ---------- the director's panel ----------
+/**
+ * A quick command to the running show: no per-headset marks, a short note
+ * when done. It does not make the page busy, so the button that was pressed
+ * keeps the keyboard focus.
+ */
+let directing = false
+async function direct(path: string, body: Record<string, unknown>, doneKey: string) {
+  const to = scope()
+  if (!to || state.busy || directing) return
+  directing = true
+  try {
+    await api<Result[]>('POST', path, { ...body, ...to })
+    if (doneKey) setMsg(t(doneKey), 'ok')
+  } catch (e) { fail(e) }
+  directing = false
+  loadShow()
+}
+export const pauseShow = () => direct('/api/player/pause', {}, 'd_pause')
+export const resumeShow = () => direct('/api/player/resume', {}, 'd_resume')
+export async function restartShow() {
+  const to = scope()
+  if (!to || !await confirmBox(cf('cfRestartT'), cf('cfRestartB'), t('cfRestartY'))) return
+  act('/api/player/restart', to, t('restarting'), 'd_prestart')
+}
+/**
+ * Marks where the viewers should look; null removes the mark. Shown at once;
+ * while one request is on its way only the newest mark waits behind it.
+ */
+let lookBusy = false
+let lookNext: { look: Look | null } | null = null
+let lookAt = 0
+export async function lookHere(look: Look | null) {
+  if (!state.show) return
+  lookAt = Date.now()
+  set({ show: { ...state.show, look } })
+  if (lookBusy) { lookNext = { look }; return }
+  const to = scope()
+  if (!to) return
+  lookBusy = true
+  try {
+    const body = look ? { yaw: Math.round(look.yaw * 10) / 10, pitch: Math.round(look.pitch * 10) / 10 } : { clear: true }
+    await api<Result[]>('POST', '/api/player/look', { ...body, ...to })
+  } catch (e) { fail(e) }
+  lookBusy = false
+  if (lookNext) { const next = lookNext.look; lookNext = null; lookHere(next) }
 }
 /** Removes the file from the target headsets; the copy on this computer stays. */
 export async function deleteFile(f: FileInfo) {
@@ -431,6 +539,7 @@ function one(path: string, body: Record<string, unknown>, doing: string, doneKey
 export function playHere() {
   const s = state.session
   if (s.package) return one('/api/apps/launch', { package: s.package, minutes: 0 }, t('launching', { n: s.name }), 'd_launch')
+  if (s.file && inPlayer()) return one('/api/player/play', { name: s.file }, t('openingPlayer', { n: s.file }), 'd_pplay')
   if (s.file) return one('/api/files/play', { name: s.file }, t('playingFile', { n: s.file }), 'd_fplay')
   const v = headsetVideo(state)
   if (v) one('/api/play', { url: v.id }, t('sending', { n: v.name }), 'd_play')
@@ -441,6 +550,7 @@ export function restartHere() {
 }
 export function stopHere() {
   if (state.session.package) one('/api/apps/stop', {}, t('closing'), 'd_close')
+  else if (inPlayer()) one('/api/player/stop', {}, t('stopping'), 'd_stop')
   else if (state.session.file) one('/api/files/stop', {}, t('stopping'), 'd_stop')
   else one('/api/stop', {}, t('stopping'), 'd_stop')
 }
@@ -520,10 +630,18 @@ let started = false
 export function start() {
   if (started) return
   started = true
-  loadVideos(); loadApps(true); refresh()
+  loadVideos(); loadApps(true); refresh(); loadShow()
   if (state.tab === 'file') loadFiles()
+  let tick = 0
   setInterval(() => {
-    if (state.busy || document.hidden) return
+    if (document.hidden) return
+    loadShow()
+    // During a show the tiles follow the viewers more closely than every 5 s.
+    if (state.show && ++tick % 2 === 0 && (!state.busy || state.opening)) refresh()
+  }, 1000)
+  setInterval(() => {
+    // While the player is being opened the headsets change state: keep showing it.
+    if ((state.busy && !state.opening) || document.hidden) return
     refresh(); loadApps(false)
     if (state.tab === 'file') loadFiles()
   }, 5000)
