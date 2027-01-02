@@ -37,7 +37,7 @@ async function api(action, data, timeoutMs) {
 }
 
 /* ---------- אחסון פרויקטים (בדפדפן) ---------- */
-const LSK = 'maofmk_';
+const LSK = 'maofmk_', TRASH = 'trash_', TRASH_MS = 30 * 864e5;
 /* תמונות והדמיות (אייל 24.12: "האחסון מלא"): localStorage מוגבל לכ-5 מגה, ולכן כל תמונה נשמרת פעם אחת ב-IndexedDB,
    ובפרויקט שב-localStorage נשארת רק הפניה "idb:<מפתח>". בזיכרון ובייצוא לקובץ הפרויקט תמיד מלא.
    כלל: הפניה נכתבת רק אחרי שהתמונה נקראה חזרה מ-IndexedDB, כך שעותק מלא לא נדרס לפני שיש לו מחליף */
@@ -120,6 +120,25 @@ const store = {
     ix.cur = p.id; store.saveIndex(ix);
   },
   remove(id) { store.gone.add(id); if (store.pending && store.pending.id === id) { clearTimeout(store.timer); store.pending = null; } localStorage.removeItem(LSK + 'p_' + id); const ix = store.index(); ix.list = ix.list.filter(r => r.id !== id); if (ix.cur === id) ix.cur = ix.list[0] && ix.list[0].id; store.saveIndex(ix); },
+  /* חדר שנמחק עובר לסל ל-30 יום (החדרים קיימים רק בדפדפן הזה). מחזיר false אם אין איפה לשמור אותו, ואז לא מוחקים בלי לשאול */
+  async trash(id) {
+    await store.flush(); const d = localStorage.getItem(LSK + 'p_' + id), row = store.index().list.find(r => r.id === id); if (!d) return true;
+    try {
+      const e = { k: TRASH + id, d, name: (row && row.name) || '', t: Date.now() }; await pics.tx('backup', 'readwrite', s => s.put(e));
+      const b = await pics.tx('backup', 'readonly', s => s.get(e.k)); return !!b && b.d === d;
+    } catch (e) { console.warn(e); return false; }
+  },
+  async trashed() { try { return (await pics.tx('backup', 'readonly', s => s.getAll(IDBKeyRange.bound(TRASH, TRASH + '\uffff')))).filter(e => e.t > Date.now() - TRASH_MS).sort((a, b) => b.t - a.t); } catch (e) { return []; } },
+  async restore(e) {
+    const id = e.k.slice(TRASH.length), ix = store.index(); store.put(id, e.d); store.gone.delete(id); // נכשל (אין מקום)? החדר נשאר בסל
+    if (!ix.list.some(r => r.id === id)) ix.list.push({ id, name: e.name }); store.saveIndex(ix);
+    await pics.tx('backup', 'readwrite', s => { s.delete(e.k); });
+  },
+  raw(id) { try { return JSON.parse(localStorage.getItem(LSK + 'p_' + id)); } catch (e) { return null; } },
+  rename(id, name) { // חדר שלא פתוח עכשיו
+    const p = store.raw(id), ix = store.index(), row = ix.list.find(r => r.id === id); if (!p || !row) return;
+    p.name = name; if (p.room) p.room.name = name; store.put(id, JSON.stringify(p)); row.name = name; store.saveIndex(ix);
+  },
   /* פעם אחת לכל חדר ישן: עותק גיבוי מלא ב-IndexedDB, ורק אז התמונות עוברות. שום דבר לא נמחק אם שלב נכשל */
   async shrink() {
     const keys = Object.keys(localStorage).filter(k => k.startsWith(LSK + 'p_'));
@@ -134,7 +153,10 @@ const store = {
     }
   },
   async tidy() { // תמונות שאף חדר לא מפנה אליהן כבר 30 יום
-    const used = Object.keys(localStorage).filter(k => k.startsWith(LSK + 'p_')).map(k => localStorage.getItem(k)).join('\n'), old = Date.now() - 30 * 864e5;
+    const bin = await pics.tx('backup', 'readonly', s => s.getAll(IDBKeyRange.bound(TRASH, TRASH + '\uffff'))), dead = bin.filter(e => e.t <= Date.now() - TRASH_MS);
+    if (dead.length) await pics.tx('backup', 'readwrite', s => { dead.forEach(e => s.delete(e.k)); });
+    // גם תמונות של חדר שעוד אפשר לשחזר מהסל נשארות
+    const used = Object.keys(localStorage).filter(k => k.startsWith(LSK + 'p_')).map(k => localStorage.getItem(k)).concat(bin.filter(e => !dead.includes(e)).map(e => e.d)).join('\n'), old = Date.now() - 30 * 864e5;
     await pics.tx('img', 'readwrite', s => { s.openCursor().onsuccess = e => { const c = e.target.result; if (!c) return; if (c.value.t < old && !used.includes(REF + c.key)) c.delete(); c.continue(); }; });
   }
 };
@@ -199,9 +221,10 @@ function toZones(q) {
   q.prefs = Object.assign({}, q.prefs, { seating: 'zones', middle: 'auto', extras: ex.extras, sizes: ex.sizes, roundTables: null, powerRows: undefined });
   q.promptManual = false; q.prompt = null; relayout(q);
 }
-function newProject(sample) {
-  const room = sample ? E.sampleRoom() : { name: 'חדר חדש', L: 6, W: 7, H: 2.8, tile: 0.6, openings: [{ id: 'o1', wall: 'S', type: 'door', offset: 0.4, width: 0.9, sill: 0, height: 2.1, label: 'דלת' }] };
+function newProject(sample, name) {
+  const room = sample ? E.sampleRoom() : { name: NO_NAME, L: 6, W: 7, H: 2.8, tile: 0.6, openings: [{ id: 'o1', wall: 'S', type: 'door', offset: 0.4, width: 0.9, sill: 0, height: 2.1, label: 'דלת' }] };
   if (sample) room.tile = 0.6;
+  room.name = freeRoom(name || room.name);
   E.emptyCanvas(room);
   const p = { id: 'p' + Date.now().toString(36), v: 8, name: room.name, room, photos: [], items: [], centralWall: null, look: Object.assign({}, E.LOOK_DEFAULT), prefs: { seating: 'zones', age: 'young' }, askStage: true, toolsTier: 'age', renders: [], estimate: null, style: '', sel: null };
   relayout(p); return p;
@@ -401,24 +424,85 @@ function toast(msg, ms) { const d = document.createElement('div'); d.className =
 /* ---------- כותרת ופרויקטים ---------- */
 function renderHeader() {
   const ix = store.index();
-  $('projSel').innerHTML = ix.list.map(r => `<option value="${r.id}"${r.id === P.id ? ' selected' : ''}>${esc(r.name)}</option>`).join('');
+  $('projList').textContent = 'החדרים שלי (' + ix.list.length + ')';
   const d = curDesign(), dirty = designDirty(), n = (P.designs || []).length;
   $('pname').textContent = P.name + ' · ' + r2(P.room.L) + '×' + r2(P.room.W) + ' מ׳' + (d ? ' · ' + d.name + (dirty ? ' (יש שינויים שלא נשמרו)' : '') : '');
   $('dsSave').textContent = d && !dirty ? 'העיצוב שמור ✓' : 'שמירת עיצוב'; $('dsSave').classList.toggle('ghost', !!d && !dirty);
   $('dsList').textContent = 'העיצובים שלי' + (n ? ' (' + n + ')' : '');
   document.querySelectorAll('#steps button').forEach(b => b.classList.toggle('on', b.dataset.step === step));
 }
-$('projSel').onchange = async e => { const p = await store.load(e.target.value); if (p) { P = p; const ix = store.index(); ix.cur = p.id; store.saveIndex(ix); fixNiche(P); fixFloor(P); save(); go('room'); } };
-$('projNew').onclick = () => { P = newProject(false); save(); go('room'); };
+/* ---------- החדרים שלי (אייל 2.1.2027: "למה כל החדרים מופיעים בשם חדר חדש?") ----------
+   שם נקבע לפני שהחדר נוצר. חדרים ישנים בלי שם מזהים לפי תמונה, מידות ותאריך, וכל חדר אפשר להמשיך או למחוק */
+const NO_NAME = 'חדר חדש', unnamed = n => !String(n || '').trim() || /^חדר חדש( \d+)?$/.test(String(n).trim());
+const freeRoom = (name, id) => freeName(store.index().list.filter(r => r.id !== id), name);
+function useRoom(p) {
+  P = p; themeShots = {}; designerRun = null; const ix = store.index(); ix.cur = p.id; store.saveIndex(ix); fixNiche(P); fixFloor(P); save(); go('room');
+}
+async function openRoom(id) { if (id === P.id) return true; const p = await store.load(id); if (p) useRoom(p); else toast('החדר לא נטען. נסו לרענן את הדף'); return !!p; }
+function renameRoom(id, v) { // מחזיר את השם שנקבע. שם ריק לא נשמר, ושם שכבר קיים מקבל מספר
+  const row = store.index().list.find(r => r.id === id), was = id === P.id && !row ? P.name : (row || {}).name; v = String(v).trim(); if (!v || v === was) return was;
+  v = freeRoom(v, id); if (id === P.id) { P.name = P.room.name = v; save(); } else store.rename(id, v); return v;
+}
+async function removeRoom(id) {
+  const row = store.index().list.find(r => r.id === id), safe = await store.trash(id);
+  if (!safe && !confirm('למחוק את "' + (row ? row.name : '') + '"? הדפדפן לא מאפשר לשמור עותק, ולכן אי אפשר יהיה לשחזר אותו.')) return false;
+  store.remove(id);
+  if (id === P.id) { // ממשיכים לחדר שנפתח אחרון; נמחק האחרון? חדר הדוגמה
+    const rest = store.index().list.map(r => [r.id, (store.raw(r.id) || {}).updated || 0]).sort((a, b) => b[1] - a[1]); let p = null;
+    for (const [k] of rest) if ((p = await store.load(k))) break;
+    useRoom(p || newProject(true));
+  } else renderHeader();
+  return safe ? 'bin' : 'gone';
+}
+function askRoom() {
+  const { m, close } = dialog('חדר חדש', `<form class="dsnew"><div class="f"><label for="nrName">שם החדר או המוסד</label><input id="nrName" maxlength="60" autocomplete="off" placeholder="לדוגמה: גן דרור, פינת מייקרים"></div><button class="btn">המשך</button></form>
+    <p class="hint" id="nrMsg" role="status">אפשר לשנות את השם אחר כך.</p><button class="btn ghost sm" data-list>או להמשיך חדר קיים</button>`);
+  m.querySelector('form').onsubmit = e => { e.preventDefault(); const v = $('nrName').value.trim(); if (!v) { $('nrMsg').textContent = 'כתבו שם, כדי שתמצאו את החדר אחר כך.'; return $('nrName').focus(); } close(); useRoom(newProject(false, v)); };
+  m.querySelector('[data-list]').onclick = () => { close(); listRooms(); };
+  $('nrName').focus();
+}
+async function listRooms() {
+  const { m, close } = dialog('החדרים שלי', '<div data-body></div>'), body = m.querySelector('[data-body]'); let busy = false;
+  const when = t => t ? new Date(t).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '', count = (n, one, many) => n ? (n === 1 ? one : n + ' ' + many) : '';
+  const act = fn => async () => { if (busy) return; busy = true; try { await fn(); } catch (e) { console.warn(e); toast('הפעולה לא הצליחה, ייתכן שאין מקום בדפדפן. שום דבר לא נמחק.', 6000); } busy = false; };
+  async function paint() {
+    await store.flush(); const bin = await store.trashed(), top = m.querySelector('.box').scrollTop;
+    const rooms = store.index().list.map(r => ({ id: r.id, name: r.name, p: store.raw(r.id) || {} })).sort((a, b) => (b.id === P.id) - (a.id === P.id) || (b.p.updated || 0) - (a.p.updated || 0)), no = rooms.filter(r => unnamed(r.name)).length;
+    body.innerHTML = `<div class="row"><button class="btn sm" data-new>+ חדר חדש</button>${no ? `<span class="hint">${no === 1 ? 'לחדר אחד' : 'ל-' + no + ' חדרים'} עוד אין שם. לוחצים על השם וכותבים.</span>` : ''}</div><div class="dsgrid" style="margin-top:12px">${rooms.map(({ id, name, p }) => {
+      const on = id === P.id, R = p.room, st = p.prefs && E.STAGES[p.prefs.stage], ph = (p.photos || []).length, facts = [!p.askStage && st && st.name, R && r2(R.L) + '×' + r2(R.W) + ' מ׳', count(ph, 'תמונה אחת', 'תמונות') || 'בלי תמונות', count((p.renders || []).filter(r => r.status === 'done').length, 'הדמיה אחת', 'הדמיות'), count((p.designs || []).length, 'עיצוב שמור', 'עיצובים שמורים')].filter(Boolean);
+      let plan = ''; try { plan = R ? planSvg(R, p.items || [], p.centralWall) : ''; } catch (e) { console.warn(e); }
+      return `<div class="ds${on ? ' on' : ''}" data-room="${esc(id)}"><button class="dspic" data-go aria-label="המשך בחדר ${esc(name)}">${plan}</button>
+        <input data-nm value="${esc(unnamed(name) ? '' : name)}" placeholder="${esc(name || NO_NAME)} · כתבו שם" maxlength="60" aria-label="שם החדר" title="לחיצה כדי לשנות את השם">
+        <small>${esc(facts.join(' · '))}<br>${p.updated ? 'נפתח לאחרונה ' + when(p.updated) : ''}</small>
+        <div class="row"><button class="btn sm" data-go>המשך</button>${on ? '<span class="pill">פתוח עכשיו</span>' : ''}<span class="sp"></span><button class="btn danger sm" data-rmroom aria-label="מחיקת ${esc(name)}">מחיקה</button></div></div>`;
+    }).join('')}</div>${bin.length ? `<h3 style="margin:18px 0 4px">נמחקו לאחרונה</h3><p class="hint">אפשר לשחזר עד 30 יום מהמחיקה, בדפדפן הזה.</p>${bin.map((e, i) => `<div class="row rbin"><span><b>${esc(e.name || NO_NAME)}</b> <small>נמחק ${when(e.t)}</small></span><span class="sp"></span><button class="btn ghost sm" data-back="${i}">שחזור</button></div>`).join('')}` : ''}`;
+    m.querySelector('.box').scrollTop = top;
+    body.querySelector('[data-new]').onclick = () => { close(); askRoom(); };
+    body.querySelectorAll('[data-room]').forEach(el => {
+      const id = el.dataset.room, nm = el.querySelector('[data-nm]');
+      el.querySelectorAll('[data-go]').forEach(b => b.onclick = act(async () => { if (await openRoom(id)) close(); }));
+      nm.onchange = () => { try { const v = renameRoom(id, nm.value); nm.value = unnamed(v) ? '' : v; if (id === P.id && $('rName')) { $('rName').value = nm.value; $('rNo').hidden = !unnamed(v); } } catch (e) { toast('השם לא נשמר, ייתכן שאין מקום בדפדפן'); } };
+      nm.onkeydown = e => { if (e.key === 'Enter') nm.blur(); };
+      el.querySelector('[data-rmroom]').onclick = act(async () => { if (await removeRoom(id)) await paint(); });
+    });
+    body.querySelectorAll('[data-back]').forEach(b => b.onclick = act(async () => { await store.restore(bin[+b.dataset.back]); renderHeader(); await paint(); }));
+    // התמונה הראשונה של החדר היא הדרך הקלה לזהות אותו; בלי תמונה נשארת תוכנית הקומה
+    rooms.forEach(async ({ id, p }) => { const q = (p.photos || [])[0]; if (!q || !q.data) return; try { let u = q.data; if (u.startsWith(REF)) { const r = await pics.tx('img', 'readonly', s => s.get(u.slice(REF.length))); u = r && r.d; } if (!u) return; const im = new Image(); im.alt = ''; im.src = u; const el = [...body.querySelectorAll('[data-room]')].find(x => x.dataset.room === id); if (el) el.querySelector('.dspic').replaceChildren(im); } catch (e) { console.warn(e); } });
+  }
+  await paint();
+}
+$('projList').onclick = listRooms;
+$('projNew').onclick = askRoom;
+const deleteOpen = async () => { const n = P.name; if (await removeRoom(P.id) === 'bin') toast('"' + n + '" נמחק. אפשר לשחזר 30 יום דרך "החדרים שלי"', 7000); };
 $('projMore').onclick = async () => {
   const a = prompt('פעולות: 1 = ייצוא לקובץ, 2 = ייבוא מקובץ, 3 = שכפול, 4 = מחיקה, 5 = טעינת חדר 1 לדוגמה', '1');
   if (a === '1') { const b = new Blob([JSON.stringify(P)], { type: 'application/json' }); const u = URL.createObjectURL(b); const l = document.createElement('a'); l.href = u; l.download = 'maker-room-' + P.name + '.json'; l.click(); }
   else if (a === '2') $('jsonIn').click();
-  else if (a === '3') { P = JSON.parse(JSON.stringify(P)); P.id = 'p' + Date.now().toString(36); P.name += ' (עותק)'; save(); go(step); }
-  else if (a === '4' && confirm('למחוק את "' + P.name + '"' + ((P.designs || []).length ? ' עם ' + P.designs.length + ' העיצובים השמורים שלו' : '') + '?')) { store.remove(P.id); const ix = store.index(); P = (ix.cur && await store.load(ix.cur)) || newProject(true); save(); go('room'); }
+  else if (a === '3') { P = JSON.parse(JSON.stringify(P)); P.id = 'p' + Date.now().toString(36); P.name = P.room.name = freeRoom(P.name + ' (עותק)'); save(); go(step); }
+  else if (a === '4' && confirm('למחוק את "' + P.name + '"' + ((P.designs || []).length ? ' עם ' + P.designs.length + ' העיצובים השמורים שלו' : '') + '?')) deleteOpen();
   else if (a === '5') { P = newProject(true); save(); go('room'); }
 };
-$('jsonIn').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const p = JSON.parse(await f.text()); p.id = 'p' + Date.now().toString(36); P = p; save(); go('room'); } catch (x) { toast('הקובץ לא תקין'); } e.target.value = ''; };
+$('jsonIn').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const p = JSON.parse(await f.text()); p.id = 'p' + Date.now().toString(36); p.name = freeRoom(p.name || NO_NAME); if (p.room) p.room.name = p.name; P = p; save(); go('room'); } catch (x) { toast('הקובץ לא תקין'); } e.target.value = ''; };
 document.querySelectorAll('#steps button').forEach(b => b.onclick = () => go(b.dataset.step));
 
 /* ---------- עיצובים שמורים (אייל 24.12) ----------
@@ -676,11 +760,18 @@ function stageCardHtml() {
     <div class="stages" role="radiogroup" aria-label="למי החדר">${Object.keys(E.STAGES).map(k => { const s = E.STAGES[k], t = E.THEMES.find(x => x.id === s.theme); return `<button class="theme${k === cur ? ' on' : ''}" role="radio" aria-checked="${k === cur}" data-stage="${k}"><span class="sws">${[t.look.central, t.look.accent].map(c => sw(E.PALETTE[c][0])).join('')}${t.poufs.slice(0, 3).map(sw).join('')}</span><b>${esc(s.name)}</b><span class="hint">${esc(s.desc)}</span></button>`; }).join('')}</div>
     ${stageOptsHtml()}</div>`;
 }
+/* שם החדר הוא הדבר הראשון בשלב 1, גם לפני בחירת השכבה */
+const nameCardHtml = () => `<div class="card rnamec"><div class="f"><label for="rName">שם החדר או המוסד</label><input id="rName" maxlength="60" autocomplete="off" value="${esc(unnamed(P.name) ? '' : P.name)}" placeholder="לדוגמה: גן דרור, פינת מייקרים"></div><button class="btn ghost" id="rDel">מחיקת החדר</button><p class="hint" id="rNo"${unnamed(P.name) ? '' : ' hidden'}>לחדר הזה עוד אין שם. כתבו שם כדי להבדיל בינו לבין החדרים האחרים.</p></div>`;
+function bindName() {
+  $('rName').onchange = () => { const v = renameRoom(P.id, $('rName').value); $('rName').value = unnamed(v) ? '' : v; $('rNo').hidden = !unnamed(v); };
+  $('rName').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+  $('rDel').onclick = async () => { $('rDel').disabled = true; await deleteOpen(); if ($('rDel')) $('rDel').disabled = false; };
+}
 function viewRoom() {
-  if (P.askStage) { $('main').innerHTML = stageCardHtml(); return bindStage(viewRoom); }
+  if (P.askStage) { $('main').innerHTML = nameCardHtml() + stageCardHtml(); bindName(); return bindStage(viewRoom); }
   const R = P.room, est = P.estimate;
   if (!P.layoutRoom) P.layoutRoom = roomKey(R); // חדר שנשמר לפני שהמידות נרשמו עם הסידור
-  $('main').innerHTML = stageCardHtml() + `<div class="grid">
+  $('main').innerHTML = nameCardHtml() + stageCardHtml() + `<div class="grid">
     <div>
       <div class="card"><h2>תמונות החדר</h2>
         <p class="hint">העלו 3–6 תמונות (או סרטון) מכל הפינות. ה-AI סופר את המרצפות ומצליב עם כל מה שגודלו ידוע: דלת, משקוף, שקעים, כיסאות ושולחנות. כדאי שיראו בתמונה כמה שיותר רצפה.</p>
@@ -695,7 +786,6 @@ function viewRoom() {
     </div>
     <div>
       <div class="card"><h2>מידות ופתחים</h2>
-        <div class="f"><label>שם החדר / המוסד</label><input id="rName" value="${esc(P.name)}"></div>
         <div class="f3">
           <div class="f"><label>רוחב (מערב←מזרח) מ׳</label><input id="rL" type="number" step="0.01" value="${R.L}"></div>
           <div class="f"><label>עומק (דרום←צפון) מ׳</label><input id="rW" type="number" step="0.01" value="${R.W}"></div>
@@ -720,7 +810,7 @@ function viewRoom() {
       </div>
       <div class="card"><h3>תצוגה מקדימה</h3><div id="miniPlan"></div></div>
     </div></div>`;
-  bindStage(viewRoom); bindPhotos(); bindDoubts(viewRoom); bindTile();
+  bindName(); bindStage(viewRoom); bindPhotos(); bindDoubts(viewRoom); bindTile();
   $('drop').onclick = () => $('fileIn').click();
   const mini = () => drawPlan($('miniPlan'), P.room, [], { centralWall: E.pickCentralWall(P.room) });
   mini();
@@ -729,8 +819,6 @@ function viewRoom() {
   const mark = (k, v) => { P.measured = Object.assign({}, P.measured, { [k]: v }); const c = document.querySelector(`[data-ms="${k}"]`); if (c) c.checked = v; if ($('estPill')) $('estPill').innerHTML = measurePill(); save(); };
   ['rL', 'rW', 'rH'].forEach(id => $(id).onchange = () => { if (num(id) > 0) mark(id[1], true); });
   document.querySelectorAll('[data-ms]').forEach(c => c.onchange = () => mark(c.dataset.ms, c.checked));
-  $('rName').oninput = () => { P.name = P.room.name = $('rName').value; };
-  $('rName').onchange = () => save();
   $('rCW').onchange = () => { P.room.centralWall = $('rCW').value || null; save(); mini(); };
   document.querySelectorAll('tr[data-o]').forEach(tr => tr.querySelectorAll('[data-k]').forEach(inp => inp.oninput = inp.onchange = ev => {
     const o = P.room.openings[+tr.dataset.o], k = inp.dataset.k;
